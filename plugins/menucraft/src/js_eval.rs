@@ -842,9 +842,9 @@ mod tests {
         assert_eq!(eval_expr("Math.pow(2, 5)").expect("eval"), JsValue::Number(32.0));
         assert!(eval_bool("'Hello'.equals('Hello')").expect("eval"));
         assert!(eval_bool("'Hello'.equalsIgnoreCase('hello')").expect("eval"));
-        assert!(eval_bool("'DemoMC'.includes('MC')").expect("eval"));
-        assert!(eval_bool("'DemoMC'.startsWith('Alex')").expect("eval"));
-        assert!(eval_bool("'DemoMC'.endsWith('MC')").expect("eval"));
+        assert!(eval_bool("'TokaMC'.includes('MC')").expect("eval"));
+        assert!(eval_bool("'TokaMC'.startsWith('Toka')").expect("eval"));
+        assert!(eval_bool("'TokaMC'.endsWith('MC')").expect("eval"));
         assert_eq!(
             eval_expr("'  Hi  '.trim().toLowerCase()").expect("eval"),
             JsValue::Str("hi".into())

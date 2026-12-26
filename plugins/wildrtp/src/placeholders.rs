@@ -115,7 +115,7 @@ pub fn resolve_placeholder(
         let Some(u) = player else {
             return Some(fmt.zero_all.clone());
         };
-        if env.has_permission(u, "betterrtp.bypass.cooldown") {
+        if env.has_permission(u, "wildrtp.bypass.cooldown") {
             return Some(fmt.zero_all.clone());
         }
         let status = storage
@@ -197,16 +197,16 @@ fn eval_can_rtp(
     let wparams = rt.bundle.resolve_world_params(world, &[], None);
 
     if check_perm {
-        let world_perm = format!("betterrtp.world.{}", wparams.world);
-        let allowed = env.has_permission(u, "betterrtp.use")
-            && (env.has_permission(u, "betterrtp.world.*") || env.has_permission(u, &world_perm))
+        let world_perm = format!("wildrtp.world.{}", wparams.world);
+        let allowed = env.has_permission(u, "wildrtp.use")
+            && (env.has_permission(u, "wildrtp.world.*") || env.has_permission(u, &world_perm))
             && rt.bundle.is_world_enabled(world);
         if !allowed {
             return can.no_permission.clone();
         }
     }
 
-    if check_cooldown && !env.has_permission(u, "betterrtp.bypass.cooldown") {
+    if check_cooldown && !env.has_permission(u, "wildrtp.bypass.cooldown") {
         let cd_cfg = &rt.bundle.main.settings.cooldown;
         let status = storage
             .check_cooldown(
@@ -226,8 +226,8 @@ fn eval_can_rtp(
 
     if check_price
         && wparams.price > 0.0
-        && !env.has_permission(u, "betterrtp.bypass.economy")
-        && !env.has_permission(u, "betterrtp.eco.bypass")
+        && !env.has_permission(u, "wildrtp.bypass.economy")
+        && !env.has_permission(u, "wildrtp.eco.bypass")
         && let Some(balance) = env.economy_balance(u)
         && balance < wparams.price
     {
@@ -237,7 +237,7 @@ fn eval_can_rtp(
     if check_hunger
         && rt.bundle.economy.hunger_enabled
         && rt.bundle.economy.hunger_honches > 0
-        && !env.has_permission(u, "betterrtp.bypass.hunger")
+        && !env.has_permission(u, "wildrtp.bypass.hunger")
         && let Some(food) = env.food_level(u)
         && food < rt.bundle.economy.hunger_honches
     {

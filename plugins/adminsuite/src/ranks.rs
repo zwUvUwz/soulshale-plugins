@@ -251,9 +251,14 @@ pub fn load_ranks_yaml(path: &Path) -> RankRegistry {
                 if t.is_empty() {
                     return None;
                 }
-                let (node, label) = match t.split_once(':') {
+                let (raw_node, label) = match t.split_once(':') {
                     Some((n, l)) => (n.trim().to_owned(), l.trim().to_owned()),
                     None => (t.to_owned(), t.to_owned()),
+                };
+                let node = if let Some(rest) = raw_node.strip_prefix("cmi.") {
+                    format!("adminsuite.{rest}")
+                } else {
+                    raw_node
                 };
                 Some(PermRequirement { node, label })
             })

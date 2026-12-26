@@ -381,10 +381,10 @@ pub fn register_handlers(load: &mut Load<WildRtp, soulshale_plugin::Concurrent>)
             ev.cancel();
             let uuid = StdUuid::from_bytes(uuid_to_bytes(ev.player()));
             let player = Player::new(ev.player());
-            let bypass_cd = player.has_permission("betterrtp.bypass.cooldown").unwrap_or(false);
-            let bypass_delay = player.has_permission("betterrtp.bypass.delay").unwrap_or(false);
-            let bypass_cost = player.has_permission("betterrtp.bypass.economy").unwrap_or(false)
-                || player.has_permission("betterrtp.eco.bypass").unwrap_or(false);
+            let bypass_cd = player.has_permission("wildrtp.bypass.cooldown").unwrap_or(false);
+            let bypass_delay = player.has_permission("wildrtp.bypass.delay").unwrap_or(false);
+            let bypass_cost = player.has_permission("wildrtp.bypass.economy").unwrap_or(false)
+                || player.has_permission("wildrtp.eco.bypass").unwrap_or(false);
             let req = RtpRequest {
                 player: uuid,
                 target_world: None,

@@ -9,20 +9,20 @@ use crate::render::render_text;
 use crate::{PLUGIN_ID, TabListPro};
 
 /// Exact TAB permission nodes.
-pub const PERM_ADMIN: &str = "tab.admin";
-pub const PERM_RELOAD: &str = "tab.reload";
-pub const PERM_CPU: &str = "tab.cpu";
-pub const PERM_DUMP: &str = "tab.dump";
-pub const PERM_PARSE: &str = "tab.parse";
-pub const PERM_GROUP: &str = "tab.change.group";
-pub const PERM_PLAYER: &str = "tab.change.player";
-pub const PERM_DEBUG: &str = "tab.debug";
-pub const PERM_SB_TOGGLE: &str = "tab.scoreboard.toggle";
-pub const PERM_SB_TOGGLE_OTHER: &str = "tab.scoreboard.toggle.other";
-pub const PERM_SB_SHOW: &str = "tab.scoreboard.show";
-pub const PERM_BB_TOGGLE: &str = "tab.bossbar.toggle";
-pub const PERM_BB_TOGGLE_OTHER: &str = "tab.bossbar.toggle.other";
-pub const PERM_STAFF: &str = "tab.staff";
+pub const PERM_ADMIN: &str = "tablistpro.admin";
+pub const PERM_RELOAD: &str = "tablistpro.reload";
+pub const PERM_CPU: &str = "tablistpro.cpu";
+pub const PERM_DUMP: &str = "tablistpro.dump";
+pub const PERM_PARSE: &str = "tablistpro.parse";
+pub const PERM_GROUP: &str = "tablistpro.change.group";
+pub const PERM_PLAYER: &str = "tablistpro.change.player";
+pub const PERM_DEBUG: &str = "tablistpro.debug";
+pub const PERM_SB_TOGGLE: &str = "tablistpro.scoreboard.toggle";
+pub const PERM_SB_TOGGLE_OTHER: &str = "tablistpro.scoreboard.toggle.other";
+pub const PERM_SB_SHOW: &str = "tablistpro.scoreboard.show";
+pub const PERM_BB_TOGGLE: &str = "tablistpro.bossbar.toggle";
+pub const PERM_BB_TOGGLE_OTHER: &str = "tablistpro.bossbar.toggle.other";
+pub const PERM_STAFF: &str = "tablistpro.staff";
 
 /// Registers all `tab.*` permission nodes with TAB's standard defaults.
 pub fn register_permissions(

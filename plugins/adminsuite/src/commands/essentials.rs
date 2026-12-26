@@ -58,7 +58,7 @@ pub fn register(load: &mut Load<AdminSuite, Concurrent>) -> Result<()> {
 }
 
 pub fn cmd_home(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
-    if !has_perm(inv, "cmi.command.home") {
+    if !has_perm(inv, "adminsuite.command.home") {
         reply_msg(inv, "&cNo permission.");
         return;
     }
@@ -194,7 +194,7 @@ pub fn cmd_home(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args: 
 }
 
 pub fn cmd_sethome(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
-    if !has_perm(inv, "cmi.command.sethome") {
+    if !has_perm(inv, "adminsuite.command.sethome") {
         reply_msg(inv, "&cNo permission.");
         return;
     }
@@ -247,7 +247,7 @@ pub fn cmd_sethome(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, ar
 }
 
 pub fn cmd_delhome(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
-    if !has_perm(inv, "cmi.command.delhome") {
+    if !has_perm(inv, "adminsuite.command.delhome") {
         reply_msg(inv, "&cNo permission.");
         return;
     }
@@ -272,7 +272,7 @@ pub fn cmd_delhome(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, ar
 }
 
 pub fn cmd_homes(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, _args: &str) {
-    if !has_perm(inv, "cmi.command.homes") {
+    if !has_perm(inv, "adminsuite.command.homes") {
         reply_msg(inv, "&cNo permission.");
         return;
     }
@@ -287,7 +287,7 @@ pub fn cmd_homes(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, _arg
 }
 
 pub fn cmd_spawn(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, _args: &str) {
-    if !has_perm(inv, "cmi.command.spawn") {
+    if !has_perm(inv, "adminsuite.command.spawn") {
         reply_msg(inv, "&cNo permission.");
         return;
     }
@@ -320,7 +320,7 @@ pub fn cmd_spawn(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, _args
 }
 
 pub fn cmd_setspawn(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, _args: &str) {
-    if !has_perm(inv, "cmi.command.setspawn") {
+    if !has_perm(inv, "adminsuite.command.setspawn") {
         reply_msg(inv, "&cNo permission.");
         return;
     }
@@ -344,7 +344,7 @@ pub fn cmd_setspawn(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, _
 }
 
 pub fn cmd_warp(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
-    if !has_perm(inv, "cmi.command.warp") {
+    if !has_perm(inv, "adminsuite.command.warp") {
         reply_msg(inv, "&cNo permission.");
         return;
     }
@@ -367,7 +367,7 @@ pub fn cmd_warp(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args: 
     };
     if warp.is_server_warp
         && plugin.state.config.read().core.warp_require_perm
-        && !has_perm(inv, &format!("cmi.command.warp.{}", warp.name.to_ascii_lowercase()))
+        && !has_perm(inv, &format!("adminsuite.command.warp.{}", warp.name.to_ascii_lowercase()))
     {
         reply_msg(inv, "&cNo permission for this warp.");
         return;
@@ -379,7 +379,7 @@ pub fn cmd_warp(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args: 
 }
 
 pub fn cmd_setwarp(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
-    if !has_perm(inv, "cmi.command.setwarp") {
+    if !has_perm(inv, "adminsuite.command.setwarp") {
         reply_msg(inv, "&cNo permission.");
         return;
     }
@@ -434,7 +434,7 @@ pub fn cmd_setwarp(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, ar
 }
 
 pub fn cmd_delwarp(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
-    if !has_perm(inv, "cmi.command.delwarp") {
+    if !has_perm(inv, "adminsuite.command.delwarp") {
         reply_msg(inv, "&cNo permission.");
         return;
     }
@@ -455,7 +455,7 @@ pub fn cmd_delwarp(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, ar
 }
 
 pub fn cmd_warps(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, _args: &str) {
-    if !has_perm(inv, "cmi.command.warps") {
+    if !has_perm(inv, "adminsuite.command.warps") {
         reply_msg(inv, "&cNo permission.");
         return;
     }
@@ -494,7 +494,7 @@ pub fn cmd_warps(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, _arg
 }
 
 pub fn cmd_back(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, _args: &str) {
-    if !has_perm(inv, "cmi.command.back") {
+    if !has_perm(inv, "adminsuite.command.back") {
         reply_msg(inv, "&cNo permission.");
         return;
     }
@@ -517,7 +517,7 @@ pub fn cmd_back(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, _args
 }
 
 pub fn cmd_dback(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, _args: &str) {
-    if !has_perm(inv, "cmi.command.dback") {
+    if !has_perm(inv, "adminsuite.command.dback") {
         reply_msg(inv, "&cNo permission.");
         return;
     }
@@ -540,11 +540,11 @@ pub fn cmd_dback(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, _arg
 }
 
 pub fn cmd_tpa(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
-    send_tpa(plugin, inv, args, TpaKind::ToTarget, "cmi.command.tpa");
+    send_tpa(plugin, inv, args, TpaKind::ToTarget, "adminsuite.command.tpa");
 }
 
 pub fn cmd_tpahere(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
-    send_tpa(plugin, inv, args, TpaKind::Here, "cmi.command.tpahere");
+    send_tpa(plugin, inv, args, TpaKind::Here, "adminsuite.command.tpahere");
 }
 
 fn send_tpa(plugin: &AdminSuite, inv: &Invocation<'_>, args: &str, kind: TpaKind, perm: &str) {
@@ -586,7 +586,7 @@ fn send_tpa(plugin: &AdminSuite, inv: &Invocation<'_>, args: &str, kind: TpaKind
 }
 
 pub fn cmd_tpaccept(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, _args: &str) {
-    if !has_perm(inv, "cmi.command.tpaccept") {
+    if !has_perm(inv, "adminsuite.command.tpaccept") {
         reply_msg(inv, "&cNo permission.");
         return;
     }
@@ -616,7 +616,7 @@ pub fn cmd_tpaccept(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, _
 }
 
 pub fn cmd_tpdeny(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, _args: &str) {
-    if !has_perm(inv, "cmi.command.tpdeny") {
+    if !has_perm(inv, "adminsuite.command.tpdeny") {
         reply_msg(inv, "&cNo permission.");
         return;
     }
@@ -633,7 +633,7 @@ pub fn cmd_tpdeny(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, _ar
 }
 
 pub fn cmd_tpcancel(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, _args: &str) {
-    if !has_perm(inv, "cmi.command.tpcancel") {
+    if !has_perm(inv, "adminsuite.command.tpcancel") {
         reply_msg(inv, "&cNo permission.");
         return;
     }
@@ -649,7 +649,7 @@ pub fn cmd_tpcancel(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, _
 }
 
 pub fn cmd_tp(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
-    if !has_perm(inv, "cmi.command.tp") {
+    if !has_perm(inv, "adminsuite.command.tp") {
         reply_msg(inv, "&cNo permission.");
         return;
     }
@@ -695,7 +695,7 @@ pub fn cmd_tp(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &
 }
 
 pub fn cmd_tphere(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
-    if !has_perm(inv, "cmi.command.tphere") {
+    if !has_perm(inv, "adminsuite.command.tphere") {
         reply_msg(inv, "&cNo permission.");
         return;
     }
@@ -721,7 +721,7 @@ pub fn cmd_tphere(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, arg
 }
 
 pub fn cmd_top(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, _args: &str) {
-    if !has_perm(inv, "cmi.command.top") {
+    if !has_perm(inv, "adminsuite.command.top") {
         reply_msg(inv, "&cNo permission.");
         return;
     }
@@ -739,7 +739,7 @@ pub fn cmd_top(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, _args: 
 }
 
 pub fn cmd_kit(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
-    if !has_perm(inv, "cmi.command.kit") {
+    if !has_perm(inv, "adminsuite.command.kit") {
         reply_msg(inv, "&cNo permission.");
         return;
     }
@@ -759,7 +759,7 @@ pub fn cmd_kit(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &
 }
 
 pub fn cmd_kits(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, _args: &str) {
-    if !has_perm(inv, "cmi.command.kits") {
+    if !has_perm(inv, "adminsuite.command.kits") {
         reply_msg(inv, "&cNo permission.");
         return;
     }
@@ -790,7 +790,7 @@ pub fn cmd_kits(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, _args
 }
 
 pub fn cmd_worth(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
-    if !has_perm(inv, "cmi.command.worth") {
+    if !has_perm(inv, "adminsuite.command.worth") {
         reply_msg(inv, "&cNo permission.");
         return;
     }
@@ -839,7 +839,7 @@ pub fn cmd_worth(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args:
 }
 
 pub fn cmd_sell(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
-    if !has_perm(inv, "cmi.command.sell") {
+    if !has_perm(inv, "adminsuite.command.sell") {
         reply_msg(inv, "&cNo permission.");
         return;
     }
@@ -937,7 +937,7 @@ pub fn cmd_sell(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args: 
 }
 
 pub fn cmd_bal(_plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
-    if !has_perm(inv, "cmi.command.bal") {
+    if !has_perm(inv, "adminsuite.command.bal") {
         reply_msg(inv, "&cNo permission.");
         return;
     }
@@ -963,7 +963,7 @@ pub fn cmd_bal(_plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args:
 }
 
 pub fn cmd_ranks(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, _args: &str) {
-    if !has_perm(inv, "cmi.command.ranks") {
+    if !has_perm(inv, "adminsuite.command.ranks") {
         reply_msg(inv, "&cNo permission.");
         return;
     }
@@ -992,7 +992,7 @@ pub fn cmd_ranks(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, _arg
 }
 
 pub fn cmd_rankup(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
-    if !has_perm(inv, "cmi.command.rankup") {
+    if !has_perm(inv, "adminsuite.command.rankup") {
         reply_msg(inv, "&cNo permission.");
         return;
     }

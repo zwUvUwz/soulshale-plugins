@@ -54,7 +54,7 @@ impl Drop for TempDir {
 }
 
 fn lab_addons_dir() -> PathBuf {
-    PathBuf::from(r"test_fixtures/plugins/BetterRTPAddons")
+    PathBuf::from(r"d:\MC\MC_Soulshale_Test\run\plugins\BetterRTPAddons")
 }
 
 #[test]

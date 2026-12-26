@@ -24,12 +24,12 @@ pub mod wildrtp_client;
 /// Submits permission metadata to `permcore.meta.v1` when available.
 pub(crate) fn register_permission_meta() {
     const META: &[(&str, &str, &str, &str, u32)] = &[
-        ("betterrtp.addons.*", "Toàn quyền các tiện ích mở rộng WildRTP", "All WildRTP addon permissions", "/wrtpa", 2),
-        ("betterrtp.addons.admin", "Quản trị tiện ích mở rộng WildRTP", "Administer WildRTP addons", "/wrtpa", 2),
-        ("betterrtp.addons.portals", "Quản lý cổng dịch chuyển RTP", "Manage RTP portals", "/wrtpa", 2),
-        ("betterrtp.addon.portals", "Quản lý cổng RTP (tương thích cũ)", "Manage RTP portals (legacy alias)", "/wrtpa", 2),
-        ("betterrtp.addons.flashback", "Sử dụng tiện ích flashback (quay về chỗ cũ)", "Use flashback addon", "/wrtpa flashback", 1),
-        ("betterrtp.addons.magicstick", "Sử dụng gậy phép RTP (magicstick)", "Use magicstick addon", "/wrtpa magicstick", 1),
+        ("wildrtp.addons.*", "Toàn quyền các tiện ích mở rộng WildRTP", "All WildRTP addon permissions", "/wrtpa", 2),
+        ("wildrtp.addons.admin", "Quản trị tiện ích mở rộng WildRTP", "Administer WildRTP addons", "/wrtpa", 2),
+        ("wildrtp.addons.portals", "Quản lý cổng dịch chuyển RTP", "Manage RTP portals", "/wrtpa", 2),
+        ("wildrtp.addon.portals", "Quản lý cổng RTP (tương thích cũ)", "Manage RTP portals (legacy alias)", "/wrtpa", 2),
+        ("wildrtp.addons.flashback", "Sử dụng tiện ích flashback (quay về chỗ cũ)", "Use flashback addon", "/wrtpa flashback", 1),
+        ("wildrtp.addons.magicstick", "Sử dụng gậy phép RTP (magicstick)", "Use magicstick addon", "/wrtpa magicstick", 1),
     ];
     for &(node, desc_vi, desc_en, command, default_val) in META {
         abi_support::perms::register_perm_meta(node, desc_vi, desc_en, command, default_val);

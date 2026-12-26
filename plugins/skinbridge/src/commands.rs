@@ -31,34 +31,34 @@ pub fn register_permissions(
     };
 
     for node in [
-        "skinsrestorer.player",
-        "skinsrestorer.command",
-        "skinsrestorer.command.set",
-        "skinsrestorer.command.set.url",
-        "skinsrestorer.command.clear",
-        "skinsrestorer.command.update",
-        "skinsrestorer.command.search",
-        "skinsrestorer.command.random",
-        "skinsrestorer.command.undo",
-        "skinsrestorer.ownskin",
+        "skinbridge.player",
+        "skinbridge.command",
+        "skinbridge.command.set",
+        "skinbridge.command.set.url",
+        "skinbridge.command.clear",
+        "skinbridge.command.update",
+        "skinbridge.command.search",
+        "skinbridge.command.random",
+        "skinbridge.command.undo",
+        "skinbridge.ownskin",
     ] {
         load.permission(node, player_def)?;
     }
 
     for node in [
-        "skinsrestorer.bypasscooldown",
-        "skinsrestorer.bypassdisabled",
-        "skinsrestorer.admincommand",
-        "skinsrestorer.admincommand.reload",
-        "skinsrestorer.admincommand.status",
-        "skinsrestorer.admincommand.set",
-        "skinsrestorer.admincommand.clear",
-        "skinsrestorer.admincommand.drop",
-        "skinsrestorer.admincommand.purgeolddata",
-        "skinsrestorer.admincommand.applyskin",
-        "skinsrestorer.admincommand.applyskinall",
-        "skinsrestorer.admincommand.props",
-        "skinsrestorer.admincommand.import",
+        "skinbridge.bypasscooldown",
+        "skinbridge.bypassdisabled",
+        "skinbridge.admincommand",
+        "skinbridge.admincommand.reload",
+        "skinbridge.admincommand.status",
+        "skinbridge.admincommand.set",
+        "skinbridge.admincommand.clear",
+        "skinbridge.admincommand.drop",
+        "skinbridge.admincommand.purgeolddata",
+        "skinbridge.admincommand.applyskin",
+        "skinbridge.admincommand.applyskinall",
+        "skinbridge.admincommand.props",
+        "skinbridge.admincommand.import",
     ] {
         load.permission(node, PermissionDefault::Op)?;
     }
@@ -70,7 +70,7 @@ pub fn build_skin_command() -> Command<SkinBridge, Concurrent> {
     Command::<SkinBridge, Concurrent>::literal("skin")
         .executes(|plugin, _ctx, inv| {
             let cfg = plugin.engine.config();
-            if !has_player_perm(inv, &cfg, "skinsrestorer.command") {
+            if !has_player_perm(inv, &cfg, "skinbridge.command") {
                 send_prefixed(inv, &cfg, "<red>You do not have permission to use /skin.")?;
                 return Ok(0);
             }
@@ -91,7 +91,7 @@ pub fn build_skin_command() -> Command<SkinBridge, Concurrent> {
 /// Builds the `/sr` or `/skinsrestorer` Brigadier command tree.
 pub fn build_admin_command(alias: &str) -> Command<SkinBridge, Concurrent> {
     Command::<SkinBridge, Concurrent>::literal(alias)
-        .requires("skinsrestorer.admincommand")
+        .requires("skinbridge.admincommand")
         .executes(|plugin, _ctx, inv| {
             let cfg = plugin.engine.config();
             send_multiline(inv, &format_admin_help(&cfg))?;
@@ -114,7 +114,7 @@ fn handle_skin_command(
     tokens: &[String],
 ) -> Result<i32> {
     let cfg = engine.config();
-    if !has_player_perm(inv, &cfg, "skinsrestorer.command") {
+    if !has_player_perm(inv, &cfg, "skinbridge.command") {
         send_prefixed(inv, &cfg, "<red>You do not have permission to use /skin.")?;
         return Ok(0);
     }
@@ -142,8 +142,8 @@ fn handle_skin_command(
 
     match first.to_ascii_lowercase().as_str() {
         "clear" => {
-            if !has_player_perm(inv, &cfg, "skinsrestorer.command.clear") {
-                send_prefixed(inv, &cfg, "<red>Missing permission: skinsrestorer.command.clear")?;
+            if !has_player_perm(inv, &cfg, "skinbridge.command.clear") {
+                send_prefixed(inv, &cfg, "<red>Missing permission: skinbridge.command.clear")?;
                 return Ok(0);
             }
             if let Some(wait) = enforce_cooldown(engine, inv, player, &cfg) {
@@ -169,8 +169,8 @@ fn handle_skin_command(
             }
         }
         "update" => {
-            if !has_player_perm(inv, &cfg, "skinsrestorer.command.update") {
-                send_prefixed(inv, &cfg, "<red>Missing permission: skinsrestorer.command.update")?;
+            if !has_player_perm(inv, &cfg, "skinbridge.command.update") {
+                send_prefixed(inv, &cfg, "<red>Missing permission: skinbridge.command.update")?;
                 return Ok(0);
             }
             if let Some(wait) = enforce_cooldown(engine, inv, player, &cfg) {
@@ -199,8 +199,8 @@ fn handle_skin_command(
             }
         }
         "url" => {
-            if !has_player_perm(inv, &cfg, "skinsrestorer.command.set.url") {
-                send_prefixed(inv, &cfg, "<red>Missing permission: skinsrestorer.command.set.url")?;
+            if !has_player_perm(inv, &cfg, "skinbridge.command.set.url") {
+                send_prefixed(inv, &cfg, "<red>Missing permission: skinbridge.command.set.url")?;
                 return Ok(0);
             }
             let Some(url) = tokens.get(1) else {
@@ -217,11 +217,11 @@ fn handle_skin_command(
             };
             let variant = tokens.get(2).and_then(|v| SkinVariant::parse_opt(v));
             if is_skin_url(skin_arg) {
-                if !has_player_perm(inv, &cfg, "skinsrestorer.command.set.url") {
+                if !has_player_perm(inv, &cfg, "skinbridge.command.set.url") {
                     send_prefixed(
                         inv,
                         &cfg,
-                        "<red>Missing permission: skinsrestorer.command.set.url",
+                        "<red>Missing permission: skinbridge.command.set.url",
                     )?;
                     return Ok(0);
                 }
@@ -231,8 +231,8 @@ fn handle_skin_command(
             }
         }
         "search" => {
-            if !has_player_perm(inv, &cfg, "skinsrestorer.command.search") {
-                send_prefixed(inv, &cfg, "<red>Missing permission: skinsrestorer.command.search")?;
+            if !has_player_perm(inv, &cfg, "skinbridge.command.search") {
+                send_prefixed(inv, &cfg, "<red>Missing permission: skinbridge.command.search")?;
                 return Ok(0);
             }
             let query = tokens.get(1..).map(|s| s.join(" ")).unwrap_or_default();
@@ -262,8 +262,8 @@ fn handle_skin_command(
             Ok(1)
         }
         "random" => {
-            if !has_player_perm(inv, &cfg, "skinsrestorer.command.random") {
-                send_prefixed(inv, &cfg, "<red>Missing permission: skinsrestorer.command.random")?;
+            if !has_player_perm(inv, &cfg, "skinbridge.command.random") {
+                send_prefixed(inv, &cfg, "<red>Missing permission: skinbridge.command.random")?;
                 return Ok(0);
             }
             if let Some(wait) = enforce_cooldown(engine, inv, player, &cfg) {
@@ -300,8 +300,8 @@ fn handle_skin_command(
             }
         }
         "undo" => {
-            if !has_player_perm(inv, &cfg, "skinsrestorer.command.undo") {
-                send_prefixed(inv, &cfg, "<red>Missing permission: skinsrestorer.command.undo")?;
+            if !has_player_perm(inv, &cfg, "skinbridge.command.undo") {
+                send_prefixed(inv, &cfg, "<red>Missing permission: skinbridge.command.undo")?;
                 return Ok(0);
             }
             if cfg.max_history_length == 0 {
@@ -343,11 +343,11 @@ fn handle_skin_command(
             // Shorthand: `/skin <name|url> [classic|slim]`
             let variant = tokens.get(1).and_then(|v| SkinVariant::parse_opt(v));
             if is_skin_url(first) {
-                if !has_player_perm(inv, &cfg, "skinsrestorer.command.set.url") {
+                if !has_player_perm(inv, &cfg, "skinbridge.command.set.url") {
                     send_prefixed(
                         inv,
                         &cfg,
-                        "<red>Missing permission: skinsrestorer.command.set.url",
+                        "<red>Missing permission: skinbridge.command.set.url",
                     )?;
                     return Ok(0);
                 }
@@ -412,8 +412,8 @@ fn run_player_set_name(
     skin_name: &str,
     variant: Option<SkinVariant>,
 ) -> Result<i32> {
-    if !has_player_perm(inv, cfg, "skinsrestorer.command.set") {
-        send_prefixed(inv, cfg, "<red>Missing permission: skinsrestorer.command.set")?;
+    if !has_player_perm(inv, cfg, "skinbridge.command.set") {
+        send_prefixed(inv, cfg, "<red>Missing permission: skinbridge.command.set")?;
         return Ok(0);
     }
     let has_known = engine.find_recommended(skin_name).is_some()
@@ -426,17 +426,17 @@ fn run_player_set_name(
         )?;
         return Ok(0);
     }
-    if cfg.is_skin_disabled(skin_name) && !check_sender_perm(inv, "skinsrestorer.bypassdisabled") {
+    if cfg.is_skin_disabled(skin_name) && !check_sender_perm(inv, "skinbridge.bypassdisabled") {
         send_prefixed(inv, cfg, &format!("<red>The skin '{skin_name}' is disabled."))?;
         return Ok(0);
     }
     if cfg.per_skin_perms_active() {
         let own = skin_name.eq_ignore_ascii_case(&player_name)
-            && has_player_perm(inv, cfg, "skinsrestorer.ownskin");
-        let per_node = format!("skinsrestorer.skin.{}", skin_name.to_ascii_lowercase());
+            && has_player_perm(inv, cfg, "skinbridge.ownskin");
+        let per_node = format!("skinbridge.skin.{}", skin_name.to_ascii_lowercase());
         let allowed = own
             || check_sender_perm(inv, &per_node)
-            || check_sender_perm(inv, "skinsrestorer.skin.*");
+            || check_sender_perm(inv, "skinbridge.skin.*");
         if !allowed {
             send_prefixed(
                 inv,
@@ -489,16 +489,16 @@ fn handle_admin_command(
 
     let sub_lower = sub.to_ascii_lowercase();
     let perm_needed = match sub_lower.as_str() {
-        "reload" => Some("skinsrestorer.admincommand.reload"),
-        "status" => Some("skinsrestorer.admincommand.status"),
-        "set" => Some("skinsrestorer.admincommand.set"),
-        "clear" => Some("skinsrestorer.admincommand.clear"),
-        "drop" => Some("skinsrestorer.admincommand.drop"),
-        "purgeolddata" => Some("skinsrestorer.admincommand.purgeolddata"),
-        "applyskin" => Some("skinsrestorer.admincommand.applyskin"),
-        "applyskinall" => Some("skinsrestorer.admincommand.applyskinall"),
-        "props" => Some("skinsrestorer.admincommand.props"),
-        "import" => Some("skinsrestorer.admincommand.import"),
+        "reload" => Some("skinbridge.admincommand.reload"),
+        "status" => Some("skinbridge.admincommand.status"),
+        "set" => Some("skinbridge.admincommand.set"),
+        "clear" => Some("skinbridge.admincommand.clear"),
+        "drop" => Some("skinbridge.admincommand.drop"),
+        "purgeolddata" => Some("skinbridge.admincommand.purgeolddata"),
+        "applyskin" => Some("skinbridge.admincommand.applyskin"),
+        "applyskinall" => Some("skinbridge.admincommand.applyskinall"),
+        "props" => Some("skinbridge.admincommand.props"),
+        "import" => Some("skinbridge.admincommand.import"),
         _ => None,
     };
     if let Some(perm) = perm_needed
@@ -796,7 +796,7 @@ fn check_sender_perm(inv: &Invocation<'_>, node: &str) -> bool {
 }
 
 fn has_bypass_cooldown(inv: &Invocation<'_>) -> bool {
-    check_sender_perm(inv, "skinsrestorer.bypasscooldown")
+    check_sender_perm(inv, "skinbridge.bypasscooldown")
 }
 
 fn enforce_cooldown(

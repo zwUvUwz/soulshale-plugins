@@ -385,6 +385,7 @@ impl ActionHost for LiveActionHost<'_, '_> {
                     y: 0.0,
                     z: 0.0,
                 },
+                answer: 0,
             };
             if raw::commands::run(self.ctx, world, &sender, cmd).is_err() {
                 let cmd_owned = cmd.to_owned();
@@ -401,6 +402,7 @@ impl ActionHost for LiveActionHost<'_, '_> {
                                 y: 0.0,
                                 z: 0.0,
                             },
+                            answer: 0,
                         };
                         let _ = raw::commands::run(c, info.world, &s, &cmd_owned);
                     }

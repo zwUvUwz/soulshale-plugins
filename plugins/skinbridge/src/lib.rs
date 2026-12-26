@@ -101,29 +101,29 @@ soulshale_plugin::export_plugin!(concurrent SkinBridge);
 /// Submits permission metadata to `permcore.meta.v1` when available.
 pub(crate) fn register_permission_meta() {
     const META: &[(&str, &str, &str, &str, u32)] = &[
-        ("skinsrestorer.player", "Quyền người chơi cơ bản dùng SkinBridge", "Basic player access to SkinBridge", "/skin", 1),
-        ("skinsrestorer.command", "Sử dụng lệnh chính /skin", "Use the base /skin command", "/skin", 1),
-        ("skinsrestorer.command.set", "Đặt skin theo tên người chơi", "Set skin by player name", "/skin set", 1),
-        ("skinsrestorer.command.set.url", "Đặt skin từ URL hình ảnh", "Set skin from image URL", "/skin url", 1),
-        ("skinsrestorer.command.clear", "Xóa skin tùy chỉnh về mặc định", "Clear custom skin to default", "/skin clear", 1),
-        ("skinsrestorer.command.update", "Cập nhật skin từ Mojang", "Update skin from Mojang", "/skin update", 1),
-        ("skinsrestorer.command.search", "Tìm kiếm skin", "Search skins", "/skin search", 1),
-        ("skinsrestorer.command.random", "Chọn skin ngẫu nhiên", "Apply a random skin", "/skin random", 1),
-        ("skinsrestorer.command.undo", "Hoàn tác skin trước đó", "Undo to previous skin", "/skin undo", 1),
-        ("skinsrestorer.ownskin", "Đặt skin giống tên tài khoản của chính mình", "Set own account skin", "/skin", 1),
-        ("skinsrestorer.bypasscooldown", "Bỏ qua thời gian chờ đổi skin", "Bypass skin change cooldown", "/skin", 2),
-        ("skinsrestorer.bypassdisabled", "Bỏ qua danh sách skin bị cấm", "Bypass disabled skins list", "/skin", 2),
-        ("skinsrestorer.admincommand", "Quyền truy cập lệnh quản trị SkinBridge", "Access SkinBridge admin command", "/skinbridge", 2),
-        ("skinsrestorer.admincommand.reload", "Tải lại cấu hình SkinBridge", "Reload SkinBridge configuration", "/skinbridge reload", 2),
-        ("skinsrestorer.admincommand.status", "Xem trạng thái SkinBridge", "View SkinBridge status", "/skinbridge status", 2),
-        ("skinsrestorer.admincommand.set", "Đặt skin cho người chơi khác", "Set another player's skin", "/skinbridge set", 2),
-        ("skinsrestorer.admincommand.clear", "Xóa skin của người chơi khác", "Clear another player's skin", "/skinbridge clear", 2),
-        ("skinsrestorer.admincommand.drop", "Xóa dữ liệu skin khỏi bộ nhớ đệm", "Drop cached skin data", "/skinbridge drop", 2),
-        ("skinsrestorer.admincommand.purgeolddata", "Dọn dẹp dữ liệu skin cũ", "Purge old skin data", "/skinbridge purgeolddata", 2),
-        ("skinsrestorer.admincommand.applyskin", "Áp dụng lại skin cho người chơi", "Re-apply skin to a player", "/skinbridge applyskin", 2),
-        ("skinsrestorer.admincommand.applyskinall", "Áp dụng lại skin cho tất cả người chơi", "Re-apply skins to all players", "/skinbridge applyskinall", 2),
-        ("skinsrestorer.admincommand.props", "Xem thuộc tính texture skin của người chơi", "Inspect player skin texture properties", "/skinbridge props", 2),
-        ("skinsrestorer.admincommand.import", "Nhập dữ liệu skin", "Import skin data", "/skinbridge import", 2),
+        ("skinbridge.player", "Quyền người chơi cơ bản dùng SkinBridge", "Basic player access to SkinBridge", "/skin", 1),
+        ("skinbridge.command", "Sử dụng lệnh chính /skin", "Use the base /skin command", "/skin", 1),
+        ("skinbridge.command.set", "Đặt skin theo tên người chơi", "Set skin by player name", "/skin set", 1),
+        ("skinbridge.command.set.url", "Đặt skin từ URL hình ảnh", "Set skin from image URL", "/skin url", 1),
+        ("skinbridge.command.clear", "Xóa skin tùy chỉnh về mặc định", "Clear custom skin to default", "/skin clear", 1),
+        ("skinbridge.command.update", "Cập nhật skin từ Mojang", "Update skin from Mojang", "/skin update", 1),
+        ("skinbridge.command.search", "Tìm kiếm skin", "Search skins", "/skin search", 1),
+        ("skinbridge.command.random", "Chọn skin ngẫu nhiên", "Apply a random skin", "/skin random", 1),
+        ("skinbridge.command.undo", "Hoàn tác skin trước đó", "Undo to previous skin", "/skin undo", 1),
+        ("skinbridge.ownskin", "Đặt skin giống tên tài khoản của chính mình", "Set own account skin", "/skin", 1),
+        ("skinbridge.bypasscooldown", "Bỏ qua thời gian chờ đổi skin", "Bypass skin change cooldown", "/skin", 2),
+        ("skinbridge.bypassdisabled", "Bỏ qua danh sách skin bị cấm", "Bypass disabled skins list", "/skin", 2),
+        ("skinbridge.admincommand", "Quyền truy cập lệnh quản trị SkinBridge", "Access SkinBridge admin command", "/skinbridge", 2),
+        ("skinbridge.admincommand.reload", "Tải lại cấu hình SkinBridge", "Reload SkinBridge configuration", "/skinbridge reload", 2),
+        ("skinbridge.admincommand.status", "Xem trạng thái SkinBridge", "View SkinBridge status", "/skinbridge status", 2),
+        ("skinbridge.admincommand.set", "Đặt skin cho người chơi khác", "Set another player's skin", "/skinbridge set", 2),
+        ("skinbridge.admincommand.clear", "Xóa skin của người chơi khác", "Clear another player's skin", "/skinbridge clear", 2),
+        ("skinbridge.admincommand.drop", "Xóa dữ liệu skin khỏi bộ nhớ đệm", "Drop cached skin data", "/skinbridge drop", 2),
+        ("skinbridge.admincommand.purgeolddata", "Dọn dẹp dữ liệu skin cũ", "Purge old skin data", "/skinbridge purgeolddata", 2),
+        ("skinbridge.admincommand.applyskin", "Áp dụng lại skin cho người chơi", "Re-apply skin to a player", "/skinbridge applyskin", 2),
+        ("skinbridge.admincommand.applyskinall", "Áp dụng lại skin cho tất cả người chơi", "Re-apply skins to all players", "/skinbridge applyskinall", 2),
+        ("skinbridge.admincommand.props", "Xem thuộc tính texture skin của người chơi", "Inspect player skin texture properties", "/skinbridge props", 2),
+        ("skinbridge.admincommand.import", "Nhập dữ liệu skin", "Import skin data", "/skinbridge import", 2),
     ];
     for &(node, desc_vi, desc_en, command, default_val) in META {
         abi_support::perms::register_perm_meta(node, desc_vi, desc_en, command, default_val);
@@ -204,7 +204,7 @@ mod tests {
     #[test]
     fn parse_real_skinsrestorer_config_yml_readonly() {
         let real_cfg_path =
-            PathBuf::from(r"test_fixtures/plugins/SkinsRestorer\config.yml");
+            PathBuf::from(r"d:\MC\MC_Soulshale_Test\run\plugins\SkinsRestorer\config.yml");
         assert!(
             real_cfg_path.is_file(),
             "expected real SkinsRestorer/config.yml at {}",
@@ -241,9 +241,9 @@ mod tests {
     #[test]
     fn texture_base64_decoding_and_profile_properties_roundtrip() {
         let hash = "5ba45a80b7abed8623b079392547a09a62576c4c2e58e07d31a1de65791d0afa";
-        let val_slim = sample_texture_value("Alex", hash, true);
+        let val_slim = sample_texture_value("FDxMinh", hash, true);
         let decoded = decode_texture_value(&val_slim).expect("decode slim texture");
-        assert_eq!(decoded.profile_name.as_deref(), Some("Alex"));
+        assert_eq!(decoded.profile_name.as_deref(), Some("FDxMinh"));
         assert_eq!(decoded.texture_id.as_deref(), Some(hash));
         assert_eq!(
             decoded.texture_url.as_deref(),
@@ -415,12 +415,12 @@ storage:
         std::fs::create_dir_all(sr.join("cache")).expect("cache dir");
         std::fs::create_dir_all(sr.join("cooldowns")).expect("cooldowns dir");
 
-        let val = sample_texture_value("Alex", "deadbeef01", false);
+        let val = sample_texture_value("FDxMinh", "deadbeef01", false);
 
         // v15 .player JSON
         std::fs::write(
             sr.join("players/1d0101f1-1ad5-4aee-98d5-116a49040eec.player"),
-            r#"{"uniqueId":"1d0101f1-1ad5-4aee-98d5-116a49040eec","lastKnownName":"Alex","skinIdentifier":{"identifier":"Alex","skinType":"PLAYER"}}"#,
+            r#"{"uniqueId":"1d0101f1-1ad5-4aee-98d5-116a49040eec","lastKnownName":"FDxMinh","skinIdentifier":{"identifier":"FDxMinh","skinType":"PLAYER"}}"#,
         )
         .expect("write v15 player");
 
@@ -432,7 +432,7 @@ storage:
             sr.join("skins/1d0101f1-1ad5-4aee-98d5-116a49040eec.playerskin"),
             serde_json::json!({
                 "uniqueId": "1d0101f1-1ad5-4aee-98d5-116a49040eec",
-                "lastKnownName": "Alex",
+                "lastKnownName": "FDxMinh",
                 "value": val,
                 "signature": "SIG_V15",
                 "timestamp": 1_798_036_833i64
@@ -450,7 +450,7 @@ storage:
 
         // .mojangcache
         std::fs::write(
-            sr.join("cache/Alex.mojangcache"),
+            sr.join("cache/FDxMinh.mojangcache"),
             r#"{"uniqueId":"1d0101f1-1ad5-4aee-98d5-116a49040eec","timestamp":1798036833}"#,
         )
         .expect("write mojangcache");
@@ -476,11 +476,11 @@ storage:
             .get_player_skin("1d0101f1-1ad5-4aee-98d5-116a49040eec")
             .expect("get player")
             .expect("player exists");
-        assert_eq!(rec.skin_identifier, "Alex");
+        assert_eq!(rec.skin_identifier, "FDxMinh");
         assert!(db.find_skin_by_name("vipskin").expect("legacy").is_some());
 
-        // Read-only import verification against real test_server SkinsRestorer folder
-        let real_sr = PathBuf::from(r"test_fixtures/plugins/SkinsRestorer");
+        // Read-only import verification against real MC_Soulshale_Test SkinsRestorer folder
+        let real_sr = PathBuf::from(r"d:\MC\MC_Soulshale_Test\run\plugins\SkinsRestorer");
         if real_sr.is_dir() {
             let db2 = SkinStorage::open(&dir.join("real_import.db")).expect("open db2");
             let (real_rep, recs) =

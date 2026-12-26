@@ -67,9 +67,9 @@ pub fn sync_vanish_visibility(target: Uuid, vanished: bool) {
             continue;
         }
         let can_see = viewer
-            .has_permission("cmi.command.vanish.see")
+            .has_permission("adminsuite.command.vanish.see")
             .unwrap_or(false)
-            || viewer.has_permission("cmi.admin").unwrap_or(false);
+            || viewer.has_permission("adminsuite.admin").unwrap_or(false);
         let hidden = vanished && !can_see;
         let viewer_uuid = viewer.uuid();
         let _ = scheduler::run_on(Owner::of_entity(viewer_uuid), 0, move |ctx| {
@@ -82,8 +82,8 @@ pub fn sync_vanish_visibility(target: Uuid, vanished: bool) {
 /// Hides all currently vanished players from a newly joined `viewer` (unless viewer has bypass).
 pub fn hide_vanished_from_viewer(state: &AdminState, viewer: Uuid) {
     let p = Player::new(viewer);
-    let can_see = p.has_permission("cmi.command.vanish.see").unwrap_or(false)
-        || p.has_permission("cmi.admin").unwrap_or(false);
+    let can_see = p.has_permission("adminsuite.command.vanish.see").unwrap_or(false)
+        || p.has_permission("adminsuite.admin").unwrap_or(false);
     if can_see {
         return;
     }
@@ -108,22 +108,22 @@ pub fn hide_vanished_from_viewer(state: &AdminState, viewer: Uuid) {
 #[must_use]
 pub fn resolve_home_limit(state: &AdminState, uuid: Uuid) -> Option<usize> {
     let p = Player::new(uuid);
-    if p.has_permission("cmi.command.sethome.unlimited")
+    if p.has_permission("adminsuite.command.sethome.unlimited")
         .unwrap_or(false)
-        || p.has_permission("cmi.admin").unwrap_or(false)
+        || p.has_permission("adminsuite.admin").unwrap_or(false)
     {
         return None;
     }
     let mut best = 1usize;
     let groups = state.config.read().homes.groups.clone();
     for (group, limit) in groups {
-        let perm = format!("cmi.command.sethome.{group}");
+        let perm = format!("adminsuite.command.sethome.{group}");
         if p.has_permission(&perm).unwrap_or(false) && limit > best {
             best = limit;
         }
     }
     for n in [2usize, 3, 5, 10, 15, 20, 25, 50, 100] {
-        let perm = format!("cmi.command.sethome.{n}");
+        let perm = format!("adminsuite.command.sethome.{n}");
         if p.has_permission(&perm).unwrap_or(false) && n > best {
             best = n;
         }
@@ -318,10 +318,10 @@ pub fn register_listeners(load: &mut Load<AdminSuite, Concurrent>) -> Result<()>
 
             // ChatFilter check
             let p = Player::new(sender);
-            let bypass_all = p.has_permission("cmi.chatfilter.bypass").unwrap_or(false)
-                || p.has_permission("cmi.admin").unwrap_or(false);
+            let bypass_all = p.has_permission("adminsuite.chatfilter.bypass").unwrap_or(false)
+                || p.has_permission("adminsuite.admin").unwrap_or(false);
             let bypass_caps = p
-                .has_permission("cmi.chatfilter.capbypass")
+                .has_permission("adminsuite.chatfilter.capbypass")
                 .unwrap_or(false)
                 || bypass_all;
             let original = ev.text().to_owned();
@@ -333,7 +333,7 @@ pub fn register_listeners(load: &mut Load<AdminSuite, Concurrent>) -> Result<()>
                 bypass_caps,
             );
             for alert in &outcome.staff_alerts {
-                notify_staff("cmi.chatfilter.inform", alert);
+                notify_staff("adminsuite.chatfilter.inform", alert);
             }
             match outcome.block_type {
                 FilterBlockType::All => {
@@ -387,7 +387,7 @@ pub fn register_listeners(load: &mut Load<AdminSuite, Concurrent>) -> Result<()>
                 .sessions
                 .get(&uuid.to_u128())
                 .is_some_and(|s| s.is_jailed(now));
-            if jailed && !Player::new(uuid).has_permission("cmi.admin").unwrap_or(false) {
+            if jailed && !Player::new(uuid).has_permission("adminsuite.admin").unwrap_or(false) {
                 let first = ev
                     .text()
                     .split_whitespace()
@@ -435,9 +435,9 @@ pub fn register_listeners(load: &mut Load<AdminSuite, Concurrent>) -> Result<()>
             if plugin.state.is_vanished(target) {
                 let viewer = Player::new(ev.player());
                 let can_see = viewer
-                    .has_permission("cmi.command.vanish.see")
+                    .has_permission("adminsuite.command.vanish.see")
                     .unwrap_or(false)
-                    || viewer.has_permission("cmi.admin").unwrap_or(false);
+                    || viewer.has_permission("adminsuite.admin").unwrap_or(false);
                 if !can_see {
                     ev.cancel();
                 }
@@ -590,7 +590,7 @@ pub fn notify_staff(perm: &str, legacy_msg: &str) {
     };
     let text = Text::legacy(legacy_msg);
     for p in online {
-        if p.has_permission(perm).unwrap_or(false) || p.has_permission("cmi.admin").unwrap_or(false)
+        if p.has_permission(perm).unwrap_or(false) || p.has_permission("adminsuite.admin").unwrap_or(false)
         {
             let _ = p.send(text.clone());
         }

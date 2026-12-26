@@ -47,7 +47,7 @@ fn sender_name(inv: &Invocation<'_>) -> String {
 }
 
 pub fn cmd_ban(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
-    if !has_perm(inv, "cmi.command.ban") {
+    if !has_perm(inv, "adminsuite.command.ban") {
         reply_msg(inv, "&cNo permission.");
         return;
     }
@@ -82,7 +82,7 @@ pub fn cmd_ban(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: 
 }
 
 pub fn cmd_tempban(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
-    if !has_perm(inv, "cmi.command.tempban") {
+    if !has_perm(inv, "adminsuite.command.tempban") {
         reply_msg(inv, "&cNo permission.");
         return;
     }
@@ -123,7 +123,7 @@ pub fn cmd_tempban(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, ar
 }
 
 pub fn cmd_unban(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
-    if !has_perm(inv, "cmi.command.unban") {
+    if !has_perm(inv, "adminsuite.command.unban") {
         reply_msg(inv, "&cNo permission.");
         return;
     }
@@ -143,7 +143,7 @@ pub fn cmd_unban(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args
 }
 
 pub fn cmd_kick(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
-    if !has_perm(inv, "cmi.command.kick") {
+    if !has_perm(inv, "adminsuite.command.kick") {
         reply_msg(inv, "&cNo permission.");
         return;
     }
@@ -162,7 +162,7 @@ pub fn cmd_kick(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args:
 }
 
 pub fn cmd_mute(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
-    if !has_perm(inv, "cmi.command.mute") {
+    if !has_perm(inv, "adminsuite.command.mute") {
         reply_msg(inv, "&cNo permission.");
         return;
     }
@@ -193,7 +193,7 @@ pub fn cmd_mute(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args:
 }
 
 pub fn cmd_tempmute(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
-    if !has_perm(inv, "cmi.command.tempmute") {
+    if !has_perm(inv, "adminsuite.command.tempmute") {
         reply_msg(inv, "&cNo permission.");
         return;
     }
@@ -231,7 +231,7 @@ pub fn cmd_tempmute(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, a
 }
 
 pub fn cmd_unmute(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
-    if !has_perm(inv, "cmi.command.unmute") {
+    if !has_perm(inv, "adminsuite.command.unmute") {
         reply_msg(inv, "&cNo permission.");
         return;
     }
@@ -259,7 +259,7 @@ pub fn cmd_unmute(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, arg
 }
 
 pub fn cmd_warn(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
-    if !has_perm(inv, "cmi.command.warn") {
+    if !has_perm(inv, "adminsuite.command.warn") {
         reply_msg(inv, "&cNo permission.");
         return;
     }
@@ -295,7 +295,7 @@ pub fn cmd_warn(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args:
 }
 
 pub fn cmd_jail(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
-    if !has_perm(inv, "cmi.command.jail") {
+    if !has_perm(inv, "adminsuite.command.jail") {
         reply_msg(inv, "&cNo permission.");
         return;
     }
@@ -336,7 +336,7 @@ pub fn cmd_jail(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args:
 }
 
 pub fn cmd_unjail(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
-    if !has_perm(inv, "cmi.command.unjail") {
+    if !has_perm(inv, "adminsuite.command.unjail") {
         reply_msg(inv, "&cNo permission.");
         return;
     }
@@ -364,7 +364,7 @@ pub fn cmd_unjail(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, arg
 }
 
 pub fn cmd_vanish(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, _args: &str) {
-    if !has_perm(inv, "cmi.command.vanish") {
+    if !has_perm(inv, "adminsuite.command.vanish") {
         reply_msg(inv, "&cNo permission.");
         return;
     }
@@ -384,7 +384,7 @@ pub fn cmd_vanish(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, _ar
 }
 
 pub fn cmd_msg(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
-    if !has_perm(inv, "cmi.command.msg") {
+    if !has_perm(inv, "adminsuite.command.msg") {
         reply_msg(inv, "&cNo permission.");
         return;
     }
@@ -433,7 +433,7 @@ pub fn cmd_msg(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: 
 }
 
 pub fn cmd_reply(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
-    if !has_perm(inv, "cmi.command.reply") {
+    if !has_perm(inv, "adminsuite.command.reply") {
         reply_msg(inv, "&cNo permission.");
         return;
     }
@@ -464,7 +464,7 @@ pub fn cmd_reply(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args
 }
 
 pub fn cmd_ignore(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
-    if !has_perm(inv, "cmi.command.ignore") {
+    if !has_perm(inv, "adminsuite.command.ignore") {
         reply_msg(inv, "&cNo permission.");
         return;
     }
@@ -499,7 +499,7 @@ pub fn cmd_ignore(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, arg
 }
 
 pub fn cmd_mail(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
-    if !has_perm(inv, "cmi.command.mail") {
+    if !has_perm(inv, "adminsuite.command.mail") {
         reply_msg(inv, "&cNo permission.");
         return;
     }
@@ -562,7 +562,7 @@ pub fn cmd_mail(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args:
 }
 
 pub fn cmd_broadcast(_plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
-    if !has_perm(inv, "cmi.command.broadcast") {
+    if !has_perm(inv, "adminsuite.command.broadcast") {
         reply_msg(inv, "&cNo permission.");
         return;
     }
@@ -577,7 +577,7 @@ pub fn cmd_broadcast(_plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>,
 }
 
 pub fn cmd_rules(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
-    if !has_perm(inv, "cmi.command.rules") {
+    if !has_perm(inv, "adminsuite.command.rules") {
         reply_msg(inv, "&cNo permission.");
         return;
     }
@@ -603,7 +603,7 @@ pub fn cmd_rules(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args
 }
 
 pub fn cmd_clearchat(_plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, _args: &str) {
-    if !has_perm(inv, "cmi.command.clearchat") {
+    if !has_perm(inv, "adminsuite.command.clearchat") {
         reply_msg(inv, "&cNo permission.");
         return;
     }

@@ -90,7 +90,7 @@ mod tests {
 
     #[test]
     fn loads_default_lab_deluxemenus_if_present() {
-        let lab_dir = Path::new(r"test_fixtures/plugins/DeluxeMenus");
+        let lab_dir = Path::new(r"d:\MC\MC_Soulshale_Test\run\plugins\DeluxeMenus");
         if !lab_dir.join("config.yml").is_file() {
             return;
         }
@@ -110,7 +110,7 @@ mod tests {
     #[test]
     fn loads_all_25_real_menus_and_evaluates_all_46_js_expressions_readonly() {
         // Strictly READ-ONLY validation approved by coordinator (#87). Zero writes anywhere.
-        let prod_dir = Path::new(r"test_fixtures/plugins/DeluxeMenus");
+        let prod_dir = Path::new(r"d:\MC\MC Toka_BEOS\plugins\DeluxeMenus");
         if !prod_dir.join("config.yml").is_file() {
             return;
         }

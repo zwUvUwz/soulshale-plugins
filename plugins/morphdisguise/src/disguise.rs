@@ -173,7 +173,7 @@ impl DisguiseSpec {
 
     /// Returns a permission suffix matching LibsDisguises (`zombie`, `player`, `falling_block`).
     pub fn permission_node(&self) -> String {
-        format!("libsdisguises.disguise.{}", self.short_name)
+        format!("morphdisguise.disguise.{}", self.short_name)
     }
 }
 

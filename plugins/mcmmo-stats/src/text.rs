@@ -1,5 +1,8 @@
 //! Lightweight MiniMessage -> legacy `§` formatting helper and stat attribute applicator.
 
+use std::collections::{HashMap, HashSet};
+use std::sync::{Mutex, OnceLock};
+
 use soulshale_plugin::abi::entities::attribute_op;
 use soulshale_plugin::prelude::*;
 
@@ -7,6 +10,18 @@ use crate::engine::StatsEngine;
 
 /// Namespaced modifier ID prefix used for all `mcmmo-stats` attribute modifiers.
 pub const MODIFIER_PREFIX: &str = "mcmmostats:";
+
+fn active_modifiers() -> &'static Mutex<HashMap<Uuid, HashSet<(String, String)>>> {
+    static MAP: OnceLock<Mutex<HashMap<Uuid, HashSet<(String, String)>>>> = OnceLock::new();
+    MAP.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// Drops tracked attribute modifier state when a player leaves the server.
+pub fn clear_player_modifiers(player_uuid: Uuid) {
+    if let Ok(mut map) = active_modifiers().lock() {
+        map.remove(&player_uuid);
+    }
+}
 
 /// Strips simple MiniMessage tags (`<...>`) and converts basic named colors to legacy `§` codes
 /// so text displays cleanly in Soulshale chest GUIs and chat without leaking raw tags.
@@ -113,10 +128,13 @@ pub fn to_text(raw: &str) -> Text {
 
 /// Applies all configured vanilla attribute modifiers (`max_health`, `attack_damage`,
 /// `attack_speed`, `armor`, `armor_toughness`, `movement_speed`, `luck`) to an online player.
+/// Only removes a modifier when this plugin previously attached it, avoiding noisy
+/// `entities::remove_modifier: not found` warnings on fresh joins.
 pub fn apply_player_attributes(ctx: &Ctx<'_>, engine: &StatsEngine, player_uuid: Uuid) {
     let bundle = engine.bundle();
     let skills = engine.read_skill_levels(player_uuid);
     let pm = ctx.player(player_uuid);
+    let mut guard = active_modifiers().lock().ok();
 
     for def in &bundle.stats {
         let Some(attr_name) = def.minecraft_attribute_key() else {
@@ -126,7 +144,15 @@ pub fn apply_player_attributes(ctx: &Ctx<'_>, engine: &StatsEngine, player_uuid:
             continue;
         };
         let modifier_id = format!("{MODIFIER_PREFIX}{}", def.id.to_ascii_lowercase());
-        let _ = pm.remove_modifier(attr_key, &modifier_id);
+        let entry = (attr_name.to_owned(), modifier_id.clone());
+
+        let was_active = guard
+            .as_deref_mut()
+            .and_then(|m| m.get_mut(&player_uuid))
+            .is_some_and(|set| set.remove(&entry));
+        if was_active {
+            let _ = pm.remove_modifier(attr_key, &modifier_id);
+        }
 
         if !def.enabled {
             continue;
@@ -137,6 +163,12 @@ pub fn apply_player_attributes(ctx: &Ctx<'_>, engine: &StatsEngine, player_uuid:
         if bd.total_bonus <= 0.0 || !bd.total_bonus.is_finite() {
             continue;
         }
-        let _ = pm.add_modifier(attr_key, &modifier_id, bd.total_bonus, attribute_op::ADD_VALUE);
+        if pm
+            .add_modifier(attr_key, &modifier_id, bd.total_bonus, attribute_op::ADD_VALUE)
+            .is_ok()
+            && let Some(map) = guard.as_deref_mut()
+        {
+            map.entry(player_uuid).or_default().insert(entry);
+        }
     }
 }

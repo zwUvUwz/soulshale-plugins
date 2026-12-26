@@ -33,7 +33,7 @@ fn cmd_cmi(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str)
     match sub.as_str() {
         "" | "help" => show_help(inv),
         "tps" => {
-            if !has_perm(inv, "cmi.command.tps") {
+            if !has_perm(inv, "adminsuite.command.tps") {
                 reply_msg(inv, "&cNo permission.");
                 return;
             }
@@ -49,7 +49,7 @@ fn cmd_cmi(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str)
             }
         }
         "status" | "info" => {
-            if !has_perm(inv, "cmi.command.status") {
+            if !has_perm(inv, "adminsuite.command.status") {
                 reply_msg(inv, "&cNo permission.");
                 return;
             }
@@ -76,7 +76,7 @@ fn cmd_cmi(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str)
             );
         }
         "reload" => {
-            if !has_perm(inv, "cmi.command.reload") {
+            if !has_perm(inv, "adminsuite.command.reload") {
                 reply_msg(inv, "&cNo permission.");
                 return;
             }
@@ -104,7 +104,7 @@ fn cmd_cmi(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str)
             );
         }
         "gc" => {
-            if !has_perm(inv, "cmi.command.gc") {
+            if !has_perm(inv, "adminsuite.command.gc") {
                 reply_msg(inv, "&cNo permission.");
                 return;
             }
@@ -156,7 +156,7 @@ fn cmd_cmi(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str)
 }
 
 fn cmd_hologram(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
-    if !has_perm(inv, "cmi.command.hologram") {
+    if !has_perm(inv, "adminsuite.command.hologram") {
         reply_msg(inv, "&cNo permission.");
         return;
     }
@@ -308,7 +308,7 @@ fn cmd_hologram(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args:
 }
 
 fn cmd_rankinfo(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
-    if !has_perm(inv, "cmi.command.rankinfo") {
+    if !has_perm(inv, "adminsuite.command.rankinfo") {
         reply_msg(inv, "&cNo permission.");
         return;
     }
@@ -349,7 +349,7 @@ fn cmd_rankinfo(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args:
 }
 
 fn cmd_rankset(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
-    if !has_perm(inv, "cmi.command.rankset") {
+    if !has_perm(inv, "adminsuite.command.rankset") {
         reply_msg(inv, "&cNo permission.");
         return;
     }
@@ -386,7 +386,7 @@ fn cmd_rankset(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: 
 }
 
 fn cmd_schedule(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
-    if !has_perm(inv, "cmi.command.schedule") {
+    if !has_perm(inv, "adminsuite.command.schedule") {
         reply_msg(inv, "&cNo permission.");
         return;
     }

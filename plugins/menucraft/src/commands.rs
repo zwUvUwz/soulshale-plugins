@@ -12,32 +12,32 @@ use crate::runtime::{MenuState, execute_action_list, open_menu_for_player};
 
 /// Registers all standard `deluxemenus.*` permission nodes.
 pub fn register_permissions(load: &mut Load<MenuCraft, Concurrent>) -> Result<()> {
-    load.permission("deluxemenus.admin", PermissionDefault::Op)?;
-    load.permission("deluxemenus.open", PermissionDefault::Op)?;
-    load.permission("deluxemenus.open.others", PermissionDefault::Op)?;
-    load.permission("deluxemenus.open.bypass", PermissionDefault::Op)?;
-    load.permission("deluxemenus.list", PermissionDefault::Op)?;
-    load.permission("deluxemenus.reload", PermissionDefault::Op)?;
-    load.permission("deluxemenus.execute", PermissionDefault::Op)?;
-    load.permission("deluxemenus.meta", PermissionDefault::Op)?;
-    load.permission("deluxemenus.dump", PermissionDefault::Op)?;
-    load.permission("deluxemenus.menu.*", PermissionDefault::Op)?;
+    load.permission("menucraft.admin", PermissionDefault::Op)?;
+    load.permission("menucraft.open", PermissionDefault::Op)?;
+    load.permission("menucraft.open.others", PermissionDefault::Op)?;
+    load.permission("menucraft.open.bypass", PermissionDefault::Op)?;
+    load.permission("menucraft.list", PermissionDefault::Op)?;
+    load.permission("menucraft.reload", PermissionDefault::Op)?;
+    load.permission("menucraft.execute", PermissionDefault::Op)?;
+    load.permission("menucraft.meta", PermissionDefault::Op)?;
+    load.permission("menucraft.dump", PermissionDefault::Op)?;
+    load.permission("menucraft.menu.*", PermissionDefault::Op)?;
     Ok(())
 }
 
 /// Registers metadata for all `deluxemenus.*` permission nodes with `permcore`.
 pub fn register_perm_meta() {
     use abi_support::perms::register_perm_meta as reg;
-    reg("deluxemenus.admin", "Toàn quyền quản trị MenuCraft", "Full MenuCraft administrator access", "/mc", 2);
-    reg("deluxemenus.open", "Mở menu tùy chỉnh", "Open a custom menu", "/mc", 2);
-    reg("deluxemenus.open.others", "Mở menu cho người chơi khác", "Open menus for other players", "/mc", 2);
-    reg("deluxemenus.open.bypass", "Bỏ qua điều kiện mở menu", "Bypass menu open requirements", "/mc", 2);
-    reg("deluxemenus.list", "Xem danh sách menu đã nạp", "List loaded menus", "/mc", 2);
-    reg("deluxemenus.reload", "Tải lại cấu hình menu", "Reload menu configurations", "/mc", 2);
-    reg("deluxemenus.execute", "Chạy hành động menu từ lệnh", "Execute menu actions via command", "/mc", 2);
-    reg("deluxemenus.meta", "Quản lý metadata người chơi", "Manage player menu metadata", "/mc", 2);
-    reg("deluxemenus.dump", "Xuất dữ liệu debug menu", "Dump menu debug info", "/mc", 2);
-    reg("deluxemenus.menu.*", "Quyền mở tất cả menu tùy chỉnh", "Wildcard permission to open all menus", "/mc", 2);
+    reg("menucraft.admin", "Toàn quyền quản trị MenuCraft", "Full MenuCraft administrator access", "/mc", 2);
+    reg("menucraft.open", "Mở menu tùy chỉnh", "Open a custom menu", "/mc", 2);
+    reg("menucraft.open.others", "Mở menu cho người chơi khác", "Open menus for other players", "/mc", 2);
+    reg("menucraft.open.bypass", "Bỏ qua điều kiện mở menu", "Bypass menu open requirements", "/mc", 2);
+    reg("menucraft.list", "Xem danh sách menu đã nạp", "List loaded menus", "/mc", 2);
+    reg("menucraft.reload", "Tải lại cấu hình menu", "Reload menu configurations", "/mc", 2);
+    reg("menucraft.execute", "Chạy hành động menu từ lệnh", "Execute menu actions via command", "/mc", 2);
+    reg("menucraft.meta", "Quản lý metadata người chơi", "Manage player menu metadata", "/mc", 2);
+    reg("menucraft.dump", "Xuất dữ liệu debug menu", "Dump menu debug info", "/mc", 2);
+    reg("menucraft.menu.*", "Quyền mở tất cả menu tùy chỉnh", "Wildcard permission to open all menus", "/mc", 2);
 }
 
 /// Registers `/mc`, `/menucraft`, `/menus`, and dynamic `open_command`s.
@@ -167,7 +167,7 @@ fn has_perm(inv: &Invocation<'_>, node: &str) -> bool {
     match inv.sender() {
         Sender::Player(uuid) => {
             raw::commands::has_permission(uuid, node).unwrap_or(false)
-                || raw::commands::has_permission(uuid, "deluxemenus.admin").unwrap_or(false)
+                || raw::commands::has_permission(uuid, "menucraft.admin").unwrap_or(false)
         }
         _ => true,
     }
@@ -185,8 +185,8 @@ fn dispatch_dm(
     match sub.as_str() {
         "help" => state.i18n.raw("help.text"),
         "list" => {
-            if !has_perm(inv, "deluxemenus.list") {
-                return state.i18n.get("errors.no_perm", &[("perm", "deluxemenus.list")]);
+            if !has_perm(inv, "menucraft.list") {
+                return state.i18n.get("errors.no_perm", &[("perm", "menucraft.list")]);
             }
             let reg = state.registry.read();
             let count_s = reg.menu_order.len().to_string();
@@ -217,8 +217,8 @@ fn dispatch_dm(
             out
         }
         "reload" => {
-            if !has_perm(inv, "deluxemenus.reload") {
-                return state.i18n.get("errors.no_perm", &[("perm", "deluxemenus.reload")]);
+            if !has_perm(inv, "menucraft.reload") {
+                return state.i18n.get("errors.no_perm", &[("perm", "menucraft.reload")]);
             }
             state.i18n.reload();
             if let Some(target) = parts.get(1) {
@@ -255,11 +255,11 @@ fn dispatch_dm(
                 && let Ok(p) = Player::find(candidate)
             {
                 if matches!(inv.sender(), Sender::Player(_))
-                    && !has_perm(inv, "deluxemenus.open.others")
+                    && !has_perm(inv, "menucraft.open.others")
                 {
                     return state
                         .i18n
-                        .get("errors.no_perm", &[("perm", "deluxemenus.open.others")]);
+                        .get("errors.no_perm", &[("perm", "menucraft.open.others")]);
                 }
                 (Some(p.uuid()), 3usize)
             } else if let Sender::Player(uuid) = inv.sender() {
@@ -272,8 +272,8 @@ fn dispatch_dm(
                 return state.i18n.raw("errors.console_open_usage");
             };
             if matches!(inv.sender(), Sender::Player(u) if u.to_u128() == player.to_u128())
-                && !has_perm(inv, "deluxemenus.open")
-                && !has_perm(inv, &format!("deluxemenus.menu.{}", menu_name.to_ascii_lowercase()))
+                && !has_perm(inv, "menucraft.open")
+                && !has_perm(inv, &format!("menucraft.menu.{}", menu_name.to_ascii_lowercase()))
             {
                 return state.i18n.raw("errors.no_perm_open");
             }
@@ -309,8 +309,8 @@ fn dispatch_dm(
             String::new()
         }
         "execute" => {
-            if !has_perm(inv, "deluxemenus.execute") {
-                return state.i18n.get("errors.no_perm", &[("perm", "deluxemenus.execute")]);
+            if !has_perm(inv, "menucraft.execute") {
+                return state.i18n.get("errors.no_perm", &[("perm", "menucraft.execute")]);
             }
             if parts.len() < 3 {
                 return state.i18n.raw("cmd.execute_usage");
@@ -330,14 +330,14 @@ fn dispatch_dm(
             state.i18n.get("cmd.execute_ok", &[("player", parts[1])])
         }
         "meta" => {
-            if !has_perm(inv, "deluxemenus.meta") {
-                return state.i18n.get("errors.no_perm", &[("perm", "deluxemenus.meta")]);
+            if !has_perm(inv, "menucraft.meta") {
+                return state.i18n.get("errors.no_perm", &[("perm", "menucraft.meta")]);
             }
             handle_meta_cmd(state, &parts[1..])
         }
         "dump" => {
-            if !has_perm(inv, "deluxemenus.dump") {
-                return state.i18n.get("errors.no_perm", &[("perm", "deluxemenus.dump")]);
+            if !has_perm(inv, "menucraft.dump") {
+                return state.i18n.get("errors.no_perm", &[("perm", "menucraft.dump")]);
             }
             let reg = state.registry.read();
             let total_items: usize = reg.menus.values().map(|m| m.items.len()).sum();

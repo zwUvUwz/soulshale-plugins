@@ -174,20 +174,20 @@ soulshale_plugin::export_plugin!(concurrent TabListPro);
 /// Submits permission metadata to `permcore.meta.v1` when available.
 pub(crate) fn register_permission_meta() {
     const META: &[(&str, &str, &str, &str, u32)] = &[
-        ("tab.admin", "Quản trị toàn bộ TablistPro", "Administer TablistPro", "/tlp", 2),
-        ("tab.reload", "Tải lại cấu hình TablistPro", "Reload TablistPro configuration", "/tlp reload", 2),
-        ("tab.cpu", "Xem thông tin sử dụng CPU của TablistPro", "View TablistPro CPU usage", "/tlp cpu", 2),
-        ("tab.dump", "Xuất dữ liệu debug của TablistPro", "Dump TablistPro diagnostics", "/tlp dump", 2),
-        ("tab.parse", "Kiểm tra phân tích placeholder", "Parse and test placeholders", "/tlp parse", 2),
-        ("tab.change.group", "Thay đổi hiển thị theo nhóm", "Change group tab/prefix settings", "/tlp group", 2),
-        ("tab.change.player", "Thay đổi hiển thị cho người chơi", "Change player tab/prefix settings", "/tlp player", 2),
-        ("tab.debug", "Xem thông tin debug của TablistPro", "View TablistPro debug info", "/tlp debug", 2),
-        ("tab.scoreboard.toggle", "Bật/tắt bảng điểm cá nhân", "Toggle own scoreboard", "/sb toggle", 1),
-        ("tab.scoreboard.toggle.other", "Bật/tắt bảng điểm cho người khác", "Toggle another player's scoreboard", "/sb toggle", 2),
-        ("tab.scoreboard.show", "Hiển thị bảng điểm cụ thể", "Show a specific scoreboard", "/sb show", 2),
-        ("tab.bossbar.toggle", "Bật/tắt thanh bossbar cá nhân", "Toggle own bossbar", "/tlp bossbar", 1),
-        ("tab.bossbar.toggle.other", "Bật/tắt thanh bossbar cho người khác", "Toggle another player's bossbar", "/tlp bossbar", 2),
-        ("tab.staff", "Đánh dấu là nhân viên (staff) trong tablist", "Mark player as staff in tablist", "/tlp", 2),
+        ("tablistpro.admin", "Quản trị toàn bộ TablistPro", "Administer TablistPro", "/tlp", 2),
+        ("tablistpro.reload", "Tải lại cấu hình TablistPro", "Reload TablistPro configuration", "/tlp reload", 2),
+        ("tablistpro.cpu", "Xem thông tin sử dụng CPU của TablistPro", "View TablistPro CPU usage", "/tlp cpu", 2),
+        ("tablistpro.dump", "Xuất dữ liệu debug của TablistPro", "Dump TablistPro diagnostics", "/tlp dump", 2),
+        ("tablistpro.parse", "Kiểm tra phân tích placeholder", "Parse and test placeholders", "/tlp parse", 2),
+        ("tablistpro.change.group", "Thay đổi hiển thị theo nhóm", "Change group tab/prefix settings", "/tlp group", 2),
+        ("tablistpro.change.player", "Thay đổi hiển thị cho người chơi", "Change player tab/prefix settings", "/tlp player", 2),
+        ("tablistpro.debug", "Xem thông tin debug của TablistPro", "View TablistPro debug info", "/tlp debug", 2),
+        ("tablistpro.scoreboard.toggle", "Bật/tắt bảng điểm cá nhân", "Toggle own scoreboard", "/sb toggle", 1),
+        ("tablistpro.scoreboard.toggle.other", "Bật/tắt bảng điểm cho người khác", "Toggle another player's scoreboard", "/sb toggle", 2),
+        ("tablistpro.scoreboard.show", "Hiển thị bảng điểm cụ thể", "Show a specific scoreboard", "/sb show", 2),
+        ("tablistpro.bossbar.toggle", "Bật/tắt thanh bossbar cá nhân", "Toggle own bossbar", "/tlp bossbar", 1),
+        ("tablistpro.bossbar.toggle.other", "Bật/tắt thanh bossbar cho người khác", "Toggle another player's bossbar", "/tlp bossbar", 2),
+        ("tablistpro.staff", "Đánh dấu là nhân viên (staff) trong tablist", "Mark player as staff in tablist", "/tlp", 2),
     ];
     for &(node, desc_vi, desc_en, command, default_val) in META {
         abi_support::perms::register_perm_meta(node, desc_vi, desc_en, command, default_val);
@@ -239,7 +239,7 @@ mod tests {
 
     #[test]
     fn parse_real_lab_tab_configs_read_only() {
-        let lab_dir = Path::new(r"test_fixtures/plugins/TAB");
+        let lab_dir = Path::new(r"d:\MC\MC_Soulshale_Test\run\plugins\TAB");
         if !lab_dir.is_dir() {
             return;
         }
@@ -298,7 +298,7 @@ mod tests {
 
     #[test]
     fn parse_real_prod_tab_configs_read_only() {
-        let prod_dir = Path::new(r"test_fixtures/plugins/TAB");
+        let prod_dir = Path::new(r"d:\MC\MC Toka_BEOS\plugins\TAB");
         if !prod_dir.is_dir() {
             return;
         }
@@ -338,11 +338,11 @@ mod tests {
         vars.insert("%player-version-id%".to_owned(), "769".to_owned());
         vars.insert("%bedrock%".to_owned(), "false".to_owned());
         vars.insert("%ping%".to_owned(), "42".to_owned());
-        vars.insert("%player%".to_owned(), "AdminAlex".to_owned());
+        vars.insert("%player%".to_owned(), "AdminToka".to_owned());
 
         let ctx = MockCtx {
             vars,
-            perms: vec!["tab.staff".to_owned()],
+            perms: vec!["tablistpro.staff".to_owned()],
         };
 
         assert!(evaluate_condition("%player-version-id%>=765;%bedrock%=false", &ctx));
@@ -350,12 +350,12 @@ mod tests {
         assert!(evaluate_condition("%world%=test|%world%=world_nether", &ctx));
         assert!(!evaluate_condition("%world%=test|%world%=build", &ctx));
         assert!(evaluate_condition("%world%!=disabledworld", &ctx));
-        assert!(evaluate_condition("permission:tab.staff", &ctx));
-        assert!(!evaluate_condition("!permission:tab.staff", &ctx));
-        assert!(evaluate_condition("!permission:tab.vip", &ctx));
+        assert!(evaluate_condition("permission:tablistpro.staff", &ctx));
+        assert!(!evaluate_condition("!permission:tablistpro.staff", &ctx));
+        assert!(evaluate_condition("!permission:tablistpro.vip", &ctx));
         assert!(evaluate_condition("%ping%<100;%ping%>10", &ctx));
         assert!(evaluate_condition("%player%|-Admin", &ctx));
-        assert!(evaluate_condition("%player%-|Alex", &ctx));
+        assert!(evaluate_condition("%player%-|Toka", &ctx));
         assert!(evaluate_condition("%player%<-minT", &ctx));
         assert!(evaluate_condition("%player%!<-Steve", &ctx));
 
@@ -443,8 +443,8 @@ mod tests {
         assert!(cache.diff_header_footer(r#"{"text":"H2"}"#, r#"{"text":"F1"}"#));
 
         // List name & order
-        assert!(cache.diff_list_name(r#"{"text":"[Owner] Alex"}"#));
-        assert!(!cache.diff_list_name(r#"{"text":"[Owner] Alex"}"#));
+        assert!(cache.diff_list_name(r#"{"text":"[Owner] Toka"}"#));
+        assert!(!cache.diff_list_name(r#"{"text":"[Owner] Toka"}"#));
         assert!(cache.diff_list_order(10));
         assert!(!cache.diff_list_order(10));
 
@@ -531,7 +531,7 @@ mod tests {
         );
         let anims = AnimationEngine::new(state.animations.clone());
         let snap = PlayerSnapshot {
-            name: "Alex".to_owned(),
+            name: "Toka".to_owned(),
             world: "spawn".to_owned(),
             online: 42,
             staff_online: 3,
@@ -557,7 +557,7 @@ mod tests {
         let out = env.resolve_text(
             "%animation:greet% %player% in %world% (%online%/%staffonline%) %ping%ms %tps% %memory-used%/%memory-max% %custom_rank%",
         );
-        assert_eq!(out, "Welcome Alex in spawn (42/3) 24ms 20.0 1024/4096 VIP+");
+        assert_eq!(out, "Welcome Toka in spawn (42/3) 24ms 20.0 1024/4096 VIP+");
         assert_eq!(java_pattern_to_strftime("dd.MM.yyyy"), "%d.%m.%Y");
         assert_eq!(java_pattern_to_strftime("HH:mm:ss"), "%H:%M:%S");
     }
@@ -597,11 +597,11 @@ mod tests {
     #[test]
     fn plugin_id_and_permission_constants_match() {
         assert_eq!(PLUGIN_ID, "tablistpro");
-        assert_eq!(commands::PERM_ADMIN, "tab.admin");
-        assert_eq!(commands::PERM_RELOAD, "tab.reload");
-        assert_eq!(commands::PERM_CPU, "tab.cpu");
-        assert_eq!(commands::PERM_DUMP, "tab.dump");
-        assert_eq!(commands::PERM_SB_TOGGLE, "tab.scoreboard.toggle");
-        assert_eq!(commands::PERM_BB_TOGGLE, "tab.bossbar.toggle");
+        assert_eq!(commands::PERM_ADMIN, "tablistpro.admin");
+        assert_eq!(commands::PERM_RELOAD, "tablistpro.reload");
+        assert_eq!(commands::PERM_CPU, "tablistpro.cpu");
+        assert_eq!(commands::PERM_DUMP, "tablistpro.dump");
+        assert_eq!(commands::PERM_SB_TOGGLE, "tablistpro.scoreboard.toggle");
+        assert_eq!(commands::PERM_BB_TOGGLE, "tablistpro.bossbar.toggle");
     }
 }

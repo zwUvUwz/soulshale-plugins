@@ -43,9 +43,9 @@ pub const SUBCOMMANDS: [&str; 22] = [
 
 /// Registers `chunky.command` and `chunky.command.<subcmd>` permission nodes.
 pub fn register_permissions(load: &mut Load<ChunkForge, Concurrent>) -> Result<()> {
-    load.permission("chunky.command", PermissionDefault::Op)?;
+    load.permission("chunkforge.command", PermissionDefault::Op)?;
     for sub in SUBCOMMANDS {
-        load.permission(&format!("chunky.command.{sub}"), PermissionDefault::Op)?;
+        load.permission(&format!("chunkforge.command.{sub}"), PermissionDefault::Op)?;
     }
     Ok(())
 }
@@ -53,15 +53,15 @@ pub fn register_permissions(load: &mut Load<ChunkForge, Concurrent>) -> Result<(
 /// Registers metadata for `chunky.command` and wildcard `chunky.command.*` with `permcore`.
 pub fn register_perm_meta() {
     use abi_support::perms::register_perm_meta as reg;
-    reg("chunky.command", "Truy cập lệnh gốc ChunkForge", "Access base ChunkForge command", "/cf", 2);
-    reg("chunky.command.*", "Sử dụng tất cả lệnh con ChunkForge", "Use all ChunkForge subcommands", "/cf", 2);
+    reg("chunkforge.command", "Truy cập lệnh gốc ChunkForge", "Access base ChunkForge command", "/cf", 2);
+    reg("chunkforge.command.*", "Sử dụng tất cả lệnh con ChunkForge", "Use all ChunkForge subcommands", "/cf", 2);
 }
 
 /// Registers `/cf` and `/chunkforge` command trees.
 pub fn register_commands(load: &mut Load<ChunkForge, Concurrent>) -> Result<()> {
     for root in ["cf", "chunkforge"] {
         let cmd = Command::<ChunkForge, Concurrent>::literal(root)
-            .requires("chunky.command")
+            .requires("chunkforge.command")
             .executes(|plugin, ctx, inv| {
                 let msg = dispatch_command(&plugin.state, ctx, inv, "")?;
                 if !msg.is_empty() {
@@ -134,9 +134,9 @@ fn suggest_args(remaining: &str) -> Vec<String> {
 fn has_subcmd_perm(inv: &Invocation<'_>, subcmd: &str) -> bool {
     match inv.sender() {
         Sender::Player(uuid) => {
-            let node = format!("chunky.command.{subcmd}");
+            let node = format!("chunkforge.command.{subcmd}");
             raw::commands::has_permission(uuid, &node).unwrap_or(false)
-                || raw::commands::has_permission(uuid, "chunky.command").unwrap_or(false)
+                || raw::commands::has_permission(uuid, "chunkforge.command").unwrap_or(false)
         }
         _ => true,
     }
@@ -928,7 +928,7 @@ mod tests {
 
         assert!(dispatch_pure(&state, "corners", &["-50", "-50", "50", "50"]).contains("square"));
         assert!(dispatch_pure(&state, "reload", &[]).contains("reloaded"));
-        assert!(dispatch_pure(&state, "help", &[]).contains("chunky gui"));
+        assert!(dispatch_pure(&state, "help", &[]).contains("cf gui"));
         assert!(dispatch_pure(&state, "gui", &[]).contains("in-game"));
 
         let _ = std::fs::remove_dir_all(&dir);

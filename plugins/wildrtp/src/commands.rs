@@ -27,45 +27,45 @@ use crate::error::WildRtpError;
 use crate::placeholders::format_price;
 
 /// Base `/rtp` permission.
-pub const PERM_USE: &str = "betterrtp.use";
+pub const PERM_USE: &str = "wildrtp.use";
 /// Wildcard world RTP permission.
-pub const PERM_WORLD_ALL: &str = "betterrtp.world.*";
+pub const PERM_WORLD_ALL: &str = "wildrtp.world.*";
 /// Bypass cooldown timer.
-pub const PERM_BYPASS_COOLDOWN: &str = "betterrtp.bypass.cooldown";
+pub const PERM_BYPASS_COOLDOWN: &str = "wildrtp.bypass.cooldown";
 /// Bypass warmup delay timer.
-pub const PERM_BYPASS_DELAY: &str = "betterrtp.bypass.delay";
+pub const PERM_BYPASS_DELAY: &str = "wildrtp.bypass.delay";
 /// Bypass economy cost.
-pub const PERM_BYPASS_ECONOMY: &str = "betterrtp.bypass.economy";
+pub const PERM_BYPASS_ECONOMY: &str = "wildrtp.bypass.economy";
 /// Legacy BetterRTP economy bypass alias from `economy.yml`.
-pub const PERM_ECO_BYPASS: &str = "betterrtp.eco.bypass";
+pub const PERM_ECO_BYPASS: &str = "wildrtp.eco.bypass";
 /// Bypass hunger consumption.
-pub const PERM_BYPASS_HUNGER: &str = "betterrtp.bypass.hunger";
+pub const PERM_BYPASS_HUNGER: &str = "wildrtp.bypass.hunger";
 /// Bypass same-world location restriction.
-pub const PERM_BYPASS_LOCATION: &str = "betterrtp.bypass.location";
+pub const PERM_BYPASS_LOCATION: &str = "wildrtp.bypass.location";
 /// Reload configuration.
-pub const PERM_RELOAD: &str = "betterrtp.reload";
+pub const PERM_RELOAD: &str = "wildrtp.reload";
 /// RTP other players.
-pub const PERM_PLAYER: &str = "betterrtp.player";
+pub const PERM_PLAYER: &str = "wildrtp.player";
 /// View `/rtp info`.
-pub const PERM_INFO: &str = "betterrtp.info";
+pub const PERM_INFO: &str = "wildrtp.info";
 /// Administrative wildcard permission.
-pub const PERM_ADMIN: &str = "betterrtp.admin";
+pub const PERM_ADMIN: &str = "wildrtp.admin";
 /// Edit settings via `/rtp edit`.
-pub const PERM_EDIT: &str = "betterrtp.edit";
+pub const PERM_EDIT: &str = "wildrtp.edit";
 /// Test effects via `/rtp test`.
-pub const PERM_TEST: &str = "betterrtp.test";
+pub const PERM_TEST: &str = "wildrtp.test";
 /// View/manage `/rtp settings`.
-pub const PERM_SETTINGS: &str = "betterrtp.settings";
+pub const PERM_SETTINGS: &str = "wildrtp.settings";
 /// Use `/rtp biome`.
-pub const PERM_BIOME: &str = "betterrtp.biome";
+pub const PERM_BIOME: &str = "wildrtp.biome";
 /// Use `/rtp world`.
-pub const PERM_WORLD: &str = "betterrtp.world";
+pub const PERM_WORLD: &str = "wildrtp.world";
 /// Use `/rtp location`.
-pub const PERM_LOCATION: &str = "betterrtp.location";
+pub const PERM_LOCATION: &str = "wildrtp.location";
 /// View `/rtp version`.
-pub const PERM_VERSION: &str = "betterrtp.version";
+pub const PERM_VERSION: &str = "wildrtp.version";
 /// View `/rtp help`.
-pub const PERM_HELP: &str = "betterrtp.help";
+pub const PERM_HELP: &str = "wildrtp.help";
 
 /// All permission nodes registered with the Soulshale host.
 pub const ALL_PERMISSIONS: [(&str, PermissionDefault); 19] = [
@@ -344,7 +344,7 @@ fn handle_self_rtp(
 
     let effective_world = target_world.clone().unwrap_or_else(|| current_world.clone());
     let resolved_world = rt.bundle.resolve_override_world(&effective_world);
-    let world_perm = format!("betterrtp.world.{resolved_world}");
+    let world_perm = format!("wildrtp.world.{resolved_world}");
 
     if !sender_has_perm(inv, PERM_WORLD_ALL) && !sender_has_perm(inv, &world_perm) {
         inv.reply(&rt.locale.prefixed_text(

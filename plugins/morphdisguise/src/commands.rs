@@ -24,17 +24,17 @@ use crate::disguise::{
 };
 
 /// Base wildcard disguise permission (`default: op`).
-pub const PERM_DISGUISE_ALL: &str = "libsdisguises.disguise.*";
+pub const PERM_DISGUISE_ALL: &str = "morphdisguise.disguise.*";
 /// Undisguise permission (`default: op`).
-pub const PERM_UNDISGUISE: &str = "libsdisguises.undisguise";
+pub const PERM_UNDISGUISE: &str = "morphdisguise.undisguise";
 /// See-through disguised entities permission (`default: op`).
-pub const PERM_SEETHROUGH: &str = "libsdisguises.seethrough";
+pub const PERM_SEETHROUGH: &str = "morphdisguise.seethrough";
 /// Self-disguise toggle permission (`default: true`).
-pub const PERM_VIEWSELF: &str = "libsdisguises.viewself";
+pub const PERM_VIEWSELF: &str = "morphdisguise.viewself";
 /// Admin permission (`default: op`).
-pub const PERM_ADMIN: &str = "libsdisguises.admin";
+pub const PERM_ADMIN: &str = "morphdisguise.admin";
 /// Reload permission (`default: op`).
-pub const PERM_RELOAD: &str = "libsdisguises.reload";
+pub const PERM_RELOAD: &str = "morphdisguise.reload";
 
 /// Pending click action queued by `/disguiseentity` or `/undisguiseentity`.
 #[derive(Clone, Debug)]
@@ -88,17 +88,17 @@ pub fn can_use_disguise_perm(
     category_str: &str,
 ) -> bool {
     if has_perm(PERM_ADMIN)
-        || has_perm("libsdisguises.*")
-        || has_perm("libsdisguises.*.*.*")
+        || has_perm("morphdisguise.*")
+        || has_perm("morphdisguise.*.*.*")
         || has_perm(PERM_DISGUISE_ALL)
     {
         return true;
     }
-    let specific = format!("libsdisguises.disguise.{short_name}");
+    let specific = format!("morphdisguise.disguise.{short_name}");
     if has_perm(&specific) {
         return true;
     }
-    let cat_wild = format!("libsdisguises.disguise.{category_str}.*");
+    let cat_wild = format!("morphdisguise.disguise.{category_str}.*");
     has_perm(&cat_wild)
 }
 
@@ -114,7 +114,7 @@ pub fn register_permissions(
     load.permission(PERM_VIEWSELF, PermissionDefault::True)?;
     load.permission(PERM_ADMIN, PermissionDefault::Op)?;
     load.permission(PERM_RELOAD, PermissionDefault::Op)?;
-    load.permission("libsdisguises.disguise.player", PermissionDefault::Op)?;
+    load.permission("morphdisguise.disguise.player", PermissionDefault::Op)?;
     Ok(())
 }
 

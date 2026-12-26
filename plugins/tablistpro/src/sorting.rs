@@ -107,7 +107,7 @@ pub fn compute_sort_key<C: ConditionContext>(
             SortRule::GroupPermissions(list) => {
                 let idx = list
                     .iter()
-                    .position(|g| ctx.has_permission(&format!("tab.sort.{g}")))
+                    .position(|g| ctx.has_permission(&format!("tablistpro.sort.{g}")))
                     .unwrap_or(list.len());
                 key.push_str(&format!("{:03}", idx.min(999)));
             }

@@ -949,7 +949,7 @@ fn handle_slot_click(
             );
         }
         SlotAction::OpenColors => {
-            if !perms.has_permission("alonsotags.colors")
+            if !perms.has_permission("chattags.colors")
                 && !perms.has_permission(&cfg.permissions.admin)
             {
                 let _ = Player::new(viewer).send(to_text(&cfg.messages.no_permission));
@@ -1098,7 +1098,7 @@ fn handle_slot_click(
             if data.selected_tag.eq_ignore_ascii_case(&tag.id) {
                 if tag.dyeable
                     && is_shift_click
-                    && (perms.has_permission("alonsotags.colors")
+                    && (perms.has_permission("chattags.colors")
                         || perms.has_permission(&cfg.permissions.admin))
                 {
                     play_tags_sound(&bundle, viewer, "open-to-select-color");
@@ -1112,7 +1112,7 @@ fn handle_slot_click(
 
             let open_colors_after = tag.dyeable
                 && is_shift_click
-                && (perms.has_permission("alonsotags.colors")
+                && (perms.has_permission("chattags.colors")
                     || perms.has_permission(&cfg.permissions.admin));
             equip_tag_for_player(
                 state,

@@ -54,10 +54,10 @@ impl ConcurrentPlugin for SafeTrade {
     }
 
     fn enable(&self, _ctx: &Ctx<'_>) -> Result<()> {
-        abi_support::perms::register_perm_meta("axtrade.trade", "Gửi và chấp nhận giao dịch với người chơi khác", "Send and accept player trades", "/st", 1);
-        abi_support::perms::register_perm_meta("axtrade.toggle", "Bật/tắt nhận lời mời giao dịch", "Toggle incoming trade requests", "/st", 1);
-        abi_support::perms::register_perm_meta("axtrade.admin", "Quyền quản trị SafeTrade", "Administer SafeTrade plugin", "/st", 2);
-        abi_support::perms::register_perm_meta("axtrade.reload", "Tải lại cấu hình SafeTrade", "Reload SafeTrade configuration", "/st", 2);
+        abi_support::perms::register_perm_meta("safetrade.trade", "Gửi và chấp nhận giao dịch với người chơi khác", "Send and accept player trades", "/st", 1);
+        abi_support::perms::register_perm_meta("safetrade.toggle", "Bật/tắt nhận lời mời giao dịch", "Toggle incoming trade requests", "/st", 1);
+        abi_support::perms::register_perm_meta("safetrade.admin", "Quyền quản trị SafeTrade", "Administer SafeTrade plugin", "/st", 2);
+        abi_support::perms::register_perm_meta("safetrade.reload", "Tải lại cấu hình SafeTrade", "Reload SafeTrade configuration", "/st", 2);
         let st = Arc::clone(&self.state);
         if let Ok(task_id) = scheduler::every(Owner::Global, 20, 20, move |ctx| {
             let now_ms = chrono::Utc::now().timestamp_millis();

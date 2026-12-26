@@ -8,9 +8,9 @@ use soulshale_plugin::Result;
 use crate::engine::SharedState;
 use crate::storage::TaskLifecycle;
 
-/// Registers the `%chunky_*%` placeholder namespace on `soulshale.services`.
+/// Registers the `%chunkforge_*%` placeholder namespace on `soulshale.services`.
 pub fn register(state: Arc<SharedState>) -> Result<()> {
-    services::register_placeholders("chunky", ServicePriority::Normal, move |_player, params| {
+    services::register_placeholders("chunkforge", ServicePriority::Normal, move |_player, params| {
         resolve_placeholder(&state, params)
     })
 }

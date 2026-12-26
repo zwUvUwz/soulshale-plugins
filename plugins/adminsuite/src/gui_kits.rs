@@ -109,10 +109,10 @@ impl KitsGuiManager {
             .enumerate()
         {
             let slot = content_slots[idx];
-            let perm = format!("cmi.kit.{}", kit.name.to_ascii_lowercase());
+            let perm = format!("adminsuite.kit.{}", kit.name.to_ascii_lowercase());
             let has_perm = p.has_permission(&perm).unwrap_or(false)
-                || p.has_permission("cmi.kit.*").unwrap_or(false)
-                || p.has_permission("cmi.admin").unwrap_or(false);
+                || p.has_permission("adminsuite.kit.*").unwrap_or(false)
+                || p.has_permission("adminsuite.admin").unwrap_or(false);
 
             let wait_ms = cooldowns
                 .get(&kit.name.to_ascii_lowercase())
@@ -386,12 +386,12 @@ pub fn claim_kit_for_player(
         return format!("&cKit '&6{kit_name}&c' not found.");
     };
     let p = Player::new(uuid);
-    let is_admin = p.has_permission("cmi.admin").unwrap_or(false)
-        || p.has_permission("cmi.command.*").unwrap_or(false);
-    let kit_perm = format!("cmi.kit.{}", kit.name.to_ascii_lowercase());
+    let is_admin = p.has_permission("adminsuite.admin").unwrap_or(false)
+        || p.has_permission("adminsuite.command.*").unwrap_or(false);
+    let kit_perm = format!("adminsuite.kit.{}", kit.name.to_ascii_lowercase());
     if !is_admin
         && !p.has_permission(&kit_perm).unwrap_or(false)
-        && !p.has_permission("cmi.kit.*").unwrap_or(false)
+        && !p.has_permission("adminsuite.kit.*").unwrap_or(false)
     {
         return "&cYou don't have permission for this kit.".to_owned();
     }
@@ -405,7 +405,7 @@ pub fn claim_kit_for_player(
     let uuid_str = format_uuid(uuid);
     if kit.delay_secs > 0
         && !is_admin
-        && !p.has_permission("cmi.kit.bypassdelay").unwrap_or(false)
+        && !p.has_permission("adminsuite.kit.bypassdelay").unwrap_or(false)
         && let Ok(Some(rec)) = state.storage.get_user_by_uuid(&uuid_str)
         && let Some(&last_ms) = rec.kit_cooldowns().get(&kit.name.to_ascii_lowercase())
     {

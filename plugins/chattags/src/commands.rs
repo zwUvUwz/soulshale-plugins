@@ -24,13 +24,13 @@ use crate::text::{
 
 /// Core static permission nodes registered by `chattags`.
 pub const CORE_PERMISSIONS: &[(&str, PermissionDefault)] = &[
-    ("alonsotags.use", PermissionDefault::True),
-    ("alonsotags.admin", PermissionDefault::Op),
-    ("alonsotags.reload", PermissionDefault::Op),
-    ("alonsotags.colors", PermissionDefault::True),
-    ("alonsotags.set.others", PermissionDefault::Op),
-    ("alonsotags.custom-tag", PermissionDefault::Op),
-    ("alonsotags.forced-mode.bypass", PermissionDefault::Op),
+    ("chattags.use", PermissionDefault::True),
+    ("chattags.admin", PermissionDefault::Op),
+    ("chattags.reload", PermissionDefault::Op),
+    ("chattags.colors", PermissionDefault::True),
+    ("chattags.set.others", PermissionDefault::Op),
+    ("chattags.custom-tag", PermissionDefault::Op),
+    ("chattags.forced-mode.bypass", PermissionDefault::Op),
 ];
 
 /// Primary and alias command labels registered by `chattags`.
@@ -59,13 +59,13 @@ pub fn register_permissions(
 /// Registers metadata for all `alonsotags.*` permission nodes with `permcore`.
 pub fn register_perm_meta() {
     use abi_support::perms::register_perm_meta as reg;
-    reg("alonsotags.use", "Mở GUI và chọn danh hiệu chat", "Open GUI and select chat tags", "/ct", 1);
-    reg("alonsotags.admin", "Toàn quyền quản trị ChatTags", "Full ChatTags administrator access", "/ct", 2);
-    reg("alonsotags.reload", "Tải lại cấu hình ChatTags", "Reload ChatTags config", "/ct", 2);
-    reg("alonsotags.colors", "Sử dụng màu sắc cho danh hiệu", "Use colors on chat tags", "/ct", 1);
-    reg("alonsotags.set.others", "Đổi danh hiệu cho người chơi khác", "Set chat tags for other players", "/ct", 2);
-    reg("alonsotags.custom-tag", "Tạo danh hiệu tùy chỉnh", "Create a custom chat tag", "/ct", 2);
-    reg("alonsotags.forced-mode.bypass", "Bỏ qua chế độ bắt buộc dùng danh hiệu", "Bypass forced chat tag mode", "/ct", 2);
+    reg("chattags.use", "Mở GUI và chọn danh hiệu chat", "Open GUI and select chat tags", "/ct", 1);
+    reg("chattags.admin", "Toàn quyền quản trị ChatTags", "Full ChatTags administrator access", "/ct", 2);
+    reg("chattags.reload", "Tải lại cấu hình ChatTags", "Reload ChatTags config", "/ct", 2);
+    reg("chattags.colors", "Sử dụng màu sắc cho danh hiệu", "Use colors on chat tags", "/ct", 1);
+    reg("chattags.set.others", "Đổi danh hiệu cho người chơi khác", "Set chat tags for other players", "/ct", 2);
+    reg("chattags.custom-tag", "Tạo danh hiệu tùy chỉnh", "Create a custom chat tag", "/ct", 2);
+    reg("chattags.forced-mode.bypass", "Bỏ qua chế độ bắt buộc dùng danh hiệu", "Bypass forced chat tag mode", "/ct", 2);
 }
 
 /// Registers `/ct`, `/chattags`, `/tags`, and `/tag`.
@@ -141,7 +141,7 @@ fn handle_bare(state: &Arc<RuntimeState>, inv: &Invocation<'_>) {
 }
 
 fn can_open_tags_menu(bundle: &LoadedBundle, inv: &Invocation<'_>) -> bool {
-    if !has_perm(inv, "alonsotags.use") {
+    if !has_perm(inv, "chattags.use") {
         return false;
     }
     let menu_perm = bundle.config.permissions.tags_menu.trim();
@@ -170,7 +170,7 @@ fn has_perm(inv: &Invocation<'_>, node: &str) -> bool {
     match inv.sender() {
         Sender::Player(uuid) => {
             raw::commands::has_permission(uuid, node).unwrap_or(false)
-                || raw::commands::has_permission(uuid, "alonsotags.admin").unwrap_or(false)
+                || raw::commands::has_permission(uuid, "chattags.admin").unwrap_or(false)
         }
         _ => true,
     }
@@ -199,7 +199,7 @@ fn dispatch_command(
         "info" => cmd_info(state, inv, &bundle, &parts[1..]),
         "reload" => cmd_reload(state, inv, &bundle),
         "status" => {
-            if !has_perm(inv, "alonsotags.admin") {
+            if !has_perm(inv, "chattags.admin") {
                 return bundle.config.messages.no_permission.clone();
             }
             format_status(state)
@@ -207,13 +207,13 @@ fn dispatch_command(
         "version" | "ver" => state
             .i18n
             .get("cmd.version", &[("version", env!("CARGO_PKG_VERSION"))]),
-        "help" | "?" => format_help(state, &bundle, has_perm(inv, "alonsotags.admin")),
+        "help" | "?" => format_help(state, &bundle, has_perm(inv, "chattags.admin")),
         other => {
             // Convenience: if user typed `/tags <existing_tag_id>`, attempt to equip it.
             if bundle.get_tag(other).is_some() {
                 cmd_set(state, inv, &bundle, &[other])
             } else {
-                format_help(state, &bundle, has_perm(inv, "alonsotags.admin"))
+                format_help(state, &bundle, has_perm(inv, "chattags.admin"))
             }
         }
     }
@@ -226,7 +226,7 @@ fn cmd_open(
     args: &[&str],
 ) -> String {
     if let Some(&target_name) = args.first() {
-        if !has_perm(inv, "alonsotags.admin") {
+        if !has_perm(inv, "chattags.admin") {
             return bundle.config.messages.no_permission.clone();
         }
         let Ok(target) = Player::find(target_name) else {
@@ -306,7 +306,7 @@ fn cmd_list(
     bundle: &LoadedBundle,
     args: &[&str],
 ) -> String {
-    if !has_perm(inv, "alonsotags.use") {
+    if !has_perm(inv, "chattags.use") {
         return bundle.config.messages.no_permission.clone();
     }
     let page = args
@@ -444,7 +444,7 @@ fn cmd_set(
 
     // Two+ args: `/tags set <player> <tag_id|none> [color]` (admin / set.others)
     if args.len() >= 2 {
-        if !has_perm(inv, "alonsotags.set.others") {
+        if !has_perm(inv, "chattags.set.others") {
             return bundle.config.messages.no_permission.clone();
         }
         let target_name = args[0];
@@ -487,7 +487,7 @@ fn cmd_set(
     let Sender::Player(uuid) = inv.sender() else {
         return state.i18n.raw("cmd.set_console_usage");
     };
-    if !has_perm(inv, "alonsotags.use") {
+    if !has_perm(inv, "chattags.use") {
         return bundle.config.messages.no_permission.clone();
     }
     let tag_arg = args[0];
@@ -501,7 +501,7 @@ fn cmd_set(
     let std_uuid = StdUuid::from_bytes(uuid_to_bytes(uuid));
     let data = state.storage.get_cached(std_uuid);
     let perms = HostPermissionChecker::new(uuid);
-    if !player_has_tag(tag, &data, &perms) && !has_perm(inv, "alonsotags.admin") {
+    if !player_has_tag(tag, &data, &perms) && !has_perm(inv, "chattags.admin") {
         return tag.no_permission_message.clone();
     }
 
@@ -547,7 +547,7 @@ fn cmd_clear(
     args: &[&str],
 ) -> String {
     if let Some(&target_name) = args.first() {
-        if !has_perm(inv, "alonsotags.set.others") {
+        if !has_perm(inv, "chattags.set.others") {
             return bundle.config.messages.no_permission.clone();
         }
         let Some((target_uuid, resolved_name)) = resolve_target_player(state, target_name) else {
@@ -598,7 +598,7 @@ fn cmd_color(
             .i18n
             .get("cmd.colors_console", &[("count", &count_s), ("colors", &joined)]);
     };
-    if !has_perm(inv, "alonsotags.colors") {
+    if !has_perm(inv, "chattags.colors") {
         return bundle.config.messages.no_permission.clone();
     }
 
@@ -630,7 +630,7 @@ fn cmd_color(
     };
 
     let perms = HostPermissionChecker::new(uuid);
-    if !player_has_color(color_def, &perms) && !has_perm(inv, "alonsotags.admin") {
+    if !player_has_color(color_def, &perms) && !has_perm(inv, "chattags.admin") {
         return color_def.no_permission_message.clone();
     }
 
@@ -722,7 +722,7 @@ fn cmd_give(
     bundle: &LoadedBundle,
     args: &[&str],
 ) -> String {
-    if !has_perm(inv, "alonsotags.admin") {
+    if !has_perm(inv, "chattags.admin") {
         return bundle.config.messages.no_permission.clone();
     }
     if args.len() < 2 {
@@ -749,7 +749,7 @@ fn cmd_custom_tag(
     sub: &str,
     args: &[&str],
 ) -> String {
-    let is_admin_cmd = sub == "setcustomtag" && has_perm(inv, "alonsotags.admin");
+    let is_admin_cmd = sub == "setcustomtag" && has_perm(inv, "chattags.admin");
     if is_admin_cmd && args.len() >= 2 {
         let Some((target_uuid, target_name)) = resolve_target_player(state, args[0]) else {
             return bundle.config.messages.invalid_player.clone();
@@ -874,7 +874,7 @@ fn cmd_reload(
     inv: &Invocation<'_>,
     bundle: &LoadedBundle,
 ) -> String {
-    if !has_perm(inv, "alonsotags.reload") {
+    if !has_perm(inv, "chattags.reload") {
         return bundle.config.messages.no_permission.clone();
     }
     match state.reload() {

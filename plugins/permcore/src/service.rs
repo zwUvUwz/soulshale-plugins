@@ -459,7 +459,7 @@ pub fn register_all(engine: Arc<PermEngine>) {
 /// `default_val`: `0 = false`, `1 = true`, `2 = op`, `3 = not_op`.
 pub const OWN_PERMISSION_META: &[(&str, &str, &str, &str, u32)] = &[
     ("permcore.admin", "Toàn quyền quản trị PermCore", "Full PermCore admin access", "/pc", 2),
-    ("luckperms.admin", "Quyền quản trị dự phòng tương thích LuckPerms", "Fallback LuckPerms-compatible admin permission", "/pc", 2),
+    ("permcore.admin", "Quyền quản trị dự phòng tương thích LuckPerms", "Fallback LuckPerms-compatible admin permission", "/pc", 2),
     ("permcore.editor", "Mở phiên trình sửa web PermCore", "Open PermCore web editor session", "/pc editor", 2),
     ("permcore.verbose", "Bật/tắt luồng kiểm tra quyền trực tiếp", "Toggle live permission verbose checks", "/pc verbose", 2),
     ("permcore.tree", "Xuất cây quyền của toàn bộ plugin", "Export registered permission tree", "/pc tree", 2),
@@ -502,7 +502,8 @@ fn register_permission_with_location(engine: Arc<PermEngine>) -> soulshale_plugi
     let user = Box::into_raw(Box::new(engine));
     // SAFETY: Leaked provider box lives as long as the process, matching SDK `permission_provider`.
     let raw_ptr = unsafe { soulshale_plugin::raw::RawPtr::new(user.cast_const().cast()) };
-    soulshale_plugin::raw::slots::permissions_with_location(provide_loc, raw_ptr)
+    // SAFETY: `provide_loc` matches the C-ABI callback signature and `raw_ptr` stays valid for process lifetime.
+    unsafe { soulshale_plugin::raw::slots::permissions_with_location(provide_loc, raw_ptr) }
 }
 
 /// Resolves live contexts (`world`, `gamemode`, `dimension`) for an online player.
@@ -581,6 +582,7 @@ impl GroupsProvider for PermGroupsProvider {
                     GroupValue::Prefix => snap.user_prefix(&u, &ctx, now),
                     GroupValue::Suffix => snap.user_suffix(&u, &ctx, now),
                     GroupValue::Meta(k) => snap.user_meta(&u, k, &ctx, now),
+                    _ => None,
                 }
             }
             Holder::Group(group) => match value {
@@ -588,6 +590,7 @@ impl GroupsProvider for PermGroupsProvider {
                 GroupValue::Prefix => snap.group_prefix(group, &ctx, now),
                 GroupValue::Suffix => snap.group_suffix(group, &ctx, now),
                 GroupValue::Meta(k) => snap.group_meta(group, k, &ctx, now),
+                _ => None,
             },
         }
     }

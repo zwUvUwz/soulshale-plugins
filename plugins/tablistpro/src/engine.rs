@@ -1175,7 +1175,7 @@ fn collect_snapshots(players: &[Player], state: &TabState) -> Vec<PlayerSnapshot
             .unwrap_or_else(|| "world".to_owned());
         *world_counts.entry(world.clone()).or_insert(0) += 1;
 
-        let is_staff = p.has_permission("tab.staff").unwrap_or(false) || op_level >= 2;
+        let is_staff = p.has_permission("tablistpro.staff").unwrap_or(false) || op_level >= 2;
         if is_staff {
             staff_online += 1;
         }
@@ -1238,7 +1238,7 @@ fn resolve_player_group_info(
         for candidate in &state.config.primary_group_finding_list {
             let lc = candidate.to_ascii_lowercase();
             let has_tab_perm = player
-                .has_permission(&format!("tab.group.{lc}"))
+                .has_permission(&format!("tablistpro.group.{lc}"))
                 .unwrap_or(false);
             let has_lp_perm = player
                 .has_permission(&format!("group.{lc}"))

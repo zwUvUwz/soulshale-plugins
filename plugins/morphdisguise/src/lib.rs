@@ -152,13 +152,13 @@ impl ConcurrentPlugin for MorphDisguise {
     }
 
     fn enable(&self, _ctx: &Ctx<'_>) -> Result<()> {
-        abi_support::perms::register_perm_meta("libsdisguises.disguise.*", "Ngụy trang thành mọi loại mob/thực thể", "Disguise as any mob or entity type", "/d", 2);
-        abi_support::perms::register_perm_meta("libsdisguises.disguise.player", "Ngụy trang thành người chơi khác", "Disguise as another player", "/d", 2);
-        abi_support::perms::register_perm_meta("libsdisguises.undisguise", "Hủy trạng thái ngụy trang", "Remove active disguise", "/u", 2);
-        abi_support::perms::register_perm_meta("libsdisguises.seethrough", "Nhìn xuyên qua ngụy trang của người khác", "See through other players disguises", "/d", 2);
-        abi_support::perms::register_perm_meta("libsdisguises.viewself", "Tự nhìn thấy hình dạng ngụy trang của bản thân", "View your own disguise", "/d", 1);
-        abi_support::perms::register_perm_meta("libsdisguises.admin", "Quyền quản trị MorphDisguise", "Administer MorphDisguise", "/d", 2);
-        abi_support::perms::register_perm_meta("libsdisguises.reload", "Tải lại cấu hình MorphDisguise", "Reload MorphDisguise configuration", "/d", 2);
+        abi_support::perms::register_perm_meta("morphdisguise.disguise.*", "Ngụy trang thành mọi loại mob/thực thể", "Disguise as any mob or entity type", "/d", 2);
+        abi_support::perms::register_perm_meta("morphdisguise.disguise.player", "Ngụy trang thành người chơi khác", "Disguise as another player", "/d", 2);
+        abi_support::perms::register_perm_meta("morphdisguise.undisguise", "Hủy trạng thái ngụy trang", "Remove active disguise", "/u", 2);
+        abi_support::perms::register_perm_meta("morphdisguise.seethrough", "Nhìn xuyên qua ngụy trang của người khác", "See through other players disguises", "/d", 2);
+        abi_support::perms::register_perm_meta("morphdisguise.viewself", "Tự nhìn thấy hình dạng ngụy trang của bản thân", "View your own disguise", "/d", 1);
+        abi_support::perms::register_perm_meta("morphdisguise.admin", "Quyền quản trị MorphDisguise", "Administer MorphDisguise", "/d", 2);
+        abi_support::perms::register_perm_meta("morphdisguise.reload", "Tải lại cấu hình MorphDisguise", "Reload MorphDisguise configuration", "/d", 2);
         for warn in &self.load_warnings {
             soulshale_plugin::warn!("{PLUGIN_ID}: {warn}");
         }
@@ -317,7 +317,7 @@ mod tests {
 
     #[test]
     fn parse_real_lab_libsdisguises_configs_readonly() {
-        let dir = PathBuf::from(r"test_fixtures/plugins/LibsDisguises");
+        let dir = PathBuf::from(r"d:\MC\MC_Soulshale_Test\run\plugins\LibsDisguises");
         if !dir.is_dir() {
             return;
         }
@@ -630,18 +630,18 @@ mod tests {
             "mob"
         ));
         assert!(can_use_disguise_perm(
-            |p| p == "libsdisguises.disguise.cow",
+            |p| p == "morphdisguise.disguise.cow",
             "cow",
             "mob"
         ));
         assert!(!can_use_disguise_perm(
-            |p| p == "libsdisguises.disguise.cow",
+            |p| p == "morphdisguise.disguise.cow",
             "zombie",
             "mob"
         ));
         assert!(can_use_disguise_perm(|p| p == PERM_ADMIN, "player", "player"));
         assert!(can_use_disguise_perm(
-            |p| p == "libsdisguises.disguise.misc.*",
+            |p| p == "morphdisguise.disguise.misc.*",
             "falling_block",
             "misc"
         ));

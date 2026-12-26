@@ -79,7 +79,7 @@ impl Drop for TempDirGuard {
 }
 
 fn lab_dir() -> &'static Path {
-    Path::new(r"test_fixtures/plugins/AlonsoTags")
+    Path::new(r"d:\MC\MC_Soulshale_Test\run\plugins\AlonsoTags")
 }
 
 fn sample_bundle_in_temp() -> (TempDirGuard, LoadedBundle) {
@@ -106,7 +106,7 @@ Tags:
     Default-color: "&e"
     Tag: "{COLOR}[VIP]"
     Displayname: "&e{COLOR}VIP Tag"
-    Permission: "alonsotags.tag.vip"
+    Permission: "chattags.tag.vip"
     Price: 0
   rich-tag:
     Material: DIAMOND
@@ -146,13 +146,13 @@ Colors:
     Enabled: true
     Slot: 12
     Name: "&cRed"
-    Permission: "alonsotags.color.red"
+    Permission: "chattags.color.red"
     Color: "&c"
   brown:
     Enabled: true
     Slot: 33
     Name: "#874600Brown"
-    Permission: "alonsotags.color.brown"
+    Permission: "chattags.color.brown"
     Color: "#874600"
 "##,
     )
@@ -183,7 +183,7 @@ fn reads_all_real_lab_alonsotags_files_readonly_if_present() {
         bundle.warnings
     );
 
-    // Exact verified counts from test_fixtures/plugins/AlonsoTags\
+    // Exact verified counts from d:\MC\MC_Soulshale_Test\run\plugins\AlonsoTags\
     assert_eq!(bundle.tags.len(), 46, "expected all 46 tags from tags.yml");
     assert_eq!(
         bundle.new_tags.len(),
@@ -255,10 +255,10 @@ fn reads_all_real_lab_alonsotags_files_readonly_if_present() {
             "expected all 21 real player rows from database-alonsotags.db"
         );
         let fdx = ro_storage
-            .find_uuid_by_name("Alex")
-            .expect("Alex present in lab DB");
+            .find_uuid_by_name("FDxMinh")
+            .expect("FDxMinh present in lab DB");
         let row = ro_storage.get_cached(fdx);
-        assert_eq!(row.playername, "Alex");
+        assert_eq!(row.playername, "FDxMinh");
         assert_eq!(row.selected_color, "default");
     }
 }
@@ -303,7 +303,7 @@ fn item_material_head_and_banner_pattern_resolution() {
     assert_eq!(id, "minecraft:player_head");
     assert!(prof.is_some());
 
-    let (id2, prof2) = resolve_material_and_profile("PLAYER", "", "Alex");
+    let (id2, prof2) = resolve_material_and_profile("PLAYER", "", "FDxMinh");
     assert_eq!(id2, "minecraft:player_head");
     assert!(prof2.is_some());
 
@@ -466,7 +466,7 @@ fn placeholders_output_all_alonsotags_variants_accurately() {
     storage
         .set_selected_tag(player, Some("Bob"), "new-tag", Some("brown"))
         .expect("select new-tag");
-    let vip_perms = MockPerms::with(&["alonsotags.tag.vip", "alonsotags.color.brown"]);
+    let vip_perms = MockPerms::with(&["chattags.tag.vip", "chattags.color.brown"]);
     let data1 = storage.get_cached(player);
 
     assert_eq!(

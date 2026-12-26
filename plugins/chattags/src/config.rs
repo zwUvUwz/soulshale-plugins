@@ -547,12 +547,12 @@ pub struct PermissionsConfig {
 impl Default for PermissionsConfig {
     fn default() -> Self {
         Self {
-            admin: "alonsotags.admin".to_owned(),
+            admin: "chattags.admin".to_owned(),
             preview: "none".to_owned(),
             filter: "none".to_owned(),
             tags_menu: "none".to_owned(),
-            forced_filter_bypass: "alonsotags.forced-mode.bypass".to_owned(),
-            custom_tag: "alonsotags.custom-tag".to_owned(),
+            forced_filter_bypass: "chattags.forced-mode.bypass".to_owned(),
+            custom_tag: "chattags.custom-tag".to_owned(),
         }
     }
 }

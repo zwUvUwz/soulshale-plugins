@@ -25,11 +25,11 @@ use crate::storage::StoredLocation;
 use crate::wildrtp_client::WildRtpClient;
 
 /// Permission node for portal management commands.
-pub const PERM_PORTALS: &str = "betterrtp.addons.portals";
+pub const PERM_PORTALS: &str = "wildrtp.addons.portals";
 /// Legacy BetterRTPAddons 1.8.10 singular permission alias for portals.
-pub const PERM_PORTALS_LEGACY: &str = "betterrtp.addon.portals";
+pub const PERM_PORTALS_LEGACY: &str = "wildrtp.addon.portals";
 /// Permission node for `/rtpa flashback`.
-pub const PERM_FLASHBACK: &str = "betterrtp.addons.flashback";
+pub const PERM_FLASHBACK: &str = "wildrtp.addons.flashback";
 
 /// All permission nodes registered by `wildrtp-addons`.
 pub const ALL_PERMISSIONS: [(&str, PermissionDefault); 6] = [

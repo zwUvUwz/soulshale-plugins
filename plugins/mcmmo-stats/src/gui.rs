@@ -12,7 +12,7 @@ use soulshale_plugin::{Concurrent, Load, LockedSlots, Menu, Player, Uuid, event}
 
 use crate::config::StatDef;
 use crate::engine::{AllocateResult, StatsEngine};
-use crate::text::{apply_player_attributes, format_text, to_text};
+use crate::text::{apply_player_attributes, clear_player_modifiers, format_text, to_text};
 
 /// View type currently open for a player.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -526,6 +526,7 @@ pub fn register_events(
     })?;
 
     load.on::<event::PlayerLeave>().handle(|plugin, _ctx, ev| {
+        clear_player_modifiers(ev.player());
         let _ = plugin.state.menus.close(ev.player());
         plugin.state.engine.unload_player(ev.player());
         Ok(())

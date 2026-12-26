@@ -29,7 +29,7 @@ use crate::service::{
 };
 use crate::storage::{CooldownStatus, RtpStorage, sanitize_world_table_name};
 
-const LAB_BETTERRTP_DIR: &str = r"test_fixtures/plugins/BetterRTP";
+const LAB_BETTERRTP_DIR: &str = r"d:\MC\MC_Soulshale_Test\run\plugins\BetterRTP";
 
 fn temp_dir(label: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("wildrtp_test_{label}_{}", Uuid::new_v4().simple()));
@@ -411,7 +411,7 @@ fn placeholders_and_edit_mutations() {
 
     let env = MockPlaceholderEnv {
         world: "world".to_owned(),
-        perms: vec!["betterrtp.use".to_owned(), "betterrtp.world.*".to_owned()],
+        perms: vec!["wildrtp.use".to_owned(), "wildrtp.world.*".to_owned()],
         balance: Some(100.0),
         food: Some(4),
     };

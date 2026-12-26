@@ -27,7 +27,7 @@ pub const COMMAND_ALIASES: &[&str] = &[
 /// Builds a Brigadier command tree for `alias`.
 pub fn build_command(alias: &str) -> Command<PermCore, Concurrent> {
     Command::<PermCore, Concurrent>::literal(alias)
-        .requires("luckperms.admin")
+        .requires("permcore.admin")
         .executes(|plugin, _ctx, inv| {
             let reply = format_info(&plugin.engine, &plugin.i18n);
             send_multiline(inv, &reply)?;

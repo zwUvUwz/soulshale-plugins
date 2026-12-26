@@ -14,10 +14,10 @@ use crate::state::TradeState;
 
 /// Registers `axtrade.*` permission nodes.
 pub fn register_permissions(load: &mut Load<SafeTrade, Concurrent>) -> Result<()> {
-    load.permission("axtrade.trade", PermissionDefault::True)?;
-    load.permission("axtrade.toggle", PermissionDefault::True)?;
-    load.permission("axtrade.admin", PermissionDefault::Op)?;
-    load.permission("axtrade.reload", PermissionDefault::Op)?;
+    load.permission("safetrade.trade", PermissionDefault::True)?;
+    load.permission("safetrade.toggle", PermissionDefault::True)?;
+    load.permission("safetrade.admin", PermissionDefault::Op)?;
+    load.permission("safetrade.reload", PermissionDefault::Op)?;
     Ok(())
 }
 
@@ -90,7 +90,7 @@ fn reply_legacy(inv: &Invocation<'_>, msg: &str) {
 
 fn send_help(state: &TradeState, inv: &Invocation<'_>) {
     let bundle = state.bundle.read().clone();
-    let lines = if has_perm(inv, "axtrade.admin") {
+    let lines = if has_perm(inv, "safetrade.admin") {
         &bundle.lang.admin_help
     } else {
         &bundle.lang.player_help
@@ -155,7 +155,7 @@ fn dispatch(state: &Arc<TradeState>, ctx: &Ctx<'_>, inv: &Invocation<'_>, raw: &
 
     match lower.as_str() {
         "reload" => {
-            if !has_perm(inv, "axtrade.reload") && !has_perm(inv, "axtrade.admin") {
+            if !has_perm(inv, "safetrade.reload") && !has_perm(inv, "safetrade.admin") {
                 reply_legacy(inv, &bundle.prefixed(&bundle.lang.get("commands.no-permission", &[])));
                 return;
             }
@@ -179,7 +179,7 @@ fn dispatch(state: &Arc<TradeState>, ctx: &Ctx<'_>, inv: &Invocation<'_>, raw: &
             )));
         }
         "status" => {
-            if !has_perm(inv, "axtrade.admin") {
+            if !has_perm(inv, "safetrade.admin") {
                 reply_legacy(inv, &bundle.prefixed(&bundle.lang.get("commands.no-permission", &[])));
                 return;
             }
@@ -194,7 +194,7 @@ fn dispatch(state: &Arc<TradeState>, ctx: &Ctx<'_>, inv: &Invocation<'_>, raw: &
                 reply_legacy(inv, &bundle.prefixed(&bundle.lang.get("commands.player-only", &[])));
                 return;
             };
-            if !has_perm(inv, "axtrade.toggle") {
+            if !has_perm(inv, "safetrade.toggle") {
                 reply_legacy(inv, &bundle.prefixed(&bundle.lang.get("commands.no-permission", &[])));
                 return;
             }
@@ -213,7 +213,7 @@ fn dispatch(state: &Arc<TradeState>, ctx: &Ctx<'_>, inv: &Invocation<'_>, raw: &
             }
         }
         "force" => {
-            if !has_perm(inv, "axtrade.admin") {
+            if !has_perm(inv, "safetrade.admin") {
                 reply_legacy(inv, &bundle.prefixed(&bundle.lang.get("commands.no-permission", &[])));
                 return;
             }
@@ -253,7 +253,7 @@ fn dispatch(state: &Arc<TradeState>, ctx: &Ctx<'_>, inv: &Invocation<'_>, raw: &
                 reply_legacy(inv, &bundle.prefixed(&bundle.lang.get("commands.player-only", &[])));
                 return;
             };
-            if !has_perm(inv, "axtrade.trade") {
+            if !has_perm(inv, "safetrade.trade") {
                 reply_legacy(inv, &bundle.prefixed(&bundle.lang.get("commands.no-permission", &[])));
                 return;
             }
@@ -331,7 +331,7 @@ fn dispatch(state: &Arc<TradeState>, ctx: &Ctx<'_>, inv: &Invocation<'_>, raw: &
                 reply_legacy(inv, &bundle.prefixed(&bundle.lang.get("commands.player-only", &[])));
                 return;
             };
-            if !has_perm(inv, "axtrade.trade") {
+            if !has_perm(inv, "safetrade.trade") {
                 reply_legacy(inv, &bundle.prefixed(&bundle.lang.get("commands.no-permission", &[])));
                 return;
             }

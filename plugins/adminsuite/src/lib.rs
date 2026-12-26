@@ -178,7 +178,7 @@ mod tests {
 
     #[test]
     fn real_lab_cmi_sqlite_and_configs_read_only() {
-        let lab_cmi = PathBuf::from(r"test_fixtures/plugins/CMI");
+        let lab_cmi = PathBuf::from(r"d:\MC\MC_Soulshale_Test\run\plugins\CMI");
         let db_path = lab_cmi.join("cmi.sqlite.db");
         if !db_path.is_file() {
             return;
@@ -203,14 +203,14 @@ mod tests {
         assert_eq!(users.len(), 41);
         let fdx = users
             .iter()
-            .find(|u| u.username == "Alex")
-            .expect("Alex user row");
+            .find(|u| u.username == "FDxMinh")
+            .expect("FDxMinh user row");
         assert_eq!(fdx.total_play_time, 510_900);
         let loc = fdx
             .logout_location
             .as_deref()
             .and_then(CmiLocation::parse)
-            .expect("Alex LogOutLocation");
+            .expect("FDxMinh LogOutLocation");
         assert_eq!(loc.world, "world");
         assert!((loc.x - (-488.3)).abs() < 0.01);
 
@@ -260,7 +260,7 @@ mod tests {
                 .is_compatible(std::mem::size_of::<PlayerWarpsServiceV1>(), 1)
         );
 
-        let lab_pw = Path::new(r"test_fixtures/plugins/AxPlayerWarps");
+        let lab_pw = Path::new(r"d:\MC\MC_Soulshale_Test\run\plugins\AxPlayerWarps");
         if !lab_pw.join("config.yml").is_file() {
             return;
         }
@@ -473,7 +473,7 @@ mod tests {
 
     #[test]
     fn real_lab_ranks_yml_and_rankup_eligibility() {
-        let lab_ranks = Path::new(r"test_fixtures/plugins/CMI\Settings\Ranks.yml");
+        let lab_ranks = Path::new(r"d:\MC\MC_Soulshale_Test\run\plugins\CMI\Settings\Ranks.yml");
         let reg = if lab_ranks.is_file() {
             load_ranks_yaml(lab_ranks)
         } else {
@@ -510,7 +510,7 @@ mod tests {
             balance: 500.0,
             xp_levels: 50,
             votes: 10,
-            permissions: vec!["cmi.command.fly".to_owned()],
+            permissions: vec!["adminsuite.command.fly".to_owned()],
         };
         let c2 = reg.check_eligibility(&rich_ctx, "Branch1", |_| false).unwrap();
         assert!(c2.eligible, "expected eligible, missing: {:?}", c2.missing);
@@ -518,7 +518,7 @@ mod tests {
 
     #[test]
     fn real_lab_schedules_yml_perform_on_and_command_tokenizer() {
-        let lab_sched = Path::new(r"test_fixtures/plugins/CMI\Settings\Schedules.yml");
+        let lab_sched = Path::new(r"d:\MC\MC_Soulshale_Test\run\plugins\CMI\Settings\Schedules.yml");
         if lab_sched.is_file() {
             let map = load_schedules_yaml(lab_sched);
             assert!(map.contains_key("givediamonds"));
@@ -666,8 +666,8 @@ mod tests {
         let b = Uuid::from_u128(0x2);
         let now = now_ms();
 
-        let _ = state.on_join(a, "Alpha", Some("198.51.100.1")).unwrap();
-        let _ = state.on_join(b, "Beta", Some("198.51.100.2")).unwrap();
+        let _ = state.on_join(a, "Alpha", Some("10.0.0.1")).unwrap();
+        let _ = state.on_join(b, "Beta", Some("10.0.0.2")).unwrap();
 
         state.create_tpa(a, "Alpha", b, TpaKind::ToTarget);
         let taken = state.take_tpa(b, now + 5_000).expect("valid tpa");
