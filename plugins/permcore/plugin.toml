@@ -1,0 +1,11 @@
+id = "permcore"
+name = "PermCore"
+version = "0.1.0"
+description = "1:1 native Rust permissions plugin with self-hosted web editor (replaces LuckPerms)."
+api = "1.3"
+library = "permcore"
+threading = "concurrent"
+soft-depends = ["corelib"]
+uses = ["files", "network"]
+provides = ["permissions"]
+sleep-safe = true

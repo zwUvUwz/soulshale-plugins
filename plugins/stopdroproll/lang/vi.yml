@@ -1,0 +1,8 @@
+prefix: "&7[&6StopDropRoll&7]"
+errors.no_perm_reload: "&cBạn không có quyền tải lại StopDropRoll."
+cmd.reload.ok: "&7[&6StopDropRoll&7] &aĐã tải lại cấu hình."
+cmd.reload.warning: "&7[&6StopDropRoll&7] &eĐã tải lại kèm {warnings} cảnh báo."
+cmd.status: "&7[&6StopDropRoll&7] &achance=&f{chance}&7, decrease=&f{decrease}&7, crawl=&f{crawl}&7, đang hoạt động=&f{active}&7, lăn=&f{rolls}&7, dập=&f{ext}"
+cmd.version: "&7[&6StopDropRoll&7] &aStopDropRoll &fv{version} &7(tương thích DoomsStopDropNRoll 1.0.0)"
+help.desc: "Quản lý cấu hình dập lửa khi lăn StopDropRoll."
+help.usage: "/sdr <reload|status|version>"

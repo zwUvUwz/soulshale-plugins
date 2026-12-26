@@ -1,0 +1,10 @@
+id = "motdping"
+name = "MotdPing"
+version = "0.1.0"
+description = "1:1 native Rust server list MOTD & favicon plugin (replaces MiniMOTD)."
+api = "1.3"
+library = "motdping"
+threading = "concurrent"
+soft-depends = ["corelib", "placeholderhub"]
+uses = ["files"]
+sleep-safe = true

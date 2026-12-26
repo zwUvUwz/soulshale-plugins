@@ -1,0 +1,27 @@
+[package]
+name = "discordsrv"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+abi-support.workspace = true
+corelib-api.workspace = true
+soulshale-plugin.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_yaml.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "time", "sync", "macros", "net"] }
+tokio-tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+futures-util = "0.3"
+dashmap.workspace = true
+parking_lot.workspace = true
+uuid.workspace = true
+rand.workspace = true
+chrono.workspace = true
+rusqlite.workspace = true

@@ -1,0 +1,9 @@
+id = "corelib"
+name = "CoreLib"
+version = "0.1.0"
+description = "1:1 native Rust core utility library plugin (replaces CMILib)."
+api = "1.3"
+library = "corelib"
+threading = "concurrent"
+uses = ["files"]
+sleep-safe = true

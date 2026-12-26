@@ -1,0 +1,25 @@
+[package]
+name = "mcmmo-stats"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "1:1 native Rust RPG stat allocation, hybrid passive scaling, and milestone progression plugin."
+
+[lib]
+name = "mcmmo_stats"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+abi-support = { workspace = true }
+dashmap = { workspace = true }
+parking_lot = { workspace = true }
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+serde_yaml = { workspace = true }
+soulshale-abi = { workspace = true }
+soulshale-plugin = { workspace = true }
+
+[lints]
+workspace = true

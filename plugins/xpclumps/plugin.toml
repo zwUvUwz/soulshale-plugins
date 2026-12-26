@@ -1,0 +1,10 @@
+id = "xpclumps"
+name = "XpClumps"
+version = "0.1.0"
+description = "1:1 native Rust XP orb merging and collection plugin replacing Clumps-6.0.jar."
+api = "1.3"
+library = "xpclumps"
+threading = "concurrent"
+soft-depends = ["corelib", "permcore"]
+uses = ["files"]
+sleep-safe = true

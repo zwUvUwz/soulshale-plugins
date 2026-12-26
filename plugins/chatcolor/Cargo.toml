@@ -1,0 +1,23 @@
+[package]
+name = "chatcolor"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+name = "chatcolor"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+abi-support = { workspace = true }
+parking_lot = { workspace = true }
+serde = { workspace = true }
+serde_yaml = { workspace = true }
+soulshale-abi = { workspace = true }
+soulshale-plugin = { workspace = true }
+thiserror = { workspace = true }
+uuid = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,0 +1,10 @@
+id = "stopdroproll"
+name = "StopDropRoll"
+version = "0.1.0"
+description = "1:1 native Rust stop-drop-and-roll fire extinguishing plugin replacing DoomsStopDropNRoll."
+api = "1.3"
+library = "stopdroproll"
+threading = "concurrent"
+soft-depends = ["corelib", "permcore"]
+uses = ["files"]
+sleep-safe = true

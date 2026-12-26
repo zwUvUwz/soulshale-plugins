@@ -1,0 +1,10 @@
+id = "backpacks"
+name = "Backpacks"
+version = "0.1.0"
+description = "1:1 native Rust backpacks plugin replacing BackpackPlus (SQLite WAL, anti-dupe lock, multi-tier GUIs)."
+api = "1.3"
+library = "backpacks"
+threading = "concurrent"
+soft-depends = ["corelib", "permcore", "vaultcore"]
+uses = ["files"]
+sleep-safe = true

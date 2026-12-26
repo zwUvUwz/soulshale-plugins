@@ -1,0 +1,7 @@
+prefix: "&6[AnvilColor]"
+errors.no_perm: "&cYou do not have permission to use this command."
+cmd.reload.ok: "&aAnvilColor config reloaded &7(require-permissions={require_permissions}, italics={italics}, level-cost={level_cost}, cost-per-color={cost_per_color}, warnings={warnings})."
+cmd.status: "&6AnvilColor &7v{version} | dir={dir} | perms={require_permissions} | italics={italics} | cost={level_cost} (per-code={cost_per_color}) | debug={debug}"
+cmd.version: "&6AnvilColor &7v{version} (1:1 native Rust replacement for AnvilColors-1.0.5)"
+help.desc: "Manage AnvilColor configuration and status."
+help.usage: "/ac <reload|status|version>"

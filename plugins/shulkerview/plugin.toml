@@ -1,0 +1,10 @@
+id = "shulkerview"
+name = "ShulkerView"
+version = "0.1.0"
+description = "1:1 native Rust shulker box viewer replacing AxShulkers-1.25.0.jar with strict anti-dupe guards."
+api = "1.3"
+library = "shulkerview"
+threading = "concurrent"
+soft-depends = ["corelib", "permcore"]
+uses = ["files"]
+sleep-safe = true

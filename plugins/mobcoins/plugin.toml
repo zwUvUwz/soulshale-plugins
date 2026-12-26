@@ -1,0 +1,10 @@
+id = "mobcoins"
+name = "MobCoins"
+version = "0.1.0"
+description = "1:1 native Rust physical coin drop plugin (replaces Coins)."
+api = "1.3"
+library = "mobcoins"
+threading = "concurrent"
+soft-depends = ["corelib", "vaultcore", "placeholderhub"]
+uses = ["files"]
+sleep-safe = true

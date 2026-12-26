@@ -1,0 +1,10 @@
+id = "placeholderhub"
+name = "PlaceholderHub"
+version = "0.1.0"
+description = "1:1 native Rust placeholder engine and expansion registry (replaces PlaceholderAPI)."
+api = "1.3"
+library = "placeholderhub"
+threading = "concurrent"
+soft-depends = ["corelib", "permcore"]
+uses = ["files"]
+sleep-safe = true

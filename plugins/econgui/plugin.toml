@@ -1,0 +1,10 @@
+id = "econgui"
+name = "EconomyGUI"
+version = "0.1.0"
+description = "1:1 native Rust EconomyGUI replacement with chest GUIs, top balances, transaction history, and admin management."
+api = "1.3"
+library = "econgui"
+threading = "concurrent"
+soft-depends = ["corelib", "permcore", "vaultcore", "placeholderhub"]
+uses = ["files"]
+sleep-safe = true

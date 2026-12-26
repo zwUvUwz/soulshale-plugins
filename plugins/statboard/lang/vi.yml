@@ -1,0 +1,21 @@
+prefix: "&6PlayerStats »"
+errors:
+  no_perm_self: "&cBạn không có quyền xem thống kê của mình."
+  no_perm_other: "&cBạn không có quyền xem thống kê của người chơi khác."
+  no_perm_reload: "&cBạn không có quyền tải lại PlayerStats."
+  no_perm_status: "&cBạn không có quyền xem trạng thái PlayerStats."
+  no_perm_top: "&cBạn không có quyền xem bảng xếp hạng."
+  no_perm_gui: "&cBạn không có quyền mở GUI thống kê."
+  console_usage: "&eCách dùng: &f/statboard <người_chơi> [detail|gui] &8| &f/statboard top [chỉ_số] &8| &f/statboard status"
+  console_specify_player: "&cConsole phải chỉ định tên người chơi."
+  only_player_gui: "&cChỉ người chơi mới có thể mở GUI thống kê."
+  no_stats_self: "&cChưa có thống kê nào được ghi nhận cho bạn."
+  no_stats_player: "&cKhông tìm thấy thống kê cho người chơi &e{player}&c."
+  top_failed: "&cTruy vấn bảng xếp hạng thất bại: {err}"
+  gui_failed: "&cKhông thể mở GUI: {err}"
+  unknown_detail: "&cKhông rõ khóa chi tiết &e{key}&c. Hiện có: &f{keys}, gui"
+cmd:
+  reload_ok: "&aĐã tải lại PlayerStats &7(top-limit={top_limit}, detail-limit={detail_limit}, flush={flush} tick)."
+  status: "&6Trạng thái PlayerStats &7— v{version} | db={db} | tổng_người_chơi={total} | cache={cached} | online={online} | flush={flush_ms}ms"
+help:
+  text: "&6PlayerStats » Hướng dẫn\n&eLệnh:\n&7• &f/playerstats &7— Xem thống kê cá nhân. &8(Quyền: playerstats.view.self)\n&7• &f/playerstats <người_chơi> [detail|gui|top|reload|status] &7— Xem thống kê người chơi khác. &8(Quyền: playerstats.view.other)\n\n&eCác khóa chi tiết: &f{keys}\n\n&eQuyền hạn:\n&7• &fplayerstats.view.self &7— Xem thống kê cá nhân (mặc định: cho phép).\n&7• &fplayerstats.view.other &7— Xem thống kê người khác (mặc định: OP).\n&7• &fplayerstats.admin &7— Lệnh quản trị (reload, status) (mặc định: OP)."

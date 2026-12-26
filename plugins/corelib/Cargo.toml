@@ -1,0 +1,25 @@
+[package]
+name = "corelib"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "1:1 native Rust replacement for CMILib providing corelib.v1 C-ABI service."
+
+[lib]
+name = "corelib"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+abi-support.workspace = true
+corelib-api.workspace = true
+parking_lot.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_yaml.workspace = true
+soulshale-plugin.workspace = true
+toml.workspace = true
+uuid.workspace = true
+
+[lints]
+workspace = true

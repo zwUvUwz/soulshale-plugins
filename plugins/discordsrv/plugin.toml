@@ -1,0 +1,10 @@
+id = "discordsrv"
+name = "DiscordSRV"
+version = "0.1.0"
+description = "1:1 native Rust Discord bridge plugin replacing DiscordSRV (Gateway WebSocket, REST, chat/console relay, account linking, alerts)."
+api = "1.3"
+library = "discordsrv"
+threading = "concurrent"
+soft-depends = ["permcore", "corelib", "placeholderhub"]
+uses = ["files"]
+sleep-safe = true

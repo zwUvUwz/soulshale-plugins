@@ -1,0 +1,7 @@
+prefix: "&a[XpClumps]"
+errors.no_perm: "&cBạn không có quyền thực hiện lệnh này."
+cmd.reload.ok: "&aĐã tải lại XpClumps &7(bán kính=&f{radius}&7, chu kỳ=&f{interval}s&7, thế giới=&f{worlds}&7)."
+cmd.reload.warning: "&eĐã tải lại XpClumps với {count} cảnh báo. Vui lòng kiểm tra console."
+cmd.version: "&fXpClumps &7v&a{version} &7(Rust gốc trên Soulshale thay thế Clumps-6.0)"
+cmd.status: "&aXpClumps &7| gộp=&f{merging} &7bán kính=&f{radius} &7xp_tối_thiểu=&f{min_xp} &7chu kỳ=&f{interval}s &7xp_tối_đa=&f{max_val} &7thu_nhanh=&f{instant} &7tăng_xp=&f{boost} ({boost_mult}x) &7đã_gộp=&f{merged_orbs} &7xp_thêm=&f{boosted_xp} &7nhặt_nhanh=&f{instant_pickups} &7ghi_đè_tg=&f{world_overrides} &7danh_sách_cấm=&f{blacklist}"
+help.usage: "&eLệnh XpClumps: &f/xpc [reload|status|version]"

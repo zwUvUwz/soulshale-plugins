@@ -1,0 +1,7 @@
+prefix: "&a[XpClumps]"
+errors.no_perm: "&cYou do not have permission to do that."
+cmd.reload.ok: "&aReloaded XpClumps &7(radius=&f{radius}&7, interval=&f{interval}s&7, worlds=&f{worlds}&7)."
+cmd.reload.warning: "&eXpClumps reloaded with {count} warning(s). Check console."
+cmd.version: "&fXpClumps &7v&a{version} &7(native Rust Soulshale replacement for Clumps-6.0)"
+cmd.status: "&aXpClumps &7| merging=&f{merging} &7radius=&f{radius} &7min_xp=&f{min_xp} &7interval=&f{interval}s &7max_val=&f{max_val} &7instant=&f{instant} &7boost=&f{boost} ({boost_mult}x) &7merged_orbs=&f{merged_orbs} &7boosted_xp=&f{boosted_xp} &7instant_pickups=&f{instant_pickups} &7world_overrides=&f{world_overrides} &7blacklist=&f{blacklist}"
+help.usage: "&eXpClumps commands: &f/xpc [reload|status|version]"

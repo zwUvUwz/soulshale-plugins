@@ -1,0 +1,31 @@
+[package]
+name = "skinbridge"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "1:1 native Rust replacement for SkinsRestorer 15.12.7 with async Mojang/MineSkin fetching, SQLite WAL cache, and native Soulshale profile updates."
+
+[lib]
+name = "skinbridge"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+abi-support = { workspace = true }
+soulshale-abi = { workspace = true }
+soulshale-plugin = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+serde_yaml = { workspace = true }
+rusqlite = { workspace = true }
+tokio = { workspace = true }
+reqwest = { workspace = true }
+dashmap = { workspace = true }
+parking_lot = { workspace = true }
+uuid = { workspace = true }
+chrono = { workspace = true }
+base64 = { workspace = true }
+rand = { workspace = true }
+
+[lints]
+workspace = true

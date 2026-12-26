@@ -1,0 +1,10 @@
+id = "fastleaf"
+name = "FastLeaf"
+version = "0.1.0"
+description = "1:1 native Rust accelerated leaf decay plugin replacing RHLeafDecay-Paper-1.21_R3.jar."
+api = "1.3"
+library = "fastleaf"
+threading = "concurrent"
+soft-depends = ["corelib", "permcore"]
+uses = ["files"]
+sleep-safe = true

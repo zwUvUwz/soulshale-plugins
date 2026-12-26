@@ -1,0 +1,10 @@
+id = "statboard"
+name = "StatBoard"
+version = "0.1.0"
+description = "1:1 native Rust player statistics, detail views, Chest GUI, and leaderboard plugin (replaces PlayerStats.jar)."
+api = "1.3"
+library = "statboard"
+threading = "concurrent"
+soft-depends = ["corelib", "permcore", "placeholderhub"]
+uses = ["files"]
+sleep-safe = true

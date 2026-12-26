@@ -1,0 +1,22 @@
+[package]
+name = "bluemap"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+abi-support.workspace = true
+corelib-api.workspace = true
+soulshale-plugin.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "io-util", "time", "sync", "macros", "net"] }
+axum.workspace = true
+dashmap.workspace = true
+parking_lot.workspace = true
+uuid.workspace = true
+chrono.workspace = true

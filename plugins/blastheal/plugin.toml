@@ -1,0 +1,10 @@
+id = "blastheal"
+name = "BlastHeal"
+version = "0.1.0"
+description = "1:1 native Rust explosion interception and bottom-up block regeneration engine replacing CreeperGuard-1.6.jar."
+api = "1.3"
+library = "blastheal"
+threading = "concurrent"
+soft-depends = ["corelib", "permcore"]
+uses = ["files"]
+sleep-safe = true

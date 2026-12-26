@@ -1,0 +1,10 @@
+id = "tablistpro"
+name = "TabListPro"
+version = "0.1.0"
+description = "1:1 native Rust tablist, scoreboard, bossbar, and team sorting plugin (replaces TAB)."
+api = "1.3"
+library = "tablistpro"
+threading = "concurrent"
+soft-depends = ["corelib", "permcore", "placeholderhub"]
+uses = ["files"]
+sleep-safe = true

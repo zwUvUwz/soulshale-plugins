@@ -1,0 +1,16 @@
+[package]
+name = "abi-support"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Lean, panic-safe FFI boundary helpers, versioned C-ABI service table headers, and OpenMenuTracker."
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+soulshale-plugin.workspace = true
+
+[lints]
+workspace = true

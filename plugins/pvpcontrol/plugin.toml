@@ -1,0 +1,10 @@
+id = "pvpcontrol"
+name = "PvPControl"
+version = "0.1.0"
+description = "1:1 native Rust PvP & combat-tag engine replacing PvPManager."
+api = "1.3"
+library = "pvpcontrol"
+threading = "concurrent"
+soft-depends = ["corelib", "permcore", "vaultcore", "placeholderhub"]
+uses = ["files"]
+sleep-safe = true

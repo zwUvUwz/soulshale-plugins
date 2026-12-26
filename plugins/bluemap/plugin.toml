@@ -1,0 +1,10 @@
+id = "bluemap"
+name = "BlueMap"
+version = "0.1.0"
+description = "1:1 native Rust interactive web map plugin replacing BlueMap (embedded HTTP/WS server, auto-port, live players, markers, region tile renderer)."
+api = "1.3"
+library = "bluemap"
+threading = "concurrent"
+soft-depends = ["permcore", "corelib"]
+uses = ["files"]
+sleep-safe = true

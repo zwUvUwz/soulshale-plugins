@@ -1,0 +1,10 @@
+id = "scriptcore"
+name = "ScriptCore"
+version = "0.1.0"
+description = "Sandboxed, hot-reloadable Rhai scripting host replacing Skript and its addons with zero JVM overhead."
+api = "1.3"
+library = "scriptcore"
+threading = "concurrent"
+soft-depends = ["corelib", "permcore", "vaultcore", "pointledger", "placeholderhub", "adminsuite"]
+uses = ["files"]
+sleep-safe = true

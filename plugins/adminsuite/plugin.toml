@@ -1,0 +1,10 @@
+id = "adminsuite"
+name = "AdminSuite"
+version = "0.1.0"
+description = "1:1 native Rust unified admin, essentials & player-warps plugin (replaces CMI + AxPlayerWarps)."
+api = "1.3"
+library = "adminsuite"
+threading = "concurrent"
+soft-depends = ["corelib", "permcore", "vaultcore", "pointledger", "placeholderhub"]
+uses = ["files"]
+sleep-safe = true

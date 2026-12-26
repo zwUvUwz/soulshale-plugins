@@ -1,0 +1,7 @@
+prefix: "&6[AnvilColor]"
+errors.no_perm: "&cBạn không có quyền sử dụng lệnh này."
+cmd.reload.ok: "&aĐã tải lại cấu hình AnvilColor &7(require-permissions={require_permissions}, italics={italics}, level-cost={level_cost}, cost-per-color={cost_per_color}, cảnh báo={warnings})."
+cmd.status: "&6AnvilColor &7v{version} | thư mục={dir} | quyền={require_permissions} | nghiêng={italics} | phí={level_cost} (mỗi mã={cost_per_color}) | debug={debug}"
+cmd.version: "&6AnvilColor &7v{version} (bản Rust gốc thay thế 1:1 cho AnvilColors-1.0.5)"
+help.desc: "Quản lý cấu hình và trạng thái AnvilColor."
+help.usage: "/ac <reload|status|version>"

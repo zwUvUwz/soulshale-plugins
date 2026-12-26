@@ -1,0 +1,10 @@
+id = "mobpickup"
+name = "MobPickup"
+version = "0.1.0"
+description = "1:1 native Rust mob pickup and release engine replacing ClickMobs."
+api = "1.3"
+library = "mobpickup"
+threading = "concurrent"
+soft-depends = ["corelib", "permcore"]
+uses = ["files"]
+sleep-safe = true

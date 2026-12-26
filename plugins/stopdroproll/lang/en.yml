@@ -1,0 +1,8 @@
+prefix: "&7[&6StopDropRoll&7]"
+errors.no_perm_reload: "&cYou do not have permission to reload StopDropRoll."
+cmd.reload.ok: "&7[&6StopDropRoll&7] &aConfiguration reloaded."
+cmd.reload.warning: "&7[&6StopDropRoll&7] &eReloaded with {warnings} warning(s)."
+cmd.status: "&7[&6StopDropRoll&7] &achance=&f{chance}&7, decrease=&f{decrease}&7, crawl=&f{crawl}&7, active=&f{active}&7, rolls=&f{rolls}&7, ext=&f{ext}"
+cmd.version: "&7[&6StopDropRoll&7] &aStopDropRoll &fv{version} &7(DoomsStopDropNRoll 1.0.0 parity)"
+help.desc: "Manage StopDropRoll fire-extinguishing settings."
+help.usage: "/sdr <reload|status|version>"

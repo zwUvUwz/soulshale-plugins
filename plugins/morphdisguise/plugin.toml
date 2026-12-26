@@ -1,0 +1,10 @@
+id = "morphdisguise"
+name = "MorphDisguise"
+version = "0.1.0"
+description = "1:1 native Rust disguise engine replacing LibsDisguises with zero packetevents."
+api = "1.3"
+library = "morphdisguise"
+threading = "concurrent"
+soft-depends = ["corelib", "permcore", "skinbridge", "stealthfilter"]
+uses = ["files"]
+sleep-safe = true

@@ -1,0 +1,10 @@
+id = "regionedit"
+name = "RegionEdit"
+version = "0.1.0"
+description = "1:1 native Rust WorldEdit core replacement with cuboid selections, patterns, masks, clipboard, history, navigation, and Sponge schematics."
+api = "1.3"
+library = "regionedit"
+threading = "concurrent"
+soft-depends = ["corelib", "permcore", "blockaudit"]
+uses = ["files"]
+sleep-safe = true

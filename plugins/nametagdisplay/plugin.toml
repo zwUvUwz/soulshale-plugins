@@ -1,0 +1,10 @@
+id = "nametagdisplay"
+name = "NameTagDisplay"
+version = "0.1.0"
+description = "1:1 native Rust text-display nametag plugin (replaces UnlimitedNameTags without packetevents)."
+api = "1.3"
+library = "nametagdisplay"
+threading = "concurrent"
+soft-depends = ["corelib", "permcore", "placeholderhub"]
+uses = ["files"]
+sleep-safe = true

@@ -1,0 +1,10 @@
+id = "chatcolor"
+name = "ChatColor"
+version = "0.1.0"
+description = "1:1 native Rust Soulshale plugin replacing ChatColor2-1.16.1.jar."
+api = "1.3"
+library = "chatcolor"
+threading = "concurrent"
+soft-depends = ["corelib", "permcore", "placeholderhub"]
+uses = ["files"]
+sleep-safe = true

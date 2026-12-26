@@ -1,0 +1,10 @@
+id = "mcmmo-stats"
+name = "McMmoStats"
+version = "0.1.0"
+description = "1:1 native Rust RPG stat allocation & hybrid passive progression plugin."
+api = "1.3"
+library = "mcmmo_stats"
+threading = "concurrent"
+soft-depends = ["rpgskills", "corelib", "permcore", "vaultcore", "placeholderhub"]
+uses = ["files"]
+sleep-safe = true

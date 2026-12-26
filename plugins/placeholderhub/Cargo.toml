@@ -1,0 +1,25 @@
+[package]
+name = "placeholderhub"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "1:1 native Rust replacement for PlaceholderAPI with 25 built-in expansions and relational placeholderhub.v1 service."
+
+[lib]
+name = "placeholderhub"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+abi-support.workspace = true
+soulshale-plugin.workspace = true
+serde.workspace = true
+serde_yaml.workspace = true
+serde_json.workspace = true
+dashmap.workspace = true
+parking_lot.workspace = true
+chrono.workspace = true
+uuid.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,10 @@
+id = "mobstats"
+name = "MobStats"
+version = "0.1.0"
+description = "1:1 native Rust mob attribute multiplier engine replacing Custom Mob Attributes."
+api = "1.3"
+library = "mobstats"
+threading = "concurrent"
+soft-depends = ["corelib", "permcore"]
+uses = ["files"]
+sleep-safe = true

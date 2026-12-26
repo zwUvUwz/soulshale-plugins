@@ -1,0 +1,10 @@
+id = "veinminer"
+name = "Veinminer"
+version = "0.1.0"
+description = "1:1 native Rust Veinminer plugin replacing veinminer-paper-2.14.1.jar."
+api = "1.3"
+library = "veinminer"
+threading = "concurrent"
+soft-depends = ["corelib", "permcore", "vaultcore", "blockaudit", "rpgskills"]
+uses = ["files"]
+sleep-safe = true

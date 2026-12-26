@@ -1,0 +1,39 @@
+# Build artifacts
+/target/
+**/target/
+Cargo.lock
+
+# Compiled binaries
+*.dll
+*.so
+*.dylib
+*.exe
+*.jar
+*.class
+
+# Databases, logs & runtime data
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.log
+*.zip
+*.tar.gz
+*.gz
+
+# Secrets & local environment
+.env
+.env.*
+*.key
+*.pem
+*.p12
+*.pfx
+*.jks
+test_fixtures/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

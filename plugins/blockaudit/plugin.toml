@@ -1,0 +1,10 @@
+id = "blockaudit"
+name = "BlockAudit"
+version = "0.1.0"
+description = "1:1 native Rust block, container, chat, command, and session audit/rollback plugin (replaces CoreProtect 23.3)."
+api = "1.3"
+library = "blockaudit"
+threading = "concurrent"
+soft-depends = ["corelib", "permcore"]
+uses = ["files"]
+sleep-safe = true

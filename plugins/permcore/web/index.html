@@ -1,0 +1,4256 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>PermCore Web Suite</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --bg-sub: #090c10;
+    --panel: #161b22;
+    --panel2: #1c2128;
+    --panel3: #22272e;
+    --border: #30363d;
+    --border-soft: #21262d;
+    --text: #e6edf3;
+    --text-dim: #c9d1d9;
+    --muted: #8b949e;
+    --accent: #57cc5a;
+    --accent-lime: #94df03;
+    --accent-ink: #061808;
+    --accent-bg: rgba(87, 204, 90, 0.14);
+    --cyan: #58a6ff;
+    --cyan-bg: rgba(88, 166, 255, 0.14);
+    --danger: #f85149;
+    --danger-bg: rgba(248, 81, 73, 0.14);
+    --warn: #d29922;
+    --warn-bg: rgba(210, 153, 34, 0.14);
+    --shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+    --shadow-sm: 0 4px 12px rgba(0, 0, 0, 0.35);
+    --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+    --font-mono: "JetBrains Mono", "Cascadia Code", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    --radius: 6px;
+    --radius-lg: 10px;
+  }
+
+  [data-theme="light"] {
+    --bg: #f6f8fa;
+    --bg-sub: #eaeef2;
+    --panel: #ffffff;
+    --panel2: #f3f5f8;
+    --panel3: #eaeef2;
+    --border: #d0d7de;
+    --border-soft: #e1e6ec;
+    --text: #1f2328;
+    --text-dim: #32383f;
+    --muted: #59636e;
+    --accent: #1a7f37;
+    --accent-lime: #2da44e;
+    --accent-ink: #ffffff;
+    --accent-bg: rgba(26, 127, 55, 0.11);
+    --cyan: #0969da;
+    --cyan-bg: rgba(9, 105, 218, 0.10);
+    --danger: #cf222e;
+    --danger-bg: rgba(207, 34, 46, 0.10);
+    --warn: #9a6700;
+    --warn-bg: rgba(154, 103, 0, 0.11);
+    --shadow: 0 14px 34px rgba(31, 35, 40, 0.14);
+    --shadow-sm: 0 2px 8px rgba(31, 35, 40, 0.08);
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    height: 100%;
+    margin: 0;
+    font-family: var(--font-ui);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 13px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  a { color: var(--cyan); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+    outline: 2px solid var(--cyan);
+    outline-offset: 1px;
+  }
+  ::selection { background: rgba(88, 166, 255, 0.28); }
+
+  /* Scrollbars — crisp dark/light aware vertical & horizontal thumbs */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--muted) 42%, var(--border)) transparent;
+  }
+  ::-webkit-scrollbar { width: 9px; height: 9px; }
+  ::-webkit-scrollbar-track { background: color-mix(in srgb, var(--bg-sub) 65%, transparent); }
+  ::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--muted) 38%, var(--border));
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+    transition: background .15s ease;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in srgb, var(--muted) 72%, var(--accent));
+    background-clip: content-box;
+  }
+  ::-webkit-scrollbar-corner { background: transparent; }
+
+  /* App Shell */
+  .app {
+    display: grid;
+    grid-template-rows: 50px auto 1fr;
+    height: 100%;
+    min-height: 0;
+  }
+
+  /* Header */
+  header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 14px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    z-index: 20;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  header::-webkit-scrollbar { display: none; }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 700;
+    font-size: 14px;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .logo {
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    background: var(--accent);
+    color: var(--accent-ink);
+    display: grid;
+    place-items: center;
+    font-weight: 900;
+    font-size: 12px;
+    letter-spacing: -0.03em;
+    font-family: var(--font-mono);
+    flex-shrink: 0;
+    box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.22);
+  }
+  .brand-name { color: var(--text); }
+  .brand-sub { color: var(--muted); font-weight: 500; font-size: 12px; }
+
+  /* Segmented View Switcher */
+  .view-switch {
+    display: inline-flex;
+    align-items: center;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 2px;
+    gap: 2px;
+    flex-shrink: 0;
+  }
+  .view-tab {
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    padding: 4px 10px;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+    transition: background .12s, color .12s;
+  }
+  .view-tab:hover { color: var(--text); background: var(--panel2); }
+  .view-tab.active {
+    background: var(--panel2);
+    color: var(--text);
+    box-shadow: inset 0 0 0 1px var(--border);
+  }
+  .view-tab svg { width: 13px; height: 13px; opacity: 0.85; }
+  .view-tab.active svg { color: var(--accent); opacity: 1; }
+
+  .status-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .pill {
+    font-size: 11px;
+    font-family: var(--font-mono);
+    padding: 2px 7px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    background: var(--panel2);
+    color: var(--muted);
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .pill .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--muted);
+  }
+  .pill.live { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: var(--accent-bg); }
+  .pill.live .dot { background: var(--accent); }
+  .pill.demo { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); background: var(--warn-bg); }
+  .pill.demo .dot { background: var(--warn); }
+  .pill.err { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, transparent); background: var(--danger-bg); }
+  .pill.err .dot { background: var(--danger); }
+
+  .spacer { flex: 1; min-width: 8px; }
+
+  .hdr-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  /* Language Pill */
+  .lang-switch {
+    display: inline-flex;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    background: var(--bg);
+  }
+  .lang-btn {
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    padding: 4px 7px;
+    font-size: 11px;
+    font-weight: 700;
+    font-family: var(--font-mono);
+    cursor: pointer;
+    transition: background .12s, color .12s;
+  }
+  .lang-btn:hover { color: var(--text); }
+  .lang-btn.active { background: var(--panel2); color: var(--cyan); }
+
+  /* Buttons — tactile depth, crisp focus rings, smooth hover/active states */
+  .btn {
+    border: 1px solid var(--border);
+    background: linear-gradient(180deg, color-mix(in srgb, var(--panel2) 92%, #fff 4%), var(--panel2));
+    color: var(--text);
+    padding: 5px 11px;
+    border-radius: var(--radius);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 550;
+    letter-spacing: 0.005em;
+    white-space: nowrap;
+    user-select: none;
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 1px 2px rgba(0, 0, 0, 0.16);
+    transition: background .14s ease, border-color .14s ease, color .14s ease, box-shadow .14s ease, transform .08s ease;
+  }
+  .btn:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--muted) 70%, var(--border));
+    background: linear-gradient(180deg, color-mix(in srgb, var(--panel3) 94%, #fff 5%), var(--panel3));
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 2px 6px rgba(0, 0, 0, 0.22);
+  }
+  .btn:active:not(:disabled) {
+    transform: translateY(1px);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.24) inset;
+  }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
+  .btn svg { width: 14px; height: 14px; flex-shrink: 0; }
+  .btn.primary {
+    background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 92%, #fff 14%), var(--accent));
+    color: var(--accent-ink);
+    border-color: color-mix(in srgb, var(--accent) 72%, #000);
+    font-weight: 700;
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.26) inset, 0 2px 8px color-mix(in srgb, var(--accent) 26%, transparent);
+  }
+  .btn.primary:hover:not(:disabled) {
+    background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 88%, #fff 20%), color-mix(in srgb, var(--accent) 94%, #fff 6%));
+    border-color: color-mix(in srgb, var(--accent) 60%, #000);
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.34) inset, 0 4px 12px color-mix(in srgb, var(--accent) 34%, transparent);
+  }
+  .btn.secondary {
+    background: var(--cyan-bg);
+    color: var(--cyan);
+    border-color: color-mix(in srgb, var(--cyan) 38%, transparent);
+    box-shadow: none;
+  }
+  .btn.secondary:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--cyan) 22%, transparent);
+    border-color: color-mix(in srgb, var(--cyan) 70%, transparent);
+  }
+  .btn.danger { color: var(--danger); }
+  .btn.danger:hover:not(:disabled) {
+    background: var(--danger-bg);
+    border-color: color-mix(in srgb, var(--danger) 55%, transparent);
+    box-shadow: 0 2px 8px color-mix(in srgb, var(--danger) 18%, transparent);
+  }
+  .btn.ghost { background: transparent; border-color: transparent; color: var(--muted); box-shadow: none; }
+  .btn.ghost:hover:not(:disabled) { background: var(--panel2); color: var(--text); border-color: var(--border-soft); box-shadow: none; }
+  .btn.sm { padding: 3px 8px; font-size: 11px; border-radius: 5px; gap: 4px; }
+  .btn.icon { padding: 5px 6px; min-width: 28px; min-height: 28px; }
+  .btn.sm.icon { padding: 3px 5px; min-width: 24px; min-height: 24px; }
+
+  /* Horizontal scroll containers — smooth touch scroll & clean subtle scrollbar */
+  .table-wrap,
+  .ns-chips,
+  .tabs,
+  .view-switch,
+  .verbose-scroll,
+  .tree-scroll {
+    scroll-behavior: smooth;
+    -webkit-overflow-scrolling: touch;
+  }
+  .table-wrap {
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+  .table-wrap::-webkit-scrollbar { height: 7px; }
+  .table-wrap::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--muted) 42%, var(--border));
+    border-radius: 999px;
+  }
+  .table-wrap::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+  .ns-chips {
+    overflow-x: auto;
+    padding-bottom: 4px;
+    scrollbar-width: thin;
+  }
+  .ns-chips::-webkit-scrollbar { height: 5px; }
+  .tabs {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .tabs::-webkit-scrollbar { display: none; }
+
+  /* View switcher & lang pill hover polish */
+  .lang-btn {
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    padding: 4px 8px;
+    font-size: 11px;
+    font-weight: 700;
+    font-family: var(--font-mono);
+    cursor: pointer;
+    transition: background .14s ease, color .14s ease;
+  }
+  .lang-btn:hover:not(.active) { color: var(--text); background: color-mix(in srgb, var(--panel2) 70%, transparent); }
+  .lang-btn.active { background: var(--panel2); color: var(--cyan); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cyan) 30%, transparent); }
+  .ns-chip { transition: background .12s ease, border-color .12s ease, color .12s ease; }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 17px;
+    padding: 0 5px;
+    border-radius: 4px;
+    font-size: 10.5px;
+    font-weight: 700;
+    font-family: var(--font-mono);
+    background: rgba(0, 0, 0, 0.25);
+    color: var(--accent-ink);
+  }
+  .badge.zero { opacity: 0.6; }
+
+  /* Mobile sidebar toggle */
+  .mobile-menu-btn { display: none; }
+
+  /* Banners & Connect Strip */
+  .top-banners { display: flex; flex-direction: column; }
+  .banner {
+    display: none;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 14px;
+    font-size: 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  .banner.open { display: flex; }
+  .banner.error { background: var(--danger-bg); border-bottom-color: color-mix(in srgb, var(--danger) 45%, transparent); color: var(--text); }
+  .banner.info { background: var(--cyan-bg); border-bottom-color: color-mix(in srgb, var(--cyan) 35%, transparent); color: var(--text); }
+  .banner.warn { background: var(--warn-bg); border-bottom-color: color-mix(in srgb, var(--warn) 40%, transparent); color: var(--text); }
+  .banner-msg { flex: 1; min-width: 0; }
+
+  /* Main Container */
+  .main-container {
+    min-height: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+  }
+
+  /* Views */
+  .view-panel { display: none; flex: 1; min-height: 0; overflow: hidden; }
+  .view-panel.active { display: flex; }
+
+  /* Welcome / Connect Screen */
+  .connect-screen {
+    flex: 1;
+    overflow-y: auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 28px 16px;
+    background:
+      radial-gradient(circle at 20% 15%, rgba(87, 204, 90, 0.06), transparent 40%),
+      radial-gradient(circle at 80% 85%, rgba(88, 166, 255, 0.05), transparent 40%),
+      var(--bg);
+  }
+  .connect-card {
+    width: min(640px, 100%);
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow);
+    overflow: hidden;
+  }
+  .connect-head {
+    padding: 22px 24px 18px;
+    border-bottom: 1px solid var(--border-soft);
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+  }
+  .connect-head .logo { width: 38px; height: 38px; font-size: 16px; border-radius: 8px; }
+  .connect-head h1 { margin: 0 0 4px; font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
+  .connect-head p { margin: 0; color: var(--muted); font-size: 12.5px; }
+  .connect-body { padding: 20px 24px 24px; display: flex; flex-direction: column; gap: 18px; }
+  .connect-row { display: flex; gap: 8px; }
+  .connect-row .field { flex: 1; font-family: var(--font-mono); }
+  .connect-divider {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--muted);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+  .connect-divider::before, .connect-divider::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+  .connect-demo-box {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 14px 16px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    flex-wrap: wrap;
+  }
+  .connect-demo-info strong { display: block; font-size: 13px; margin-bottom: 2px; }
+  .connect-demo-info span { color: var(--muted); font-size: 12px; }
+  .connect-hints {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+  }
+  .hint-card {
+    padding: 10px 12px;
+    background: var(--panel2);
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius);
+  }
+  .hint-card code {
+    display: block;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--accent);
+    font-weight: 600;
+    margin-bottom: 3px;
+  }
+  .hint-card span { font-size: 11px; color: var(--muted); display: block; }
+
+  /* Form Controls */
+  .field {
+    width: 100%;
+    padding: 6px 9px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 12.5px;
+    outline: none;
+    transition: border-color .12s;
+  }
+  .field:focus { border-color: var(--cyan); }
+  .field::placeholder { color: var(--muted); opacity: 0.8; }
+  textarea.field { font-family: var(--font-mono); resize: vertical; min-height: 90px; }
+  .field-mono { font-family: var(--font-mono); font-size: 12px; }
+  .field-sm { padding: 4px 8px; font-size: 12px; }
+
+  /* Editor Layout */
+  .editor-layout {
+    display: grid;
+    grid-template-columns: 256px 1fr;
+    width: 100%;
+    min-height: 0;
+  }
+  .sidebar-scrim {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.55);
+    z-index: 25;
+  }
+  .sidebar-scrim.open { display: block; }
+  aside.sidebar {
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .side-search {
+    padding: 9px 10px;
+    border-bottom: 1px solid var(--border-soft);
+    position: relative;
+  }
+  .side-search input { padding-right: 28px; }
+  .kbd-hint {
+    position: absolute;
+    right: 18px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--muted);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 0 4px;
+    pointer-events: none;
+    background: var(--panel);
+  }
+  .side-scroll { overflow-y: auto; flex: 1; padding: 6px 8px 14px; }
+  .section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    padding: 10px 6px 4px;
+  }
+  .section-head-left { display: flex; align-items: center; gap: 5px; }
+  .item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 5px 8px;
+    border-radius: 5px;
+    cursor: pointer;
+    margin-bottom: 1px;
+    border: 1px solid transparent;
+    transition: background .1s, color .1s;
+  }
+  .item:hover { background: var(--panel2); }
+  .item.active {
+    background: var(--cyan-bg);
+    border-color: color-mix(in srgb, var(--cyan) 30%, transparent);
+    color: var(--cyan);
+    font-weight: 600;
+  }
+  .item-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12.5px;
+  }
+  .item-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 2px;
+    background: var(--muted);
+    flex-shrink: 0;
+  }
+  .item-dot.group { background: var(--accent); }
+  .item-dot.track { background: var(--warn); }
+  .item-dot.user { background: var(--cyan); border-radius: 50%; }
+  .item-meta {
+    font-size: 10.5px;
+    color: var(--muted);
+    font-family: var(--font-mono);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .item-meta.draft { color: var(--warn); font-weight: 700; }
+
+  /* Workspace */
+  section.workspace {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    background: var(--bg);
+  }
+  .ws-header {
+    padding: 12px 18px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .ws-title-wrap { display: flex; align-items: center; gap: 10px; min-width: 0; flex-wrap: wrap; }
+  .holder-badge {
+    width: 30px;
+    height: 30px;
+    border-radius: 6px;
+    display: grid;
+    place-items: center;
+    font-family: var(--font-mono);
+    font-weight: 800;
+    font-size: 11px;
+    flex-shrink: 0;
+    border: 1px solid var(--border);
+  }
+  .holder-badge.group { background: var(--accent-bg); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+  .holder-badge.track { background: var(--warn-bg); color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, transparent); }
+  .holder-badge.user { background: var(--cyan-bg); color: var(--cyan); border-color: color-mix(in srgb, var(--cyan) 40%, transparent); }
+  .ws-title {
+    font-size: 15px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .ws-sub { font-size: 11.5px; color: var(--muted); font-family: var(--font-mono); display: flex; align-items: center; gap: 6px; }
+  .ws-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+  .tabs {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 0 18px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab {
+    padding: 8px 12px;
+    cursor: pointer;
+    border: none;
+    background: transparent;
+    border-bottom: 2px solid transparent;
+    color: var(--muted);
+    font-weight: 600;
+    font-size: 12px;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: color .12s;
+  }
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--cyan); border-bottom-color: var(--cyan); }
+  .tab-count {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    background: var(--panel2);
+    border: 1px solid var(--border-soft);
+    padding: 0 5px;
+    border-radius: 4px;
+    color: var(--muted);
+  }
+  .tab.active .tab-count { color: var(--cyan); border-color: color-mix(in srgb, var(--cyan) 30%, transparent); }
+
+  .ws-body {
+    padding: 14px 18px 28px;
+    overflow-y: auto;
+    flex: 1;
+    min-height: 0;
+  }
+
+  /* Add Bar */
+  .add-panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px 12px;
+    margin-bottom: 12px;
+  }
+  .add-bar {
+    display: grid;
+    grid-template-columns: minmax(180px, 2.2fr) 92px minmax(110px, 0.9fr) minmax(140px, 1.3fr) auto;
+    gap: 7px;
+    align-items: center;
+  }
+  .add-hint {
+    margin-top: 6px;
+    font-size: 11.5px;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    min-height: 16px;
+  }
+  .add-hint .cmd-pill {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    padding: 1px 6px;
+    border-radius: 3px;
+    background: var(--cyan-bg);
+    color: var(--cyan);
+  }
+
+  /* Toolbar above tables */
+  .toolbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+    flex-wrap: wrap;
+  }
+  .toolbar .search-wrap { position: relative; flex: 1; min-width: 180px; max-width: 340px; }
+  .check-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    color: var(--muted);
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+  }
+  .check-label input { accent-color: var(--accent); margin: 0; }
+  .bulk-bar {
+    display: none;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+    background: var(--cyan-bg);
+    border: 1px solid color-mix(in srgb, var(--cyan) 35%, transparent);
+    border-radius: var(--radius);
+    margin-bottom: 8px;
+    font-size: 12px;
+  }
+  .bulk-bar.open { display: flex; }
+
+  /* Tables */
+  .table-wrap {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  table {
+    width: 100%;
+    min-width: 640px;
+    border-collapse: collapse;
+    font-size: 12.5px;
+  }
+  th, td {
+    text-align: left;
+    padding: 6px 10px;
+    border-bottom: 1px solid var(--border-soft);
+    vertical-align: middle;
+  }
+  th {
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+    background: var(--panel2);
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+    user-select: none;
+  }
+  th.sortable { cursor: pointer; }
+  th.sortable:hover { color: var(--text); }
+  th .sort-ind { margin-left: 3px; opacity: 0.7; font-size: 10px; }
+  tr:last-child td { border-bottom: none; }
+  tbody tr:hover { background: color-mix(in srgb, var(--panel2) 70%, transparent); }
+  tbody tr.selected-row { background: var(--cyan-bg); }
+  tbody tr.inherited-row { opacity: 0.72; }
+  tbody tr.inherited-row:hover { opacity: 0.96; }
+
+  code.node {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--text);
+    word-break: normal;
+    overflow-wrap: anywhere;
+  }
+  .node-desc {
+    display: block;
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 1px;
+  }
+  .node-origin {
+    display: inline-block;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    padding: 0 4px;
+    margin-left: 6px;
+    border-radius: 3px;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    background: var(--panel2);
+    vertical-align: middle;
+    white-space: nowrap;
+  }
+
+  /* Value toggle pills */
+  .val-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 54px;
+    padding: 2px 7px;
+    border-radius: 4px;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: filter .1s, border-color .1s;
+    background: transparent;
+  }
+  .val-pill:hover { filter: brightness(1.12); }
+  .val-pill.is-true { color: var(--accent); background: var(--accent-bg); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+  .val-pill.is-false { color: var(--danger); background: var(--danger-bg); border-color: color-mix(in srgb, var(--danger) 40%, transparent); }
+  .val-pill.is-undef { color: var(--warn); background: var(--warn-bg); border-color: color-mix(in srgb, var(--warn) 40%, transparent); }
+  .val-pill.readonly { cursor: default; }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: 10.5px;
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    margin: 1px 2px 1px 0;
+    font-family: var(--font-mono);
+    color: var(--text-dim);
+    white-space: nowrap;
+  }
+  .chip.global { color: var(--muted); border-style: dashed; }
+  .chip.ctx { color: var(--cyan); border-color: color-mix(in srgb, var(--cyan) 30%, transparent); background: var(--cyan-bg); }
+  .chip.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 35%, transparent); background: var(--warn-bg); }
+  .chip.cmd { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 30%, transparent); background: var(--accent-bg); }
+  .expiry-txt { font-family: var(--font-mono); font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .expiry-txt.temp { color: var(--warn); }
+  .row-actions { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+
+  /* Inheritance Cards */
+  .inherit-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+  .inherit-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 11px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .inherit-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .inherit-name {
+    font-family: var(--font-mono);
+    font-weight: 700;
+    font-size: 13px;
+    color: var(--accent);
+    cursor: pointer;
+  }
+  .inherit-name:hover { text-decoration: underline; }
+  .inherit-meta { font-size: 11px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+  .chain-strip {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 10px 12px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    margin-bottom: 14px;
+    font-size: 12px;
+  }
+  .chain-arrow { color: var(--muted); font-family: var(--font-mono); }
+
+  /* Track Editor */
+  .track-list {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 16px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    margin-bottom: 14px;
+  }
+  .track-node {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border-radius: var(--radius);
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+  .track-idx {
+    font-size: 10px;
+    color: var(--muted);
+    background: var(--bg);
+    border: 1px solid var(--border-soft);
+    padding: 0 5px;
+    border-radius: 3px;
+  }
+  .track-ctrl {
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    padding: 0 2px;
+    font-size: 12px;
+    line-height: 1;
+  }
+  .track-ctrl:hover { color: var(--text); }
+  .track-ctrl.rm:hover { color: var(--danger); }
+
+  /* Minecraft Preview */
+  .preview-grid {
+    display: grid;
+    grid-template-columns: 1.4fr 1fr;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .preview-card {
+    background: #121519;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  .preview-card-head {
+    padding: 5px 10px;
+    background: #1b2026;
+    border-bottom: 1px solid #2b313a;
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #8b949e;
+    font-weight: 700;
+  }
+  .preview-box {
+    padding: 13px 14px;
+    font-family: var(--font-mono);
+    font-size: 13.5px;
+    color: #ffffff;
+    min-height: 54px;
+    line-height: 1.6;
+    word-break: break-word;
+  }
+  .tablist-mock {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 10px;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 3px;
+  }
+  .ping-bars {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: 11px;
+    margin-left: 8px;
+  }
+  .ping-bars i { width: 2px; background: #57cc5a; display: block; border-radius: 1px; }
+
+  /* Action Log */
+  .log-item {
+    display: grid;
+    grid-template-columns: 120px 1fr auto;
+    gap: 12px;
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--border-soft);
+    align-items: center;
+    font-size: 12.5px;
+  }
+  .log-item:last-child { border-bottom: none; }
+  .log-actor { font-family: var(--font-mono); font-weight: 600; color: var(--cyan); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .log-time { font-family: var(--font-mono); font-size: 11px; color: var(--muted); white-space: nowrap; }
+
+  /* Verbose View */
+  .verbose-layout {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .view-topbar {
+    padding: 12px 18px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .stat-strip {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .stat-card {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    cursor: pointer;
+    transition: border-color .12s, background .12s;
+  }
+  .stat-card:hover { border-color: var(--muted); }
+  .stat-card.active { border-color: var(--cyan); background: var(--cyan-bg); }
+  .stat-card .stat-lbl { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+  .stat-card .stat-val { font-family: var(--font-mono); font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .stat-val.true { color: var(--accent); }
+  .stat-val.false { color: var(--danger); }
+  .stat-val.undef { color: var(--warn); }
+
+  .verbose-scroll { flex: 1; overflow-y: auto; padding: 14px 18px 28px; }
+  .verbose-row { cursor: pointer; }
+  .verbose-detail td {
+    background: var(--bg-sub);
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  .trace-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 12px;
+    font-size: 12px;
+  }
+  .trace-box {
+    background: var(--panel);
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius);
+    padding: 9px 11px;
+  }
+  .trace-box-title {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+  .trace-stack {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-dim);
+    white-space: pre-wrap;
+    word-break: break-word;
+    margin: 0;
+  }
+
+  /* TreeView */
+  .tree-layout {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .ns-chips {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    scrollbar-width: thin;
+  }
+  .ns-chip {
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--muted);
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .ns-chip:hover { color: var(--text); border-color: var(--muted); }
+  .ns-chip.active { background: var(--accent-bg); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); font-weight: 700; }
+
+  .tree-scroll { flex: 1; overflow-y: auto; padding: 14px 18px 28px; }
+  .tree-group {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    margin-bottom: 8px;
+    overflow: hidden;
+  }
+  .tree-group-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 12px;
+    background: var(--panel2);
+    cursor: pointer;
+    user-select: none;
+    transition: background .1s;
+  }
+  .tree-group-head:hover { background: var(--panel3); }
+  .tree-group-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .tree-caret {
+    width: 14px;
+    height: 14px;
+    color: var(--muted);
+    transition: transform .15s;
+    flex-shrink: 0;
+  }
+  .tree-group.open .tree-caret { transform: rotate(90deg); color: var(--accent); }
+  .tree-ns-name { font-family: var(--font-mono); font-weight: 700; font-size: 12.5px; color: var(--text); }
+  .tree-ns-desc { font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tree-group-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+  .tree-children {
+    display: none;
+    border-top: 1px solid var(--border-soft);
+    padding: 4px 0;
+  }
+  .tree-group.open .tree-children { display: block; }
+  .tree-leaf {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 6px 12px 6px 26px;
+    border-bottom: 1px solid var(--border-soft);
+    position: relative;
+    transition: background .1s;
+  }
+  .tree-leaf:last-child { border-bottom: none; }
+  .tree-leaf:hover { background: color-mix(in srgb, var(--panel2) 65%, transparent); }
+  .tree-leaf::before {
+    content: "";
+    position: absolute;
+    left: 15px;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: var(--border);
+  }
+  .tree-leaf::after {
+    content: "";
+    position: absolute;
+    left: 15px;
+    top: 50%;
+    width: 7px;
+    height: 1px;
+    background: var(--border);
+  }
+  .tree-leaf-main { min-width: 0; flex: 1; }
+  .tree-leaf-key { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .tree-leaf-desc { font-size: 11.5px; color: var(--muted); margin-top: 1px; }
+  .tree-leaf-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+  mark.hl { background: rgba(210, 153, 34, 0.35); color: var(--text); border-radius: 2px; padding: 0 1px; }
+
+  /* Modals */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.65);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 60;
+    padding: 16px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    width: min(740px, 100%);
+    max-height: 88vh;
+    display: flex;
+    flex-direction: column;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow);
+    overflow: hidden;
+  }
+  .modal.sm { width: min(440px, 100%); }
+  .modal-head {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-weight: 700;
+    font-size: 14px;
+    background: var(--panel2);
+  }
+  .modal-body { padding: 14px 16px; overflow-y: auto; flex: 1; }
+  .modal-foot {
+    padding: 10px 16px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    background: var(--panel2);
+    flex-wrap: wrap;
+  }
+  .form-group { margin-bottom: 12px; }
+  .form-group label { display: block; font-size: 11.5px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+
+  /* Diff Rows */
+  .diff-row {
+    padding: 7px 10px;
+    border-radius: 5px;
+    margin-bottom: 5px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    border: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .diff-tag {
+    font-size: 10px;
+    font-weight: 800;
+    padding: 1px 5px;
+    border-radius: 3px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .diff-add { background: var(--accent-bg); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+  .diff-add .diff-tag { background: var(--accent); color: var(--accent-ink); }
+  .diff-remove { background: var(--danger-bg); border-color: color-mix(in srgb, var(--danger) 40%, transparent); }
+  .diff-remove .diff-tag { background: var(--danger); color: #fff; }
+  .diff-modify { background: var(--warn-bg); border-color: color-mix(in srgb, var(--warn) 40%, transparent); }
+  .diff-modify .diff-tag { background: var(--warn); color: #111; }
+
+  .cmd-box {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    padding: 9px 12px;
+    border-radius: var(--radius);
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    margin-top: 10px;
+    word-break: break-all;
+  }
+
+  /* Empty States */
+  .empty {
+    color: var(--muted);
+    padding: 36px 20px;
+    text-align: center;
+    font-size: 13px;
+  }
+  .empty strong { display: block; color: var(--text-dim); margin-bottom: 4px; font-size: 13.5px; }
+
+  /* Toast notifications */
+  .toasts {
+    position: fixed;
+    bottom: 16px;
+    right: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    z-index: 80;
+    pointer-events: none;
+  }
+  .toast {
+    pointer-events: auto;
+    padding: 8px 12px;
+    border-radius: var(--radius);
+    background: var(--panel);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-sm);
+    font-size: 12px;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    max-width: 340px;
+    animation: toastIn .16s ease-out;
+  }
+  .toast.ok { border-left: 3px solid var(--accent); }
+  .toast.err { border-left: 3px solid var(--danger); }
+  .toast.info { border-left: 3px solid var(--cyan); }
+  @keyframes toastIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* Unauthenticated Connect screen header cleanup */
+  .app.on-connect .status-group,
+  .app.on-connect #saveBtn,
+  .app.on-connect #reloadBtn,
+  .app.on-connect #mobileMenuBtn,
+  .app.on-connect .view-switch { display: none !important; }
+
+  /* Responsive */
+  @media (max-width: 1040px) {
+    .add-bar { grid-template-columns: 1fr 90px 1fr; }
+    .add-bar > :nth-child(4) { grid-column: span 2; }
+    .preview-grid { grid-template-columns: 1fr; }
+    .brand-sub { display: none; }
+  }
+  @media (max-width: 780px) {
+    .mobile-menu-btn { display: inline-flex; }
+    .status-group { display: none; }
+    .editor-layout { grid-template-columns: 1fr; position: relative; }
+    aside.sidebar {
+      position: fixed;
+      inset: 50px auto 0 0;
+      width: min(290px, 84vw);
+      z-index: 30;
+      transform: translateX(-100%);
+      transition: transform .18s ease;
+      box-shadow: var(--shadow);
+    }
+    aside.sidebar.mobile-open { transform: translateX(0); }
+    .add-bar { grid-template-columns: 1fr 1fr; }
+    .add-bar > :first-child { grid-column: span 2; }
+    .add-bar > :last-child { grid-column: span 2; }
+    .connect-hints { grid-template-columns: 1fr; }
+    .log-item { grid-template-columns: 1fr; gap: 3px; }
+    .tree-leaf { flex-direction: column; align-items: flex-start; gap: 6px; }
+  }
+  @media (max-width: 640px) {
+    .app { grid-template-rows: auto auto 1fr; }
+    header {
+      flex-wrap: wrap;
+      height: auto;
+      padding: 6px 8px;
+      gap: 6px;
+      overflow-x: visible;
+    }
+    .brand-name { display: inline; font-size: 13px; }
+    .view-switch {
+      order: 10;
+      width: 100%;
+      justify-content: space-between;
+    }
+    header .view-switch .view-tab {
+      flex: 1;
+      justify-content: center;
+      padding: 5px 6px;
+    }
+    .view-tab span.vt-label { font-size: 11.5px; }
+    .ws-header, .tabs, .ws-body, .view-topbar, .verbose-scroll, .tree-scroll { padding-left: 10px; padding-right: 10px; }
+    #saveBtnText { display: none; }
+    .toasts { left: 10px; right: 10px; bottom: 10px; }
+    .toast { max-width: none; width: 100%; }
+  }
+  @media (max-width: 480px) {
+    .add-bar { grid-template-columns: 1fr; }
+    .add-bar > :first-child,
+    .add-bar > :nth-child(4),
+    .add-bar > :last-child { grid-column: auto; }
+    .brand-name { display: none; }
+    .connect-row { flex-direction: column; }
+    .connect-demo-box { flex-direction: column; align-items: flex-start; }
+  }
+</style>
+</head>
+<body>
+<div class="app on-connect" id="appRoot">
+  <header>
+    <button class="btn icon mobile-menu-btn" id="mobileMenuBtn" data-i18n-aria="toggleSidebarLbl" data-i18n-title="toggleSidebarLbl" aria-label="Toggle sidebar">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 4h12M2 8h12M2 12h12"/></svg>
+    </button>
+    <div class="brand" id="brandHome" title="PermCore Web Suite">
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+      </div>
+      <span class="brand-name">PermCore</span>
+      <span class="brand-sub" data-i18n="suiteSubtitle">Web Suite</span>
+    </div>
+
+    <nav class="view-switch" role="tablist" aria-label="Views">
+      <button class="view-tab active" data-view="editor" role="tab" aria-selected="true">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 11.5V14h2.5l7.4-7.4-2.5-2.5L2 11.5z"/><path d="M10.5 3l2.5 2.5"/></svg>
+        <span class="vt-label" data-i18n="viewEditor">Editor</span>
+      </button>
+      <button class="view-tab" data-view="verbose" role="tab" aria-selected="false">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 4h12M2 8h8M2 12h10"/><circle cx="13" cy="8" r="1.5"/></svg>
+        <span class="vt-label" data-i18n="viewVerbose">Verbose</span>
+      </button>
+      <button class="view-tab" data-view="treeview" role="tab" aria-selected="false">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 2v10h4M3 6h4"/><rect x="7" y="1" width="7" height="3" rx=".7"/><rect x="7" y="6" width="7" height="3" rx=".7"/><rect x="7" y="11" width="7" height="3" rx=".7"/></svg>
+        <span class="vt-label" data-i18n="viewTree">TreeView</span>
+      </button>
+    </nav>
+
+    <div class="status-group">
+      <span class="pill" id="serverPill">global</span>
+      <span class="pill" id="revPill">rev -</span>
+      <span class="pill" id="wsPill"><span class="dot"></span><span id="wsText">offline</span></span>
+    </div>
+
+    <div class="spacer"></div>
+
+    <div class="hdr-actions">
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button class="lang-btn" data-lang="vi">VI</button>
+        <button class="lang-btn" data-lang="en">EN</button>
+      </div>
+      <button class="btn icon" id="themeBtn" data-i18n-aria="toggleThemeLbl" data-i18n-title="toggleThemeLbl" title="Toggle theme" aria-label="Toggle theme">
+        <svg id="themeIcon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M13.5 9.8A5.5 5.5 0 016.2 2.5a5.5 5.5 0 107.3 7.3z"/></svg>
+      </button>
+      <button class="btn icon" id="reloadBtn" data-i18n-aria="reloadLbl" data-i18n-title="reloadLbl" title="Reload" aria-label="Reload">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M13.5 8a5.5 5.5 0 11-1.6-3.9L13.5 5.5M13.5 2v3.5H10"/></svg>
+      </button>
+      <button class="btn primary" id="saveBtn">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 8.5l3 3 7-7"/></svg>
+        <span id="saveBtnText" data-i18n="reviewSave">Review &amp; Save</span>
+        <span class="badge zero" id="stageCount">0</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="top-banners">
+    <div class="banner error" id="errorBanner"><span class="banner-msg" id="errorMsg"></span><button class="btn sm ghost" id="dismissErrBtn">&times;</button></div>
+    <div class="banner warn" id="demoBanner">
+      <span class="banner-msg" id="demoBannerMsg"></span>
+      <button class="btn sm" id="demoConnectBtn" data-i18n="connectLive">Connect Server</button>
+    </div>
+  </div>
+
+  <main class="main-container">
+    <!-- Connect / Welcome Screen (shown when no token and not in demo mode) -->
+    <div class="connect-screen" id="connectScreen" style="display:none;">
+      <div class="connect-card">
+        <div class="connect-head">
+          <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+      </div>
+          <div>
+            <h1 data-i18n="welcomeTitle">PermCore Web Suite</h1>
+            <p data-i18n="welcomeDesc">Manage permissions, groups, tracks, live verbose checks, and the full plugin permission tree.</p>
+          </div>
+        </div>
+        <div class="connect-body">
+          <div>
+            <label for="tokenInput" style="display:block;font-size:12px;font-weight:600;margin-bottom:6px;" data-i18n="tokenLabel">Session Token</label>
+            <div class="connect-row">
+              <input class="field" id="tokenInput" type="password" data-i18n-placeholder="tokenInputPh" placeholder="Paste token from /pc editor ..." autocomplete="off" />
+              <button class="btn primary" id="connectTokenBtn"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 9.5 9.5 6.5"/><path d="M8.2 4.8l1.6-1.6a2.3 2.3 0 1 1 3.2 3.2L11.4 8"/><path d="M7.8 11.2l-1.6 1.6a2.3 2.3 0 1 1-3.2-3.2L4.6 8"/></svg><span data-i18n="connectBtn">Connect</span></button>
+            </div>
+            <div id="connectHint" style="font-size:11.5px;color:var(--muted);margin-top:6px;" data-i18n="tokenHint">Run /pc editor in-game or from console to open a signed session link automatically.</div>
+          </div>
+
+          <div class="connect-divider" data-i18n="orWord">or</div>
+
+          <div class="connect-demo-box">
+            <div class="connect-demo-info">
+              <strong data-i18n="demoBoxTitle">Explore Offline Demo Mode</strong>
+              <span data-i18n="demoBoxDesc">Load rich sample groups, tracks, players, verbose stream, and all 56 plugin namespaces immediately.</span>
+            </div>
+            <button class="btn secondary" id="startDemoBtn"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="5,3 13,8 5,13"/></svg><span data-i18n="exploreDemo">Explore Demo Mode</span></button>
+          </div>
+
+          <div class="connect-hints">
+            <div class="hint-card">
+              <code>/pc editor</code>
+              <span data-i18n="hintEditor">Open authenticated web editor session</span>
+            </div>
+            <div class="hint-card">
+              <code>/pc verbose</code>
+              <span data-i18n="hintVerbose">Stream real-time permission checks</span>
+            </div>
+            <div class="hint-card">
+              <code>/pc applyedits &lt;code&gt;</code>
+              <span data-i18n="hintApply">Apply staged edits atomically</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- VIEW 1: EDITOR -->
+    <div class="view-panel active" id="view-editor">
+      <div class="editor-layout">
+        <div class="sidebar-scrim" id="sidebarScrim"></div>
+        <aside class="sidebar" id="sidebarEl">
+          <div class="side-search">
+            <input class="field field-sm" id="sideSearch" data-i18n-placeholder="searchHolders" placeholder="Search groups, tracks, users..." />
+            <span class="kbd-hint">/</span>
+          </div>
+          <div class="side-scroll" id="sidebar"></div>
+        </aside>
+        <section class="workspace">
+          <div class="ws-header" id="wsHeader"></div>
+          <div class="tabs" id="wsTabs"></div>
+          <div class="ws-body" id="wsBody"></div>
+        </section>
+      </div>
+    </div>
+
+    <!-- VIEW 2: VERBOSE -->
+    <div class="view-panel" id="view-verbose">
+      <div class="verbose-layout">
+        <div class="view-topbar">
+          <div class="stat-strip" id="verboseStats"></div>
+          <div class="toolbar" style="margin-bottom:0;">
+            <div class="search-wrap">
+              <input class="field field-sm" id="verboseSearch" data-i18n-placeholder="verboseSearchPh" placeholder="Filter by node, player, group, origin..." />
+            </div>
+            <div class="view-switch" id="verboseResultPills">
+              <button class="view-tab active" data-vres="ALL">ALL</button>
+              <button class="view-tab" data-vres="TRUE" style="color:var(--accent)">TRUE</button>
+              <button class="view-tab" data-vres="FALSE" style="color:var(--danger)">FALSE</button>
+              <button class="view-tab" data-vres="UNDEFINED" style="color:var(--warn)">UNDEF</button>
+            </div>
+            <div class="spacer"></div>
+            <button class="btn sm" id="verbosePauseBtn"></button>
+            <button class="btn sm" id="verboseDemoBtn" data-i18n="loadDemoFeed">Load Demo Feed</button>
+            <button class="btn sm" id="verboseImportBtn" data-i18n="importJson">Import JSON</button>
+            <button class="btn sm" id="verboseExportBtn" data-i18n="exportJson">Export JSON</button>
+            <button class="btn sm danger" id="verboseClearBtn" data-i18n="clearBtn">Clear</button>
+          </div>
+        </div>
+        <div class="verbose-scroll" id="verboseBody"></div>
+      </div>
+    </div>
+
+    <!-- VIEW 3: TREEVIEW -->
+    <div class="view-panel" id="view-treeview">
+      <div class="tree-layout">
+        <div class="view-topbar">
+          <div class="toolbar" style="margin-bottom:0;">
+            <div class="search-wrap">
+              <input class="field field-sm" id="treeSearch" data-i18n-placeholder="treeSearchPh" placeholder="Search node, command, description..." />
+            </div>
+            <span class="pill" id="treeStatsPill">0 ns / 0 nodes</span>
+            <div class="spacer"></div>
+            <button class="btn sm" id="treeExpandAll" data-i18n="expandAll">Expand All</button>
+            <button class="btn sm" id="treeCollapseAll" data-i18n="collapseAll">Collapse All</button>
+          </div>
+          <div class="ns-chips" id="treeNsChips"></div>
+        </div>
+        <div class="tree-scroll" id="treeBody"></div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<datalist id="permSuggestions"></datalist>
+
+<!-- Diff / Stage Modal -->
+<div class="modal-backdrop" id="diffModal" role="dialog" aria-modal="true">
+  <div class="modal">
+    <div class="modal-head">
+      <span id="diffTitle" data-i18n="diffTitle">Live Diff Viewer</span>
+      <button class="btn sm ghost" data-close="diffModal">&times;</button>
+    </div>
+    <div class="modal-body" id="diffBody"></div>
+    <div class="modal-foot" id="diffFoot">
+      <button class="btn danger" id="discardBtn" data-i18n="discardDraft">Discard Draft</button>
+      <div class="spacer"></div>
+      <button class="btn" id="diffCancelBtn" data-close="diffModal" data-i18n="cancelBtn">Cancel</button>
+      <button class="btn primary" id="stageConfirmBtn" data-i18n="stageEdits">Stage Edits</button>
+      <button class="btn primary" id="diffDoneBtn" data-close="diffModal" data-i18n="doneBtn" style="display:none;">Done</button>
+    </div>
+  </div>
+</div>
+
+<!-- Generic Input Modal (Create Group / Create Track / Edit Node / Import Verbose) -->
+<div class="modal-backdrop" id="genericModal" role="dialog" aria-modal="true">
+  <div class="modal sm" id="genericModalBox">
+    <div class="modal-head">
+      <span id="genericModalTitle"></span>
+      <button class="btn sm ghost" data-close="genericModal">&times;</button>
+    </div>
+    <div class="modal-body" id="genericModalBody"></div>
+    <div class="modal-foot" id="genericModalFoot"></div>
+  </div>
+</div>
+
+<div class="toasts" id="toasts"></div>
+
+<script>
+(() => {
+  "use strict";
+
+  // ---------------------------------------------------------------------------
+  // 1. i18n Dictionary (Natural Vietnamese & English)
+  // ---------------------------------------------------------------------------
+  const I18N = {
+    vi: {
+      suiteSubtitle: "Bộ công cụ Web",
+      viewEditor: "Trình sửa",
+      viewVerbose: "Verbose",
+      viewTree: "Cây quyền",
+      reviewSave: "Xem & Lưu",
+      connectLive: "Kết nối Server",
+      welcomeTitle: "PermCore Web Suite",
+      welcomeDesc: "Quản lý phân quyền, nhóm, track, kiểm tra verbose trực tiếp và cây quyền cho toàn bộ hệ sinh thái plugin Rust.",
+      tokenLabel: "Mã phiên (Session Token)",
+      tokenInputPh: "Dán token từ lệnh /pc editor ...",
+      connectBtn: "Kết nối",
+      tokenHint: "Chạy lệnh /pc editor trong game hoặc console để mở liên kết phiên có chữ ký tự động.",
+      orWord: "hoặc",
+      demoBoxTitle: "Khám phá Chế độ Demo Offline",
+      demoBoxDesc: "Tải dữ liệu mẫu đầy đủ nhóm, track, người chơi, luồng verbose và từ điển 51+ namespace plugin tích hợp sẵn.",
+      exploreDemo: "Vào Chế độ Demo",
+      hintEditor: "Mở phiên trình sửa web xác thực",
+      hintVerbose: "Theo dõi kiểm tra quyền thời gian thực",
+      hintApply: "Áp dụng thay đổi đã stage nguyên tử",
+      demoBannerText: "Đang chạy Chế độ Demo offline — mọi thay đổi chỉ mô phỏng cục bộ. Nhấn Kết nối để thao tác trên server thật.",
+      searchHolders: "Tìm nhóm, track, người chơi...",
+      groups: "Nhóm",
+      tracks: "Track",
+      users: "Người chơi",
+      newGroup: "Tạo nhóm",
+      newTrack: "Tạo track",
+      groupNameLbl: "Tên nhóm (viết thường, không dấu cách)",
+      groupWeightLbl: "Trọng số (Weight)",
+      trackNameLbl: "Tên track (viết thường, không dấu cách)",
+      createBtn: "Tạo",
+      cancelBtn: "Hủy",
+      saveBtn: "Lưu thay đổi",
+      closeBtn: "Đóng",
+      deleteBtn: "Xóa",
+      editBtn: "Sửa",
+      copyBtn: "Sao chép",
+      copied: "Đã sao chép!",
+      removeBtn: "Gỡ",
+      addBtn: "Thêm",
+      appendBtn: "Thêm cuối",
+      grantBtn: "+ Cấp",
+      addToEditor: "+ Thêm vào Editor",
+      selectHolderTitle: "Chào mừng đến với PermCore",
+      selectHolderDesc: "Chọn một nhóm, track hoặc người chơi ở thanh bên trái để xem và chỉnh sửa quyền.",
+      tabNodes: "Quyền (Nodes)",
+      tabParents: "Kế thừa",
+      tabMeta: "Meta & Xem trước",
+      tabActions: "Nhật ký",
+      nodeKeyPh: "node quyền (vd: adminsuite.fly)",
+      nodeExpPh: "hết hạn (vd: 7d, 2h, 0)",
+      nodeCtxPh: "context: world=world server=s1",
+      filterNodesPh: "Lọc node, mô tả, context...",
+      showInherited: "Hiện kế thừa & meta",
+      selectedCount: "Đã chọn {n} node",
+      deleteSelected: "Xóa đã chọn",
+      clearSelect: "Bỏ chọn",
+      colNode: "Node",
+      colValue: "Giá trị",
+      colExpiry: "Hết hạn",
+      colContexts: "Context",
+      colActions: "Thao tác",
+      permanent: "Vĩnh viễn",
+      expired: "Đã hết hạn",
+      noNodes: "Chưa có node quyền nào.",
+      noNodesHint: "Dùng thanh thêm phía trên hoặc chọn node từ tab Cây quyền.",
+      noParents: "Chưa kế thừa nhóm cha trực tiếp nào.",
+      noMeta: "Chưa có node prefix, suffix, weight hoặc meta nào.",
+      addParent: "Thêm nhóm cha",
+      parentChain: "Chuỗi kế thừa hiệu lực",
+      chatPreview: "Xem trước Chat Minecraft",
+      tabPreview: "Xem trước Tablist",
+      metaPriorityPh: "ưu tiên / khóa",
+      metaValuePh: "&6[Admin]  hoặc  <#57cc5a>[VIP] ",
+      weightLabel: "Trọng số",
+      trackOrder: "Thứ tự thăng cấp (thấp → cao):",
+      trackEmpty: "Track chưa có nhóm nào.",
+      trackAddPh: "Chọn hoặc nhập tên nhóm",
+      duplicateGroup: "Nhân bản",
+      exportJson: "Xuất JSON",
+      importJson: "Nhập JSON",
+      deleteGroup: "Xóa nhóm",
+      deleteTrack: "Xóa track",
+      confirmDeleteGroup: "Xóa nhóm \"{name}\"? Thao tác sẽ được đưa vào bản nháp.",
+      confirmDeleteTrack: "Xóa track \"{name}\"? Thao tác sẽ được đưa vào bản nháp.",
+      actionLogLoading: "Đang tải nhật ký thao tác...",
+      actionLogEmpty: "Chưa có nhật ký thao tác nào.",
+      diffTitle: "Xem khác biệt trực tiếp (Diff)",
+      diffEmpty: "Chưa có thay đổi nào trong bản nháp.",
+      discardDraft: "Hủy bản nháp",
+      stageEdits: "Stage thay đổi",
+      stagedOk: "Đã stage {n} thay đổi thành công!",
+      stagedRunCmd: "Chạy lệnh một lần này trong game hoặc console để áp dụng nguyên tử:",
+      stagedDemoNote: "Đang ở Chế độ Demo: mã lệnh chỉ để xem trước.",
+      stageConflict: "Xung đột phiên bản (409): server đã cập nhật rev mới. Vui lòng tải lại trước khi stage.",
+      stageFailed: "Stage thất bại: ",
+      baseRev: "Revision gốc",
+      expiresAt: "Hết hạn lúc",
+      verboseSearchPh: "Lọc node, người chơi, nhóm, nguồn...",
+      pauseFeed: "Tạm dừng",
+      resumeFeed: "Tiếp tục",
+      loadDemoFeed: "Tải feed Demo",
+      clearBtn: "Xóa",
+      totalChecks: "Tổng kiểm tra",
+      colTime: "Thời gian",
+      colTarget: "Đối tượng",
+      colOrigin: "Nguồn / Processor",
+      verboseEmpty: "Chưa có sự kiện kiểm tra quyền nào.",
+      verboseEmptyHint: "Chạy /pc verbose khi đã kết nối hoặc nhấn \"Tải feed Demo\" để xem thử.",
+      traceStack: "Ngăn xếp đánh giá (Trace)",
+      nodeInfo: "Mô tả & Lệnh",
+      noCatalogDesc: "Node tùy chỉnh / plugin bên ngoài.",
+      importVerboseTitle: "Nhập dữ liệu Verbose JSON",
+      importVerboseHint: "Dán mảng JSON các lần kiểm tra hoặc object có trường entries/events:",
+      treeSearchPh: "Tìm node, lệnh (vd: /as), mô tả...",
+      expandAll: "Mở hết",
+      collapseAll: "Thu gọn",
+      allNs: "Tất cả",
+      treeEmpty: "Không tìm thấy quyền nào khớp bộ lọc.",
+      grantedToast: "Đã thêm {node} = true vào {holder}",
+      needHolderToast: "Hãy chọn một nhóm hoặc người chơi trong Editor trước.",
+      editNodeTitle: "Chỉnh sửa Node",
+      reloadOk: "Đã tải lại dữ liệu.",
+      loadErr: "Không thể tải trạng thái: ",
+      statusLive: "trực tuyến",
+      statusDemo: "demo",
+      statusOffline: "ngoại tuyến",
+      statusConn: "đang nối",
+      primaryLbl: "chính",
+      nodesCount: "{n} node",
+      onlineBadge: "online",
+      inheritedFrom: "từ {g}",
+      wsRevToast: "Server vừa cập nhật lên rev {r}.",
+      tokenEmptyErr: "Vui lòng nhập session token.",
+      demoSwitched: "Đã bật Chế độ Demo offline.",
+      draftBadge: "{n} nháp",
+      directOnly: "trực tiếp",
+      nodeKeyLbl: "Khóa Node",
+      valueLbl: "Giá trị",
+      expiryLbl: "Thời hạn (epoch giây hoặc 7d, 2h30m, trống = vĩnh viễn)",
+      contextsLbl: "Context (vd: world=world server=s1)",
+      invalidJson: "JSON không hợp lệ: ",
+      importedCount: "Đã nhập {n} sự kiện verbose.",
+      doneBtn: "Hoàn tất",
+      stagedTitle: "Stage thành công",
+      toggleSidebarLbl: "Mở/đóng danh sách",
+      toggleThemeLbl: "Đổi giao diện sáng/tối",
+      reloadLbl: "Tải lại",
+      moveLeftLbl: "Chuyển sang trái",
+      moveRightLbl: "Chuyển sang phải",
+      chatSampleMsg: "Xin chào từ PermCore!",
+      displayNamePh: "Tên hiển thị",
+      hiddenMetaHint: "+{n} meta ẩn (xem tại Meta & Xem trước)",
+      actionScopeAll: "Tất cả",
+      actionScopeHolder: "Đối tượng này",
+      diffTagAdd: "THÊM/SỬA",
+      diffTagRemove: "XÓA",
+      diffTagCreate: "TẠO",
+      diffTagDelete: "XÓA",
+      diffTagTrack: "TRACK",
+      diffTagModify: "SỬA",
+      diffTagError: "LỖI"
+    },
+    en: {
+      suiteSubtitle: "Web Suite",
+      viewEditor: "Editor",
+      viewVerbose: "Verbose",
+      viewTree: "TreeView",
+      reviewSave: "Review & Save",
+      connectLive: "Connect Server",
+      welcomeTitle: "PermCore Web Suite",
+      welcomeDesc: "Manage permissions, groups, tracks, live verbose checks, and the full permission tree across the Rust plugin ecosystem.",
+      tokenLabel: "Session Token",
+      tokenInputPh: "Paste token from /pc editor ...",
+      connectBtn: "Connect",
+      tokenHint: "Run /pc editor in-game or from console to open a signed session link automatically.",
+      orWord: "or",
+      demoBoxTitle: "Explore Offline Demo Mode",
+      demoBoxDesc: "Load rich sample groups, tracks, players, verbose stream, and 51+ built-in plugin namespaces immediately.",
+      exploreDemo: "Explore Demo Mode",
+      hintEditor: "Open authenticated web editor session",
+      hintVerbose: "Stream real-time permission checks",
+      hintApply: "Apply staged edits atomically",
+      demoBannerText: "Running in offline Demo Mode — edits are simulated locally. Click Connect Server to attach a live server.",
+      searchHolders: "Search groups, tracks, users...",
+      groups: "Groups",
+      tracks: "Tracks",
+      users: "Users",
+      newGroup: "New Group",
+      newTrack: "New Track",
+      groupNameLbl: "Group name (lowercase, no spaces)",
+      groupWeightLbl: "Weight",
+      trackNameLbl: "Track name (lowercase, no spaces)",
+      createBtn: "Create",
+      cancelBtn: "Cancel",
+      saveBtn: "Save Changes",
+      closeBtn: "Close",
+      deleteBtn: "Delete",
+      editBtn: "Edit",
+      copyBtn: "Copy",
+      copied: "Copied!",
+      removeBtn: "Remove",
+      addBtn: "Add",
+      appendBtn: "Append",
+      grantBtn: "+ Grant",
+      addToEditor: "+ Add to Editor",
+      selectHolderTitle: "Welcome to PermCore",
+      selectHolderDesc: "Select a group, track, or user from the sidebar to inspect and edit permissions.",
+      tabNodes: "Nodes",
+      tabParents: "Inheritance",
+      tabMeta: "Meta & Preview",
+      tabActions: "Action Log",
+      nodeKeyPh: "permission node (e.g. adminsuite.fly)",
+      nodeExpPh: "expiry (e.g. 7d, 2h, 0)",
+      nodeCtxPh: "context: world=world server=s1",
+      filterNodesPh: "Filter nodes, descriptions, contexts...",
+      showInherited: "Show inherited & meta",
+      selectedCount: "{n} selected",
+      deleteSelected: "Delete Selected",
+      clearSelect: "Clear",
+      colNode: "Node",
+      colValue: "Value",
+      colExpiry: "Expiry",
+      colContexts: "Contexts",
+      colActions: "Actions",
+      permanent: "Permanent",
+      expired: "Expired",
+      noNodes: "No permission nodes assigned.",
+      noNodesHint: "Use the add bar above or click + Grant from the TreeView tab.",
+      noParents: "No direct parent groups inherited.",
+      noMeta: "No prefix, suffix, weight, or meta nodes assigned.",
+      addParent: "Add Parent",
+      parentChain: "Effective Inheritance Chain",
+      chatPreview: "Minecraft Chat Preview",
+      tabPreview: "Tablist Preview",
+      metaPriorityPh: "priority / key",
+      metaValuePh: "&6[Admin]  or  <#57cc5a>[VIP] ",
+      weightLabel: "Weight",
+      trackOrder: "Promotion order (bottom → top):",
+      trackEmpty: "Empty track.",
+      trackAddPh: "Select or type group name",
+      duplicateGroup: "Duplicate",
+      exportJson: "Export JSON",
+      importJson: "Import JSON",
+      deleteGroup: "Delete Group",
+      deleteTrack: "Delete Track",
+      confirmDeleteGroup: "Delete group \"{name}\"? This will be added to your draft.",
+      confirmDeleteTrack: "Delete track \"{name}\"? This will be added to your draft.",
+      actionLogLoading: "Loading audit log...",
+      actionLogEmpty: "No audit log entries recorded.",
+      diffTitle: "Live Diff Viewer",
+      diffEmpty: "No staged changes in your draft yet.",
+      discardDraft: "Discard Draft",
+      stageEdits: "Stage Edits",
+      stagedOk: "Staged {n} change(s) successfully!",
+      stagedRunCmd: "Run this one-time command in-game or from console to apply atomically:",
+      stagedDemoNote: "Demo Mode active: command code is a local preview.",
+      stageConflict: "Revision conflict (409): server advanced to a newer revision. Please reload before staging.",
+      stageFailed: "Stage failed: ",
+      baseRev: "Base revision",
+      expiresAt: "Expires",
+      verboseSearchPh: "Filter by node, player, group, origin...",
+      pauseFeed: "Pause",
+      resumeFeed: "Resume",
+      loadDemoFeed: "Load Demo Feed",
+      clearBtn: "Clear",
+      totalChecks: "Total Checks",
+      colTime: "Time",
+      colTarget: "Target",
+      colOrigin: "Origin / Processor",
+      verboseEmpty: "No permission check events captured yet.",
+      verboseEmptyHint: "Run /pc verbose on a connected server or click \"Load Demo Feed\" to preview.",
+      traceStack: "Evaluation Trace",
+      nodeInfo: "Description & Command",
+      noCatalogDesc: "Custom or third-party permission node.",
+      importVerboseTitle: "Import Verbose JSON",
+      importVerboseHint: "Paste a JSON array of checks or an object containing entries/events:",
+      treeSearchPh: "Search node, command (e.g. /as), description...",
+      expandAll: "Expand All",
+      collapseAll: "Collapse All",
+      allNs: "All",
+      treeEmpty: "No permission nodes match your filter.",
+      grantedToast: "Added {node} = true to {holder}",
+      needHolderToast: "Select a group or user in the Editor first.",
+      editNodeTitle: "Edit Node",
+      reloadOk: "State reloaded.",
+      loadErr: "Failed to load state: ",
+      statusLive: "live",
+      statusDemo: "demo",
+      statusOffline: "offline",
+      statusConn: "connecting",
+      primaryLbl: "primary",
+      nodesCount: "{n} nodes",
+      onlineBadge: "online",
+      inheritedFrom: "from {g}",
+      wsRevToast: "Server updated to rev {r}.",
+      tokenEmptyErr: "Please enter a session token.",
+      demoSwitched: "Offline Demo Mode enabled.",
+      draftBadge: "{n} draft",
+      directOnly: "direct",
+      nodeKeyLbl: "Node Key",
+      valueLbl: "Value",
+      expiryLbl: "Expiry (epoch seconds or 7d, 2h30m, blank = permanent)",
+      contextsLbl: "Contexts (e.g. world=world server=s1)",
+      invalidJson: "Invalid JSON: ",
+      importedCount: "Imported {n} verbose entries.",
+      doneBtn: "Done",
+      stagedTitle: "Staged Successfully",
+      toggleSidebarLbl: "Toggle sidebar",
+      toggleThemeLbl: "Toggle theme",
+      reloadLbl: "Reload",
+      moveLeftLbl: "Move left",
+      moveRightLbl: "Move right",
+      chatSampleMsg: "Hello from PermCore!",
+      displayNamePh: "Display Name",
+      hiddenMetaHint: "+{n} meta hidden (see Meta & Preview)",
+      actionScopeAll: "All",
+      actionScopeHolder: "This holder",
+      diffTagAdd: "ADD/SET",
+      diffTagRemove: "REMOVE",
+      diffTagCreate: "CREATE",
+      diffTagDelete: "DELETE",
+      diffTagTrack: "TRACK",
+      diffTagModify: "MODIFY",
+      diffTagError: "ERROR"
+    }
+  };
+
+  function safeGet(store, key) {
+    try { return store ? store.getItem(key) : null; } catch (_) { return null; }
+  }
+  function safeSet(store, key, val) {
+    try { if (store) store.setItem(key, val); } catch (_) {}
+  }
+  function safeRemove(store, key) {
+    try { if (store) store.removeItem(key); } catch (_) {}
+  }
+  const _ls = (() => { try { return window.localStorage; } catch (_) { return null; } })();
+  const _ss = (() => { try { return window.sessionStorage; } catch (_) { return null; } })();
+
+  let lang = safeGet(_ls, "pc_lang") || ((navigator.language || "").toLowerCase().startsWith("vi") ? "vi" : "en");
+  if (lang !== "vi" && lang !== "en") lang = "vi";
+
+  function t(key, vars) {
+    let s = (I18N[lang] && I18N[lang][key]) || I18N.en[key] || key;
+    if (vars) {
+      for (const [k, v] of Object.entries(vars)) s = s.replace(new RegExp("\\{" + k + "\\}", "g"), String(v));
+    }
+    return s;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 2. Built-in Offline Permission Catalog (All 56 Pure Rust Plugins + MC)
+  // ---------------------------------------------------------------------------
+  const PERM_CATALOG = {
+    // Namespace descriptions
+    _ns: {
+      adminsuite: { cmd: "/as", vi: "Bộ lệnh quản trị cốt lõi (tele, fly, gamemode, ban, kick)", en: "Core admin command suite (teleport, fly, gamemode, ban, kick)" },
+      permcore: { cmd: "/pc", vi: "Quản lý phân quyền, nhóm, track, web editor & verbose", en: "Permissions, groups, tracks, web editor & verbose manager" },
+      blockaudit: { cmd: "/ba", vi: "Ghi log và rollback khối, rương, tương tác", en: "Block logging, container inspection & rollback" },
+      placeholderhub: { cmd: "/ph", vi: "Quản lý placeholder động cho toàn server", en: "Dynamic placeholder registry & expansion engine" },
+      vaultcore: { cmd: "/vc", vi: "Hệ thống tiền tệ nền tảng & tích hợp kinh tế", en: "Core economy & multi-currency vault provider" },
+      pointledger: { cmd: "/pl", vi: "Sổ cái điểm thưởng / xu nạp / token đặc biệt", en: "Secondary points / donor currency ledger" },
+      shopgui: { cmd: "/sg", vi: "Cửa hàng GUI mua bán vật phẩm theo danh mục", en: "Category-based GUI item shop" },
+      econgui: { cmd: "/eg", vi: "Bảng giao dịch kinh tế, đấu giá & lịch sử", en: "Economy dashboard, listings & transaction history" },
+      safetrade: { cmd: "/trade", vi: "Giao dịch an toàn 1-1 giữa người chơi", en: "Safe player-to-player direct trading GUI" },
+      backpacks: { cmd: "/bp", vi: "Ba lô mở rộng nhiều kích cỡ lưu trữ", en: "Expandable personal virtual backpacks" },
+      invrestore: { cmd: "/ir", vi: "Sao lưu & khôi phục túi đồ khi chết/lỗi", en: "Inventory snapshot backup & restore" },
+      shulkerview: { cmd: "/sv", vi: "Xem trước nội dung hộp Shulker nhanh", en: "Quick preview & inspect shulker boxes" },
+      chatcolor: { cmd: "/cc", vi: "Chọn màu chữ chat, hex & gradient", en: "Chat text colors, hex & gradients" },
+      chattags: { cmd: "/tags", vi: "Quản lý danh hiệu / tag cạnh tên người chơi", en: "Selectable chat tags & suffixes" },
+      menucraft: { cmd: "/mc", vi: "Thiết kế menu GUI tùy chỉnh đa tầng", en: "Custom interactive GUI menu builder" },
+      tablistpro: { cmd: "/tlp", vi: "Tùy biến header/footer & sắp xếp Tablist", en: "Tablist header/footer & sorting controller" },
+      motdping: { cmd: "/motd", vi: "Quản lý MOTD danh sách server & icon", en: "Server list MOTD, ping count & icon manager" },
+      chunkforge: { cmd: "/cf", vi: "Pre-generate & tối ưu tải chunk theo vùng", en: "Chunk pre-generation & region performance tools" },
+      regionedit: { cmd: "/re", vi: "Chỉnh sửa khối diện rộng & vùng bảo vệ", en: "World region editing & protection tools" },
+      authgate: { cmd: "/ag", vi: "Xác thực đăng nhập offline / bảo vệ tài khoản", en: "Account authentication & session security gate" },
+      skinbridge: { cmd: "/skin", vi: "Đổi skin người chơi hỗ trợ Java & Bedrock", en: "Cross-platform player skin changer" },
+      rpgskills: { cmd: "/skills", vi: "Hệ thống kỹ năng RPG, cấp độ & chỉ số", en: "RPG skills, leveling & passive bonuses" },
+      wildrtp: { cmd: "/wrtp", vi: "Dịch chuyển ngẫu nhiên khám phá thế giới", en: "Safe random wilderness teleportation" },
+      pvpcontrol: { cmd: "/pvp", vi: "Bật/tắt chế độ PvP & quản lý vùng chiến đấu", en: "PvP toggle & combat tagging controls" },
+      sitpose: { cmd: "/sit", vi: "Ngồi, nằm, tạo dáng trên bậc thang/khối", en: "Sit, lay & pose animations on blocks" },
+      morphdisguise: { cmd: "/morph", vi: "Biến hình thành mob & quản lý ngoại trang", en: "Mob disguise & morph system" },
+      stealthfilter: { cmd: "/sf", vi: "Lọc chat, chống spam, từ cấm & regex", en: "Chat filter, anti-spam & moderation rules" },
+      radarnav: { cmd: "/nav", vi: "La bàn dẫn đường, waypoint & tọa độ", en: "Compass navigation & saved waypoints" },
+      chestsort: { cmd: "/cs", vi: "Tự động sắp xếp rương & túi đồ", en: "Automatic chest & inventory sorting" },
+      dropeditor: { cmd: "/de", vi: "Tùy chỉnh tỉ lệ rơi vật phẩm của khối/mob", en: "Custom block & mob drop table editor" },
+      treefeller: { cmd: "/tf", vi: "Chặt nguyên cây nhanh khi dùng rìu", en: "Instant tree felling mechanics" },
+      veinminer: { cmd: "/vm", vi: "Đào cả mạch quặng cùng lúc", en: "Connected ore vein mining mechanics" },
+      mobcoins: { cmd: "/mcoins", vi: "Rơi xu khi tiêu diệt quái & cửa hàng xu", en: "Mob coin drops & exchange shop" },
+      mobpickup: { cmd: "/mpick", vi: "Nhặt / mang mob & vận chuyển an toàn", en: "Pick up and transport mobs safely" },
+      mobstats: { cmd: "/mstats", vi: "Hiển thị máu/cấp độ quái & thống kê", en: "Dynamic mob health bars & stats" },
+      blastheal: { cmd: "/bh", vi: "Tự động hồi phục địa hình sau vụ nổ", en: "Auto-regenerate terrain after explosions" },
+      fastleaf: { cmd: "/fl", vi: "Phân hủy lá cây tức thì sau khi chặt gỗ", en: "Fast leaf decay after chopping trees" },
+      anvilcolor: { cmd: "/ac", vi: "Hỗ trợ mã màu & hex khi đặt tên trên đe", en: "Color & hex formatting in anvil renames" },
+      villagerrestock: { cmd: "/vr", vi: "Tự động restock giao dịch dân làng", en: "Configurable villager trade restocking" },
+      xpclumps: { cmd: "/xpc", vi: "Gộp ngọc kinh nghiệm giảm lag entity", en: "Merge nearby XP orbs to reduce lag" },
+      stopdroproll: { cmd: "/sdr", vi: "Lăn người dập lửa nhanh khi bị cháy", en: "Stop-drop-roll extinguishing mechanic" },
+      jukeboxui: { cmd: "/jb", vi: "GUI phát nhạc đĩa & playlist server", en: "Music disc & playlist jukebox GUI" },
+      noteblocklib: { cmd: "/nbl", vi: "Thư viện phát nhạc noteblock (.nbs)", en: "Noteblock song (.nbs) playback library" },
+      playtime: { cmd: "/pt", vi: "Thống kê thời gian chơi & mốc thưởng", en: "Player playtime tracking & rewards" },
+      statboard: { cmd: "/sb", vi: "Bảng điểm scoreboard bên hông tùy biến", en: "Custom sidebar scoreboard manager" },
+      glowfx: { cmd: "/glow", vi: "Hiệu ứng phát sáng viền nhân vật theo màu", en: "Colored player outline glow effects" },
+      nametagdisplay: { cmd: "/nt", vi: "Hiển thị prefix/suffix trên đầu nhân vật", en: "Above-head nametag prefix/suffix display" },
+      scriptcore: { cmd: "/sc", vi: "Thực thi script sự kiện & tự động hóa", en: "Event scripting & automation engine" },
+      worldmgr: { cmd: "/wm", vi: "Quản lý đa thế giới, tải, tạo & dịch chuyển", en: "Multi-world manager & generator tools" },
+      community: { cmd: "/community", vi: "Tính năng cộng đồng mẫu (demo)", en: "Sample community integration (demo)" },
+      minecraft: { cmd: "/...", vi: "Quyền lệnh mặc định của Minecraft Vanilla", en: "Vanilla Minecraft built-in commands" },
+      wildcard: { cmd: "*", vi: "Quyền ký tự đại diện toàn cục (cấp toàn bộ quyền)", en: "Global wildcard permission (grants all nodes)" }
+    },
+    // Specific permission nodes
+    nodes: {
+      // permcore
+      "permcore.editor": { cmd: "/pc editor", vi: "Mở phiên trình sửa web PermCore", en: "Open PermCore web editor session" },
+      "permcore.applyedits": { cmd: "/pc applyedits <code>", vi: "Áp dụng thay đổi đã stage từ web editor", en: "Apply staged edits from web editor" },
+      "permcore.trusteditor": { cmd: "/pc trusteditor", vi: "Tin cậy khóa biên tập cho session", en: "Trust editor signing key for session" },
+      "permcore.verbose": { cmd: "/pc verbose", vi: "Bật/tắt luồng kiểm tra quyền trực tiếp", en: "Toggle live permission verbose checks" },
+      "permcore.tree": { cmd: "/pc tree", vi: "Xuất cây quyền của toàn bộ plugin", en: "Export registered permission tree" },
+      "permcore.group.create": { cmd: "/pc creategroup <name>", vi: "Tạo nhóm quyền mới", en: "Create a new permission group" },
+      "permcore.group.delete": { cmd: "/pc deletegroup <name>", vi: "Xóa nhóm quyền hiện có", en: "Delete an existing permission group" },
+      "permcore.user.info": { cmd: "/pc user <name> info", vi: "Xem thông tin quyền của người chơi", en: "Inspect user permissions & metadata" },
+      "permcore.user.parent": { cmd: "/pc user <name> parent", vi: "Gán hoặc gỡ nhóm cho người chơi", en: "Assign or remove user parent groups" },
+      "permcore.track.promote": { cmd: "/pc user <name> promote <track>", vi: "Thăng cấp người chơi theo track", en: "Promote a user along a track" },
+      "permcore.track.demote": { cmd: "/pc user <name> demote <track>", vi: "Hạ cấp người chơi theo track", en: "Demote a user along a track" },
+      "permcore.sync": { cmd: "/pc sync", vi: "Đồng bộ lại dữ liệu quyền từ lưu trữ", en: "Sync permission data from storage" },
+      // adminsuite
+      "adminsuite.fly": { cmd: "/as fly", vi: "Bật/tắt chế độ bay cho bản thân hoặc người khác", en: "Toggle flight mode" },
+      "adminsuite.gamemode": { cmd: "/as gm <mode>", vi: "Đổi chế độ chơi (creative/survival/spectator)", en: "Switch player gamemode" },
+      "adminsuite.tp": { cmd: "/as tp <target>", vi: "Dịch chuyển tới người chơi hoặc tọa độ", en: "Teleport to player or coordinates" },
+      "adminsuite.tpa": { cmd: "/tpa <player>", vi: "Gửi yêu cầu dịch chuyển tới người chơi khác", en: "Request teleport to another player" },
+      "adminsuite.home": { cmd: "/home [name]", vi: "Dịch chuyển về điểm nhà đã lưu", en: "Teleport to a saved home" },
+      "adminsuite.sethome": { cmd: "/sethome [name]", vi: "Đặt điểm nhà mới", en: "Set a new home location" },
+      "adminsuite.sethome.multiple.vip": { cmd: "/sethome", vi: "Cho phép lưu nhiều nhà hơn (nhóm VIP)", en: "Allow extra home slots (VIP tier)" },
+      "adminsuite.spawn": { cmd: "/spawn", vi: "Dịch chuyển về khu vực spawn chính", en: "Teleport to server spawn" },
+      "adminsuite.warp": { cmd: "/warp <name>", vi: "Dịch chuyển tới điểm warp công cộng", en: "Teleport to a public warp" },
+      "adminsuite.heal": { cmd: "/as heal", vi: "Hồi đầy máu và thanh thức ăn", en: "Restore health and hunger" },
+      "adminsuite.god": { cmd: "/as god", vi: "Bật/tắt trạng thái bất tử", en: "Toggle invulnerability mode" },
+      "adminsuite.vanish": { cmd: "/as vanish", vi: "Ẩn thân khỏi người chơi khác và Tablist", en: "Hide from other players and Tablist" },
+      "adminsuite.kick": { cmd: "/as kick <player>", vi: "Đuổi người chơi khỏi server", en: "Kick a player from the server" },
+      "adminsuite.ban": { cmd: "/as ban <player>", vi: "Cấm người chơi truy cập server", en: "Ban a player from the server" },
+      "adminsuite.mute": { cmd: "/as mute <player>", vi: "Cấm chat tạm thời hoặc vĩnh viễn", en: "Mute a player in chat" },
+      "adminsuite.invsee": { cmd: "/as invsee <player>", vi: "Xem và chỉnh sửa túi đồ người chơi", en: "Inspect and edit player inventory" },
+      "adminsuite.broadcast": { cmd: "/as bc <msg>", vi: "Phát thông báo toàn server", en: "Broadcast announcement to server" },
+      "adminsuite.enderchest": { cmd: "/ec", vi: "Mở rương Ender từ xa", en: "Open ender chest remotely" },
+      // blockaudit
+      "blockaudit.inspect": { cmd: "/ba i", vi: "Bật công cụ soi lịch sử đặt/phá khối", en: "Toggle block history inspector tool" },
+      "blockaudit.lookup": { cmd: "/ba lookup", vi: "Tra cứu log theo thời gian, bán kính, người chơi", en: "Query audit logs with filters" },
+      "blockaudit.rollback": { cmd: "/ba rb", vi: "Hoàn tác các thay đổi khối/rương", en: "Rollback block and container changes" },
+      "blockaudit.restore": { cmd: "/ba rs", vi: "Khôi phục lại vùng đã rollback", en: "Restore previously rolled-back changes" },
+      // placeholderhub
+      "placeholderhub.admin": { cmd: "/ph reload", vi: "Tải lại và kiểm tra expansion placeholder", en: "Reload and manage placeholder expansions" },
+      "placeholderhub.parse": { cmd: "/ph parse <text>", vi: "Thử nghiệm phân tích chuỗi placeholder", en: "Test parse placeholder expressions" },
+      // vaultcore / pointledger
+      "vaultcore.balance": { cmd: "/bal", vi: "Xem số dư tiền tệ hiện tại", en: "Check current currency balance" },
+      "vaultcore.pay": { cmd: "/pay <player> <amount>", vi: "Chuyển tiền cho người chơi khác", en: "Transfer currency to another player" },
+      "vaultcore.admin": { cmd: "/vc eco set|give|take", vi: "Cấp, trừ hoặc đặt số dư cho người chơi", en: "Administer player economy balances" },
+      "pointledger.view": { cmd: "/pl bal", vi: "Xem số điểm thưởng / xu đặc biệt", en: "View points ledger balance" },
+      "pointledger.admin": { cmd: "/pl give|take|set", vi: "Quản lý điểm thưởng của người chơi", en: "Manage player point balances" },
+      // shopgui / econgui / safetrade
+      "shopgui.use": { cmd: "/sg", vi: "Mở cửa hàng GUI mua bán vật phẩm", en: "Open the GUI item shop" },
+      "shopgui.admin": { cmd: "/sg reload", vi: "Chỉnh sửa danh mục & tải lại shop", en: "Manage shop categories and reload" },
+      "econgui.use": { cmd: "/eg", vi: "Mở bảng kinh tế & lịch sử giao dịch", en: "Open economy dashboard GUI" },
+      "econgui.admin": { cmd: "/eg admin", vi: "Quản trị niêm yết & giao dịch kinh tế", en: "Administer economy listings" },
+      "safetrade.use": { cmd: "/trade <player>", vi: "Gửi và nhận yêu cầu giao dịch an toàn", en: "Send and accept safe trade requests" },
+      // backpacks / invrestore / shulkerview
+      "backpacks.use": { cmd: "/bp", vi: "Mở ba lô cá nhân mở rộng", en: "Open personal virtual backpack" },
+      "backpacks.size.large": { cmd: "/bp", vi: "Mở khóa ba lô dung lượng lớn", en: "Unlock large backpack capacity" },
+      "invrestore.use": { cmd: "/ir list", vi: "Xem danh sách bản sao lưu túi đồ", en: "View inventory snapshot history" },
+      "invrestore.restore": { cmd: "/ir restore <player>", vi: "Khôi phục túi đồ cho người chơi", en: "Restore a player inventory snapshot" },
+      "shulkerview.use": { cmd: "/sv", vi: "Xem nhanh bên trong shulker box", en: "Preview contents of shulker boxes" },
+      // chatcolor / chattags / menucraft / tablistpro / motdping
+      "chatcolor.use": { cmd: "/cc", vi: "Mở menu chọn màu chữ chat", en: "Open chat color selector" },
+      "chatcolor.hex": { cmd: "/cc", vi: "Dùng mã màu hex <#rrggbb> trong chat", en: "Use custom hex colors in chat" },
+      "chatcolor.gradient": { cmd: "/cc", vi: "Dùng hiệu ứng gradient trong chat", en: "Use gradient text formatting in chat" },
+      "chattags.use": { cmd: "/tags", vi: "Chọn danh hiệu cạnh tên nhân vật", en: "Select chat display tags" },
+      "chattags.admin": { cmd: "/tags admin", vi: "Tạo và xóa danh hiệu server", en: "Create and manage server tags" },
+      "menucraft.use": { cmd: "/mc open <menu>", vi: "Mở menu GUI tùy chỉnh", en: "Open custom menus" },
+      "menucraft.admin": { cmd: "/mc reload", vi: "Tạo và tải lại cấu hình menu", en: "Edit and reload custom menus" },
+      "tablistpro.admin": { cmd: "/tlp reload", vi: "Tải lại giao diện và thứ tự Tablist", en: "Reload tablist layout & sorting" },
+      "motdping.admin": { cmd: "/motd reload", vi: "Cập nhật MOTD danh sách server", en: "Update server list MOTD settings" },
+      // chunkforge / regionedit / worldmgr
+      "chunkforge.admin": { cmd: "/cf start", vi: "Bắt đầu hoặc tạm dừng pre-generate chunk", en: "Start or pause chunk pre-generation" },
+      "regionedit.wand": { cmd: "/re wand", vi: "Lấy công cụ chọn vùng chỉnh sửa", en: "Obtain region selection wand" },
+      "regionedit.set": { cmd: "/re set <block>", vi: "Thay thế khối trong vùng đã chọn", en: "Fill selected region with blocks" },
+      "regionedit.protect": { cmd: "/re flag", vi: "Cấu hình cờ bảo vệ vùng đất", en: "Configure region protection flags" },
+      "worldmgr.admin": { cmd: "/wm list|tp|create", vi: "Quản lý danh sách thế giới server", en: "Manage server worlds" },
+      // authgate / skinbridge
+      "authgate.user": { cmd: "/ag login", vi: "Đăng nhập / đổi mật khẩu tài khoản", en: "Authenticate and change password" },
+      "authgate.admin": { cmd: "/ag reset <player>", vi: "Đặt lại mật khẩu cho người chơi", en: "Reset a player's auth password" },
+      "skinbridge.use": { cmd: "/skin set <name>", vi: "Tự đổi skin cá nhân", en: "Change own player skin" },
+      "skinbridge.admin": { cmd: "/skin set <player> <skin>", vi: "Đổi skin cho người chơi khác", en: "Change another player's skin" },
+      // rpgskills / wildrtp / pvpcontrol / sitpose / morphdisguise
+      "rpgskills.use": { cmd: "/skills", vi: "Xem tiến độ và nâng kỹ năng RPG", en: "View RPG skill levels and perks" },
+      "rpgskills.admin": { cmd: "/skills admin", vi: "Chỉnh cấp độ XP kỹ năng RPG", en: "Modify player RPG skill XP" },
+      "wildrtp.use": { cmd: "/wrtp", vi: "Dịch chuyển ngẫu nhiên ra vùng an toàn", en: "Randomly teleport to safe wilderness" },
+      "wildrtp.bypasscooldown": { cmd: "/wrtp", vi: "Bỏ qua thời gian chờ khi RTP", en: "Bypass random teleport cooldown" },
+      "pvpcontrol.toggle": { cmd: "/pvp", vi: "Tự bật hoặc tắt PvP cho bản thân", en: "Toggle personal PvP state" },
+      "pvpcontrol.admin": { cmd: "/pvp admin", vi: "Ép trạng thái PvP hoặc gỡ combat tag", en: "Override PvP state and combat tags" },
+      "sitpose.use": { cmd: "/sit", vi: "Ngồi xuống vị trí hiện tại hoặc bậc thang", en: "Sit on blocks or stairs" },
+      "morphdisguise.use": { cmd: "/morph <mob>", vi: "Biến hình thành loại mob được phép", en: "Disguise as allowed mob types" },
+      "morphdisguise.admin": { cmd: "/morph admin", vi: "Quản lý danh sách biến hình & ép hủy", en: "Manage and force-undisguise players" },
+      // stealthfilter / radarnav / chestsort / dropeditor
+      "stealthfilter.bypass": { cmd: "/sf", vi: "Bỏ qua kiểm tra từ cấm & chống spam chat", en: "Bypass chat filter and anti-spam" },
+      "stealthfilter.admin": { cmd: "/sf reload", vi: "Quản lý luật lọc chat & regex", en: "Configure chat moderation rules" },
+      "radarnav.use": { cmd: "/nav", vi: "Đặt la bàn chỉ hướng tới waypoint", en: "Navigate to waypoints using compass" },
+      "chestsort.use": { cmd: "/cs", vi: "Tự động sắp xếp rương & túi đồ", en: "Auto-sort chests and inventories" },
+      "dropeditor.admin": { cmd: "/de gui", vi: "Chỉnh sửa bảng rơi vật phẩm tùy chỉnh", en: "Edit custom drop tables" },
+      // Utility gameplay plugins
+      "treefeller.use": { cmd: "/tf toggle", vi: "Bật/tắt chặt nguyên cây tự động", en: "Toggle instant tree felling" },
+      "veinminer.use": { cmd: "/vm toggle", vi: "Bật/tắt đào cả mạch quặng", en: "Toggle connected vein mining" },
+      "mobcoins.use": { cmd: "/mcoins", vi: "Mở cửa hàng đổi xu quái", en: "Open mob coins shop" },
+      "mobpickup.use": { cmd: "/mpick", vi: "Nhặt và mang mob bằng tay không", en: "Pick up and carry mobs" },
+      "mobstats.view": { cmd: "/mstats", vi: "Xem thanh máu và cấp độ mob", en: "View mob health & level displays" },
+      "blastheal.admin": { cmd: "/bh reload", vi: "Cấu hình tốc độ hồi phục vụ nổ", en: "Configure explosion terrain healing" },
+      "fastleaf.admin": { cmd: "/fl reload", vi: "Cấu hình tốc độ rụng lá nhanh", en: "Configure fast leaf decay" },
+      "anvilcolor.use": { cmd: "/ac", vi: "Dùng mã màu khi đổi tên vật phẩm ở đe", en: "Use colors when renaming on anvils" },
+      "villagerrestock.admin": { cmd: "/vr reload", vi: "Cấu hình lịch restock dân làng", en: "Configure villager restock rules" },
+      "xpclumps.admin": { cmd: "/xpc reload", vi: "Cấu hình bán kính gộp ngọc XP", en: "Configure XP orb merging radius" },
+      "stopdroproll.use": { cmd: "/sdr", vi: "Cho phép lăn dập lửa nhanh", en: "Enable stop-drop-roll extinguishing" },
+      "jukeboxui.use": { cmd: "/jb", vi: "Mở giao diện phát nhạc server", en: "Open server music jukebox GUI" },
+      "noteblocklib.admin": { cmd: "/nbl play", vi: "Phát nhạc .nbs toàn server", en: "Play .nbs songs server-wide" },
+      "playtime.use": { cmd: "/pt", vi: "Xem tổng thời gian chơi cá nhân", en: "Check personal playtime" },
+      "playtime.top": { cmd: "/pt top", vi: "Xem bảng xếp hạng thời gian chơi", en: "View top playtime leaderboard" },
+      "statboard.toggle": { cmd: "/sb toggle", vi: "Ẩn/hiện bảng scoreboard bên phải", en: "Toggle sidebar scoreboard visibility" },
+      "glowfx.use": { cmd: "/glow", vi: "Chọn màu viền phát sáng cho nhân vật", en: "Select colored glow outline" },
+      "nametagdisplay.admin": { cmd: "/nt reload", vi: "Tải lại hiển thị nametag trên đầu", en: "Reload above-head nametag displays" },
+      "scriptcore.admin": { cmd: "/sc reload", vi: "Nạp lại và chạy script tự động", en: "Reload and execute server scripts" },
+      "community.member": { cmd: "/community", vi: "Quyền thành viên mẫu (demo)", en: "Sample community member access (demo)" },
+      "community.staff": { cmd: "/community staff", vi: "Quyền công cụ hỗ trợ mẫu (demo)", en: "Sample staff utilities (demo)" },
+      // minecraft
+      "minecraft.command.gamemode": { cmd: "/gamemode", vi: "Lệnh Vanilla đổi chế độ chơi", en: "Vanilla gamemode command" },
+      "minecraft.command.teleport": { cmd: "/tp", vi: "Lệnh Vanilla dịch chuyển", en: "Vanilla teleport command" },
+      "minecraft.command.give": { cmd: "/give", vi: "Lệnh Vanilla cấp vật phẩm", en: "Vanilla give item command" },
+      "minecraft.command.time": { cmd: "/time", vi: "Lệnh Vanilla chỉnh giờ trong game", en: "Vanilla world time command" },
+      "minecraft.command.weather": { cmd: "/weather", vi: "Lệnh Vanilla chỉnh thời tiết", en: "Vanilla weather command" },
+      "minecraft.command.whitelist": { cmd: "/whitelist", vi: "Lệnh Vanilla quản lý danh sách trắng", en: "Vanilla whitelist management" },
+      "minecraft.command.stop": { cmd: "/stop", vi: "Lệnh Vanilla tắt server (chỉ Owner)", en: "Vanilla stop server (Owner only)" },
+      "minecraft.command.op": { cmd: "/op", vi: "Lệnh Vanilla cấp quyền OP", en: "Vanilla operator command" }
+    }
+  };
+
+  function getNsInfo(ns) {
+    return PERM_CATALOG._ns[ns] || null;
+  }
+
+  function getNodeInfo(key) {
+    if (!key) return null;
+    if (PERM_CATALOG.nodes[key]) return PERM_CATALOG.nodes[key];
+    // Fallback prefix match for wildcard / subnodes
+    const parts = key.split(".");
+    if (parts[0] === "group") {
+      return { cmd: "/pc user parent", vi: `Kế thừa quyền từ nhóm "${parts.slice(1).join(".")}"`, en: `Inherit permissions from group "${parts.slice(1).join(".")}"` };
+    }
+    if (parts[0] === "prefix") {
+      return { cmd: "meta", vi: "Tiền tố hiển thị trước tên trong chat & tablist", en: "Display prefix before player name" };
+    }
+    if (parts[0] === "suffix") {
+      return { cmd: "meta", vi: "Hậu tố hiển thị sau tên trong chat & tablist", en: "Display suffix after player name" };
+    }
+    if (parts[0] === "weight") {
+      return { cmd: "meta", vi: "Độ ưu tiên khi chọn prefix/suffix và thứ tự nhóm", en: "Group priority weight for inheritance & meta" };
+    }
+    const ns = getNsInfo(parts[0]);
+    if (ns && parts[1] === "*") {
+      return { cmd: ns.cmd, vi: `Toàn quyền plugin ${parts[0]}`, en: `Wildcard full access to ${parts[0]}` };
+    }
+    if (ns) return ns;
+    return null;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 3. Offline Demo Dataset
+  // ---------------------------------------------------------------------------
+  function buildDemoState() {
+    const now = Math.floor(Date.now() / 1000);
+    return {
+      server: "community-demo",
+      revision: 42,
+      trusted_keys: 2,
+      suggestions: Object.keys(PERM_CATALOG.nodes).concat([
+        "adminsuite.*", "blockaudit.*", "permcore.*", "shopgui.sell", "shopgui.buy",
+        "backpacks.size.medium", "wildrtp.world.world_nether", "wildrtp.world.world_the_end",
+        "community.events.join", "community.vip.queue", "chattags.tag.hero", "glowfx.color.emerald"
+      ]),
+      groups: [
+        {
+          name: "owner", weight: 1000,
+          nodes: [
+            { key: "weight.1000", value: true, contexts: {} },
+            { key: "prefix.1000.<#ff5555>&l[OWNER] &r", value: true, contexts: {} },
+            { key: "suffix.1000. &#57cc5a★", value: true, contexts: {} },
+            { key: "group.admin", value: true, contexts: {} },
+            { key: "*", value: true, contexts: {} },
+            { key: "minecraft.command.stop", value: true, contexts: {} }
+          ]
+        },
+        {
+          name: "admin", weight: 800,
+          nodes: [
+            { key: "weight.800", value: true, contexts: {} },
+            { key: "prefix.800.<#57cc5a>&l[ADMIN] &r", value: true, contexts: {} },
+            { key: "group.mod", value: true, contexts: {} },
+            { key: "permcore.editor", value: true, contexts: {} },
+            { key: "permcore.applyedits", value: true, contexts: {} },
+            { key: "permcore.verbose", value: true, contexts: {} },
+            { key: "adminsuite.*", value: true, contexts: {} },
+            { key: "blockaudit.rollback", value: true, contexts: {} },
+            { key: "chunkforge.admin", value: true, contexts: {} },
+            { key: "worldmgr.admin", value: true, contexts: {} },
+            { key: "minecraft.command.op", value: false, contexts: { server: ["survival"] } }
+          ]
+        },
+        {
+          name: "mod", weight: 500,
+          nodes: [
+            { key: "weight.500", value: true, contexts: {} },
+            { key: "prefix.500.<#58a6ff>[MOD] &r", value: true, contexts: {} },
+            { key: "group.helper", value: true, contexts: {} },
+            { key: "adminsuite.ban", value: true, contexts: {} },
+            { key: "adminsuite.kick", value: true, contexts: {} },
+            { key: "adminsuite.vanish", value: true, contexts: {} },
+            { key: "adminsuite.invsee", value: true, contexts: {} },
+            { key: "blockaudit.inspect", value: true, contexts: {} },
+            { key: "blockaudit.lookup", value: true, contexts: {} },
+            { key: "invrestore.restore", value: true, contexts: {} }
+          ]
+        },
+        {
+          name: "helper", weight: 300,
+          nodes: [
+            { key: "weight.300", value: true, contexts: {} },
+            { key: "prefix.300.&b[HELPER] &r", value: true, contexts: {} },
+            { key: "group.builder", value: true, contexts: {} },
+            { key: "adminsuite.mute", value: true, contexts: {} },
+            { key: "adminsuite.tp", value: true, contexts: {} },
+            { key: "stealthfilter.bypass", value: true, contexts: {} },
+            { key: "community.staff", value: true, contexts: {} }
+          ]
+        },
+        {
+          name: "builder", weight: 200,
+          nodes: [
+            { key: "weight.200", value: true, contexts: {} },
+            { key: "prefix.200.&e[BUILDER] &r", value: true, contexts: {} },
+            { key: "group.vip", value: true, contexts: {} },
+            { key: "adminsuite.fly", value: true, contexts: { world: ["creative", "lobby"] } },
+            { key: "regionedit.wand", value: true, contexts: { world: ["creative"] } },
+            { key: "regionedit.set", value: true, contexts: { world: ["creative"] } }
+          ]
+        },
+        {
+          name: "vip", weight: 100,
+          nodes: [
+            { key: "weight.100", value: true, contexts: {} },
+            { key: "prefix.100.<#d29922>[VIP] &r", value: true, contexts: {} },
+            { key: "group.default", value: true, contexts: {} },
+            { key: "adminsuite.sethome.multiple.vip", value: true, contexts: {} },
+            { key: "adminsuite.enderchest", value: true, contexts: {} },
+            { key: "chatcolor.hex", value: true, contexts: {} },
+            { key: "glowfx.use", value: true, contexts: {} },
+            { key: "backpacks.size.large", value: true, contexts: {} },
+            { key: "wildrtp.bypasscooldown", value: true, contexts: {} },
+            { key: "anvilcolor.use", value: true, contexts: {} }
+          ]
+        },
+        {
+          name: "default", weight: 10,
+          nodes: [
+            { key: "weight.10", value: true, contexts: {} },
+            { key: "prefix.10.&7[Member] &r", value: true, contexts: {} },
+            { key: "community.member", value: true, contexts: {} },
+            { key: "adminsuite.spawn", value: true, contexts: {} },
+            { key: "adminsuite.home", value: true, contexts: {} },
+            { key: "adminsuite.sethome", value: true, contexts: {} },
+            { key: "adminsuite.tpa", value: true, contexts: {} },
+            { key: "adminsuite.warp", value: true, contexts: {} },
+            { key: "vaultcore.balance", value: true, contexts: {} },
+            { key: "vaultcore.pay", value: true, contexts: {} },
+            { key: "shopgui.use", value: true, contexts: {} },
+            { key: "safetrade.use", value: true, contexts: {} },
+            { key: "backpacks.use", value: true, contexts: {} },
+            { key: "wildrtp.use", value: true, contexts: {} },
+            { key: "sitpose.use", value: true, contexts: {} },
+            { key: "chestsort.use", value: true, contexts: {} },
+            { key: "playtime.use", value: true, contexts: {} },
+            { key: "treefeller.use", value: true, contexts: {} },
+            { key: "veinminer.use", value: true, contexts: {} },
+            { key: "pvpcontrol.toggle", value: true, contexts: { world: ["survival"] } },
+            { key: "adminsuite.fly", value: false, contexts: {} }
+          ]
+        }
+      ],
+      tracks: [
+        { name: "staff", groups: ["default", "helper", "mod", "admin", "owner"] },
+        { name: "donor", groups: ["default", "vip", "builder"] }
+      ],
+      users: [
+        {
+          uuid: "7f4d8c21-9b1e-4a7d-8f02-11aa22bb33cc", username: "DemoAdmin", primary_group: "owner", online: true,
+          nodes: [
+            { key: "group.owner", value: true, contexts: {} },
+            { key: "meta.nickname.Minh", value: true, contexts: {} },
+            { key: "suffix.1100. <#94df03>[DEV]", value: true, contexts: {} }
+          ]
+        },
+        {
+          uuid: "3a9b10e4-6d22-4f5c-9c11-44dd55ee66ff", username: "AdminZero", primary_group: "admin", online: true,
+          nodes: [
+            { key: "group.admin", value: true, contexts: {} },
+            { key: "permcore.trusteditor", value: true, contexts: {} }
+          ]
+        },
+        {
+          uuid: "c1e2a3b4-5678-4def-9012-abcdef012345", username: "LunaMod", primary_group: "mod", online: true,
+          nodes: [
+            { key: "group.mod", value: true, contexts: {} },
+            { key: "chatcolor.gradient", value: true, expiry: now + 86400 * 14, contexts: {} }
+          ]
+        },
+        {
+          uuid: "9d8c7b6a-4321-4fed-8765-fedcba987654", username: "KhaBuilder", primary_group: "builder", online: false,
+          nodes: [
+            { key: "group.builder", value: true, contexts: {} },
+            { key: "regionedit.wand", value: true, contexts: { world: ["world"] } }
+          ]
+        },
+        {
+          uuid: "2b3c4d5e-1111-4222-8333-444455556666", username: "SteveVN", primary_group: "vip", online: true,
+          nodes: [
+            { key: "group.vip", value: true, expiry: now + 86400 * 28, contexts: {} },
+            { key: "morphdisguise.use", value: true, expiry: now + 3600 * 18, contexts: {} }
+          ]
+        },
+        {
+          uuid: "8e7d6c5b-9999-4888-a777-666655554444", username: "AlexCraft", primary_group: "default", online: false,
+          nodes: [
+            { key: "group.default", value: true, contexts: {} },
+            { key: "jukeboxui.use", value: true, contexts: {} }
+          ]
+        }
+      ]
+    };
+  }
+
+  function buildDemoActions() {
+    const now = Math.floor(Date.now() / 1000);
+    return [
+      { id: 101, time: now - 180, actor_name: "DemoAdmin", action_type: "G", acted_name: "vip", action: "set backpacks.size.large = true" },
+      { id: 102, time: now - 740, actor_name: "AdminZero", action_type: "U", acted_name: "LunaMod", action: "set chatcolor.gradient = true (14d)" },
+      { id: 103, time: now - 1900, actor_name: "DemoAdmin", action_type: "G", acted_name: "builder", action: "set adminsuite.fly = true (world=creative)" },
+      { id: 104, time: now - 4200, actor_name: "AdminZero", action_type: "T", acted_name: "staff", action: "appended helper before mod" },
+      { id: 105, time: now - 9600, actor_name: "Console", action_type: "G", acted_name: "default", action: "set treefeller.use = true" },
+      { id: 106, time: now - 18400, actor_name: "DemoAdmin", action_type: "G", acted_name: "admin", action: "set minecraft.command.op = false (server=survival)" }
+    ];
+  }
+
+  let nextVerboseId = 1;
+  function tagVerbose(entries) {
+    return entries.map(e => Object.assign({ vid: e.vid || nextVerboseId++ }, e));
+  }
+
+  function buildDemoVerbose() {
+    const now = Date.now();
+    return tagVerbose([
+      { ts: now - 9500, target: "SteveVN", target_type: "user", node: "adminsuite.sethome.multiple.vip", result: "TRUE", origin: "group:vip", processor: "direct", contexts: { world: ["survival"] }, trace: "user:SteveVN\n  └─ group:vip (active)\n      └─ adminsuite.sethome.multiple.vip = true" },
+      { ts: now - 8200, target: "SteveVN", target_type: "user", node: "adminsuite.fly", result: "FALSE", origin: "group:default", processor: "inherited", contexts: { world: ["survival"] }, trace: "user:SteveVN\n  └─ group:vip\n      └─ group:default\n          └─ adminsuite.fly = false" },
+      { ts: now - 7400, target: "LunaMod", target_type: "user", node: "blockaudit.inspect", result: "TRUE", origin: "group:mod", processor: "direct", contexts: { world: ["survival"] }, trace: "user:LunaMod\n  └─ group:mod\n      └─ blockaudit.inspect = true" },
+      { ts: now - 6100, target: "LunaMod", target_type: "user", node: "blockaudit.rollback", result: "UNDEFINED", origin: "none", processor: "fallback", contexts: { world: ["survival"] }, trace: "user:LunaMod\n  ├─ group:mod (miss)\n  ├─ group:helper (miss)\n  └─ default fallback → UNDEFINED" },
+      { ts: now - 5300, target: "AlexCraft", target_type: "user", node: "shopgui.use", result: "TRUE", origin: "group:default", processor: "inherited", contexts: { world: ["lobby"] }, trace: "user:AlexCraft\n  └─ group:default\n      └─ shopgui.use = true" },
+      { ts: now - 4400, target: "AlexCraft", target_type: "user", node: "chatcolor.hex", result: "FALSE", origin: "none", processor: "default", contexts: { world: ["lobby"] }, trace: "user:AlexCraft\n  └─ group:default (miss)\n  └─ plugin default: op/false" },
+      { ts: now - 3200, target: "AdminZero", target_type: "user", node: "permcore.editor", result: "TRUE", origin: "group:admin", processor: "direct", contexts: { server: ["global"] }, trace: "user:AdminZero\n  └─ group:admin\n      └─ permcore.editor = true" },
+      { ts: now - 2500, target: "AdminZero", target_type: "user", node: "minecraft.command.op", result: "FALSE", origin: "group:admin", processor: "context", contexts: { server: ["survival"] }, trace: "user:AdminZero\n  └─ group:admin (server=survival)\n      └─ minecraft.command.op = false" },
+      { ts: now - 1600, target: "KhaBuilder", target_type: "user", node: "regionedit.wand", result: "TRUE", origin: "user:KhaBuilder", processor: "direct", contexts: { world: ["world"] }, trace: "user:KhaBuilder\n  └─ regionedit.wand = true (world=world)" },
+      { ts: now - 700, target: "DemoAdmin", target_type: "user", node: "chunkforge.admin", result: "TRUE", origin: "group:owner", processor: "wildcard", contexts: { server: ["global"] }, trace: "user:DemoAdmin\n  └─ group:owner\n      └─ * = true (wildcard match)" }
+    ]);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 4. App State
+  // ---------------------------------------------------------------------------
+  const params = new URLSearchParams(location.search);
+  let TOKEN = params.get("token") || safeGet(_ss, "pc_token") || "";
+  if (params.get("token")) safeSet(_ss, "pc_token", params.get("token"));
+
+  let theme = safeGet(_ls, "pc_theme") || "dark";
+  document.documentElement.dataset.theme = theme;
+
+  let demoMode = false;
+  let activeView = "editor"; // 'editor' | 'verbose' | 'treeview'
+  let state = { groups: [], tracks: [], users: [], revision: 0, server: "global", suggestions: [], registered_permissions: [], trusted_keys: 0 };
+  let selected = null; // { type: 'group'|'user'|'track', id: string }
+  let activeTab = "nodes"; // 'nodes' | 'parents' | 'meta' | 'actions'
+  let pendingOps = [];
+  let ws = null;
+  let wsStatus = "offline";
+  let reconnectTimer = null;
+
+  // Editor filters & UI state
+  let nodeFilter = "";
+  let showInherited = false;
+  let nodeSort = { col: "key", dir: 1 };
+  let selectedNodeKeys = new Set(); // encoded key+ctx
+  let actionsCache = [];
+  let actionsLoaded = false;
+  let actionScope = "all"; // 'all' | 'holder'
+
+  // Verbose state
+  let verboseEntries = [];
+  let verboseFilter = "";
+  let verboseResult = "ALL";
+  let verbosePaused = false;
+  let verboseExpanded = new Set();
+
+  // TreeView state
+  let treeFilter = "";
+  let treeNsFilter = "ALL";
+  let treeExpanded = new Set();
+
+  // ---------------------------------------------------------------------------
+  // 5. Security, Formatting & Utility Helpers
+  // ---------------------------------------------------------------------------
+  const $ = (id) => document.getElementById(id);
+
+  function esc(s) {
+    return String(s ?? "").replace(/[&<>"']/g, (c) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[c]));
+  }
+
+  function highlightMatch(text, q) {
+    const raw = String(text ?? "");
+    if (!q) return esc(raw);
+    const idx = raw.toLowerCase().indexOf(q.toLowerCase());
+    if (idx === -1) return esc(raw);
+    return esc(raw.slice(0, idx)) + `<mark class="hl">${esc(raw.slice(idx, idx + q.length))}</mark>` + esc(raw.slice(idx + q.length));
+  }
+
+  function toast(msg, kind = "info") {
+    const box = $("toasts");
+    const el = document.createElement("div");
+    el.className = "toast " + kind;
+    el.textContent = msg;
+    box.appendChild(el);
+    setTimeout(() => { el.style.opacity = "0"; el.style.transition = "opacity .2s"; setTimeout(() => el.remove(), 220); }, 2800);
+  }
+
+  function showErr(msg) {
+    const el = $("errorBanner");
+    if (!msg) { el.classList.remove("open"); return; }
+    $("errorMsg").textContent = msg;
+    el.classList.add("open");
+  }
+
+  function updateDemoBanner() {
+    const el = $("demoBanner");
+    if (demoMode) {
+      $("demoBannerMsg").textContent = t("demoBannerText");
+      el.classList.add("open");
+    } else {
+      el.classList.remove("open");
+    }
+  }
+
+  function setWsPill(mode) {
+    wsStatus = mode;
+    const pill = $("wsPill");
+    const txt = $("wsText");
+    if (mode === "live") { pill.className = "pill live"; txt.textContent = t("statusLive"); }
+    else if (mode === "demo") { pill.className = "pill demo"; txt.textContent = t("statusDemo"); }
+    else if (mode === "connecting") { pill.className = "pill"; txt.textContent = t("statusConn"); }
+    else { pill.className = "pill err"; txt.textContent = t("statusOffline"); }
+  }
+
+  function copyText(str) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(str).then(() => toast(t("copied"), "ok")).catch(() => fallbackCopy(str));
+    } else {
+      fallbackCopy(str);
+    }
+  }
+  function fallbackCopy(str) {
+    const ta = document.createElement("textarea");
+    ta.value = str; ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); toast(t("copied"), "ok"); } catch {}
+    ta.remove();
+  }
+
+  function downloadJson(filename, data) {
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = filename; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 500);
+  }
+
+  function normCtx(ctx) {
+    const out = {};
+    if (!ctx || typeof ctx !== "object") return out;
+    Object.keys(ctx).sort().forEach((k) => {
+      const vals = Array.isArray(ctx[k]) ? ctx[k].slice().map(String).sort() : [String(ctx[k])];
+      if (vals.length) out[k] = vals;
+    });
+    return out;
+  }
+  function ctxKey(ctx) { return JSON.stringify(normCtx(ctx)); }
+
+  function parseCtxInput(str) {
+    const out = {};
+    String(str || "").split(/[\s,;]+/).map(x => x.trim()).filter(Boolean).forEach(pair => {
+      const idx = pair.indexOf("=");
+      if (idx > 0) {
+        const k = pair.slice(0, idx).toLowerCase();
+        const v = pair.slice(idx + 1).toLowerCase();
+        if (k && v) {
+          if (!out[k]) out[k] = [];
+          if (!out[k].includes(v)) out[k].push(v);
+        }
+      }
+    });
+    return normCtx(out);
+  }
+
+  function fmtCtxInput(ctx) {
+    const entries = Object.entries(ctx || {});
+    const parts = [];
+    for (const [k, vals] of entries) {
+      (Array.isArray(vals) ? vals : [vals]).forEach(v => parts.push(`${k}=${v}`));
+    }
+    return parts.join(" ");
+  }
+
+  function fmtCtxHtml(ctx) {
+    const entries = Object.entries(ctx || {});
+    if (!entries.length) return `<span class="chip global">global</span>`;
+    return entries.map(([k, vals]) =>
+      (Array.isArray(vals) ? vals : [vals]).map(v => `<span class="chip ctx">${esc(k)}=${esc(v)}</span>`).join("")
+    ).join("");
+  }
+
+  // Supports epoch seconds OR duration strings like "7d", "2h30m", "1w", "45s"
+  function parseExpiryInput(raw) {
+    const s = String(raw || "").trim().toLowerCase();
+    if (!s || s === "0" || s === "perm" || s === "permanent") return null;
+    if (/^\d+$/.test(s)) {
+      const n = Number(s);
+      if (n <= 0) return null;
+      return n > 1e12 ? Math.floor(n / 1000) : Math.floor(n);
+    }
+    const re = /(\d+)\s*([wdhms])/g;
+    let total = 0, match, matched = false;
+    const mult = { w: 604800, d: 86400, h: 3600, m: 60, s: 1 };
+    while ((match = re.exec(s)) !== null) {
+      matched = true;
+      total += Number(match[1]) * mult[match[2]];
+    }
+    if (matched && total > 0) return Math.floor(Date.now() / 1000) + total;
+    return null;
+  }
+
+  function fmtExpiry(epoch) {
+    if (!epoch || epoch <= 0) return `<span class="expiry-txt">${esc(t("permanent"))}</span>`;
+    const diff = epoch - Math.floor(Date.now() / 1000);
+    const absDate = new Date(epoch * 1000).toLocaleString();
+    if (diff <= 0) return `<span class="expiry-txt temp" title="${esc(absDate)}">${esc(t("expired"))}</span>`;
+    let rel;
+    if (diff >= 86400) rel = `${Math.floor(diff / 86400)}d ${Math.floor((diff % 86400) / 3600)}h`;
+    else if (diff >= 3600) rel = `${Math.floor(diff / 3600)}h ${Math.floor((diff % 3600) / 60)}m`;
+    else if (diff >= 60) rel = `${Math.floor(diff / 60)}m`;
+    else rel = `${diff}s`;
+    return `<span class="expiry-txt temp" title="${esc(absDate)}">${esc(rel)}</span>`;
+  }
+
+  function fmtRelativeTime(epochSec) {
+    const diff = Math.max(0, Math.floor(Date.now() / 1000) - epochSec);
+    if (diff < 60) return `${diff}s`;
+    if (diff < 3600) return `${Math.floor(diff / 60)}m`;
+    if (diff < 86400) return `${Math.floor(diff / 3600)}h`;
+    return `${Math.floor(diff / 86400)}d`;
+  }
+
+  // Safe Minecraft formatted text renderer (&, §, &#rrggbb, <#rrggbb>, <gradient:#a:#b>, named colors, bold/italic/underline/strike/reset)
+  function lerpHex(c1, c2, ratio) {
+    const r1 = parseInt(c1.slice(1, 3), 16), g1 = parseInt(c1.slice(3, 5), 16), b1 = parseInt(c1.slice(5, 7), 16);
+    const r2 = parseInt(c2.slice(1, 3), 16), g2 = parseInt(c2.slice(3, 5), 16), b2 = parseInt(c2.slice(5, 7), 16);
+    const h = (n) => Math.round(n).toString(16).padStart(2, "0");
+    return `#${h(r1 + (r2 - r1) * ratio)}${h(g1 + (g2 - g1) * ratio)}${h(b1 + (b2 - b1) * ratio)}`;
+  }
+
+  function renderMcText(raw) {
+    const map = {
+      "0":"#000000","1":"#0000aa","2":"#00aa00","3":"#00aaaa","4":"#aa0000","5":"#aa00aa","6":"#ffaa00","7":"#aaaaaa",
+      "8":"#555555","9":"#5555ff","a":"#55ff55","b":"#55ffff","c":"#ff5555","d":"#ff55ff","e":"#ffff55","f":"#ffffff"
+    };
+    const named = {
+      black:"#000000",dark_blue:"#0000aa",dark_green:"#00aa00",dark_aqua:"#00aaaa",dark_red:"#aa0000",
+      dark_purple:"#aa00aa",gold:"#ffaa00",gray:"#aaaaaa",dark_gray:"#555555",blue:"#5555ff",
+      green:"#55ff55",aqua:"#55ffff",red:"#ff5555",light_purple:"#ff55ff",yellow:"#ffff55",white:"#ffffff"
+    };
+    let s = String(raw || "");
+    // Pre-expand simple <gradient:#hex1:#hex2>text</gradient>
+    s = s.replace(/<gradient:(#[0-9a-fA-F]{6}):(#[0-9a-fA-F]{6})>([\s\S]*?)<\/gradient>/gi, (_, h1, h2, inner) => {
+      const chars = Array.from(inner);
+      if (!chars.length) return "";
+      return chars.map((ch, idx) => `<${lerpHex(h1, h2, chars.length === 1 ? 0 : idx / (chars.length - 1))}>${ch}`).join("");
+    });
+
+    let color = "#ffffff", bold = false, italic = false, under = false, strike = false;
+    let out = "", buf = "", i = 0;
+    const flush = () => {
+      if (!buf) return;
+      let st = `color:${color};`;
+      if (bold) st += "font-weight:700;";
+      if (italic) st += "font-style:italic;";
+      const dec = [];
+      if (under) dec.push("underline");
+      if (strike) dec.push("line-through");
+      if (dec.length) st += `text-decoration:${dec.join(" ")};`;
+      out += `<span style="${st}">${esc(buf)}</span>`;
+      buf = "";
+    };
+
+    while (i < s.length) {
+      if ((s[i] === "&" || s[i] === "§") && i + 1 < s.length) {
+        if (s[i + 1] === "#" && /^#[0-9a-fA-F]{6}/.test(s.slice(i + 1, i + 8))) {
+          flush(); color = s.slice(i + 1, i + 8); bold = italic = under = strike = false; i += 8; continue;
+        }
+        const code = s[i + 1].toLowerCase();
+        if (map[code]) { flush(); color = map[code]; bold = italic = under = strike = false; i += 2; continue; }
+        if (code === "l") { flush(); bold = true; i += 2; continue; }
+        if (code === "o") { flush(); italic = true; i += 2; continue; }
+        if (code === "n") { flush(); under = true; i += 2; continue; }
+        if (code === "m") { flush(); strike = true; i += 2; continue; }
+        if (code === "r") { flush(); color = "#ffffff"; bold = italic = under = strike = false; i += 2; continue; }
+      }
+      if (s[i] === "<") {
+        const end = s.indexOf(">", i);
+        if (end !== -1) {
+          const tag = s.slice(i + 1, end).toLowerCase();
+          if (/^#[0-9a-f]{6}$/.test(tag)) { flush(); color = tag; i = end + 1; continue; }
+          if (named[tag]) { flush(); color = named[tag]; i = end + 1; continue; }
+          if (tag === "bold" || tag === "b") { flush(); bold = true; i = end + 1; continue; }
+          if (tag === "/bold" || tag === "/b") { flush(); bold = false; i = end + 1; continue; }
+          if (tag === "italic" || tag === "i") { flush(); italic = true; i = end + 1; continue; }
+          if (tag === "/italic" || tag === "/i") { flush(); italic = false; i = end + 1; continue; }
+          if (tag === "reset" || tag === "r") { flush(); color = "#ffffff"; bold = italic = under = strike = false; i = end + 1; continue; }
+        }
+      }
+      buf += s[i++];
+    }
+    flush();
+    return out;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 6. API & WebSocket Layer
+  // ---------------------------------------------------------------------------
+  async function api(path, opts = {}) {
+    const headers = Object.assign({
+      "Content-Type": "application/json",
+      "Authorization": "Bearer " + TOKEN
+    }, opts.headers || {});
+    const res = await fetch(path, Object.assign({}, opts, { headers }));
+    const text = await res.text();
+    let json = {};
+    try { json = text ? JSON.parse(text) : {}; } catch {}
+    if (!res.ok) {
+      const err = new Error(json.error || text || ("HTTP " + res.status));
+      err.status = res.status;
+      throw err;
+    }
+    return json;
+  }
+
+  function showConnectScreen(errMsg) {
+    $("appRoot").classList.add("on-connect");
+    $("connectScreen").style.display = "flex";
+    ["view-editor", "view-verbose", "view-treeview"].forEach(id => $(id).classList.remove("active"));
+    setWsPill("offline");
+    if (errMsg) showErr(errMsg);
+  }
+
+  function hideConnectScreen() {
+    $("appRoot").classList.remove("on-connect");
+    $("connectScreen").style.display = "none";
+    switchView(activeView, true);
+  }
+
+  function enableDemoMode() {
+    if (ws) { try { ws.close(); } catch {} ws = null; }
+    clearTimeout(reconnectTimer);
+    demoMode = true;
+    state = buildDemoState();
+    actionsCache = buildDemoActions();
+    actionsLoaded = true;
+    if (!verboseEntries.length) verboseEntries = buildDemoVerbose();
+    pendingOps = [];
+    selectedNodeKeys.clear();
+    updateStageBadge();
+    $("serverPill").textContent = state.server;
+    $("revPill").textContent = "rev " + state.revision;
+    setWsPill("demo");
+    updateDemoBanner();
+    showErr("");
+    refreshSuggestions();
+    if (!selected && state.groups.length) selected = { type: "group", id: "admin" };
+    hideConnectScreen();
+    renderAll();
+    toast(t("demoSwitched"), "info");
+  }
+
+  async function loadState(notifyToast = false) {
+    if (demoMode) {
+      if (notifyToast) toast(t("reloadOk"), "ok");
+      renderAll();
+      return;
+    }
+    if (!TOKEN) {
+      showConnectScreen("");
+      return;
+    }
+    try {
+      showErr("");
+      const data = await api("/api/state");
+      state = Object.assign({ groups: [], tracks: [], users: [], revision: 0, server: "global", suggestions: [], registered_permissions: [], trusted_keys: 0 }, data);
+      $("serverPill").textContent = state.server || "global";
+      $("revPill").textContent = "rev " + (state.revision ?? 0);
+      actionsLoaded = false;
+      refreshSuggestions();
+      hideConnectScreen();
+      if (!selected && state.groups.length) selected = { type: "group", id: state.groups[0].name };
+      renderAll();
+      if (notifyToast) toast(t("reloadOk"), "ok");
+    } catch (e) {
+      if (e.status === 401 || e.status === 403) {
+        safeRemove(_ss, "pc_token");
+        TOKEN = "";
+        showConnectScreen(t("loadErr") + e.message);
+      } else {
+        showErr(t("loadErr") + e.message);
+      }
+    }
+  }
+
+  async function loadActions() {
+    if (demoMode) { actionsLoaded = true; return; }
+    try {
+      const data = await api("/api/actions");
+      actionsCache = Array.isArray(data) ? data : (data.actions || data.entries || []);
+      actionsLoaded = true;
+    } catch (e) {
+      actionsCache = [];
+      actionsLoaded = true;
+    }
+    if (activeView === "editor" && activeTab === "actions") renderWorkspace();
+  }
+
+  let userSearchTimer = null;
+  function searchRemoteUsers(q) {
+    if (demoMode || !TOKEN || !q || q.length < 2) return;
+    clearTimeout(userSearchTimer);
+    userSearchTimer = setTimeout(async () => {
+      try {
+        const res = await api("/api/users?q=" + encodeURIComponent(q));
+        const list = Array.isArray(res) ? res : (res.users || []);
+        let changed = false;
+        for (const u of list) {
+          if (!state.users.some(x => x.uuid === u.uuid)) { state.users.push(u); changed = true; }
+        }
+        if (changed) renderSidebar();
+      } catch {}
+    }, 280);
+  }
+
+  function connectWs() {
+    if (demoMode || !TOKEN) return;
+    if (ws) { try { ws.close(); } catch {} }
+    clearTimeout(reconnectTimer);
+    setWsPill("connecting");
+    const proto = location.protocol === "https:" ? "wss:" : "ws:";
+    try {
+      ws = new WebSocket(`${proto}//${location.host}/ws?token=${encodeURIComponent(TOKEN)}`);
+    } catch {
+      setWsPill("offline");
+      return;
+    }
+    ws.onopen = () => setWsPill("live");
+    ws.onclose = () => {
+      if (demoMode) return;
+      setWsPill("offline");
+      reconnectTimer = setTimeout(connectWs, 4000);
+    };
+    ws.onerror = () => { if (!demoMode) setWsPill("offline"); };
+    ws.onmessage = (ev) => {
+      try {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === "revision_updated") {
+          $("revPill").textContent = "rev " + msg.revision;
+          if (!pendingOps.length) loadState();
+          else toast(t("wsRevToast", { r: msg.revision }), "info");
+        } else if (msg.type === "verbose" && !verbosePaused) {
+          const entry = msg.entry || msg.data || msg;
+          verboseEntries.unshift({
+            vid: nextVerboseId++,
+            ts: entry.ts || entry.timestamp || Date.now(),
+            target: entry.target || entry.user || entry.holder || "unknown",
+            target_type: entry.target_type || "user",
+            node: entry.node || entry.permission || entry.key || "",
+            result: String(entry.result ?? entry.value ?? "UNDEFINED").toUpperCase(),
+            origin: entry.origin || entry.source || "server",
+            processor: entry.processor || entry.cause || "check",
+            contexts: entry.contexts || {},
+            trace: entry.trace || ""
+          });
+          if (verboseEntries.length > 500) verboseEntries.length = 500;
+          if (activeView === "verbose") renderVerbose();
+        }
+      } catch {}
+    };
+  }
+
+  function mergeRegisteredPermissions(list) {
+    if (!Array.isArray(list)) return;
+    for (const item of list) {
+      if (!item || !item.key) continue;
+      const key = String(item.key).trim().toLowerCase();
+      if (!key) continue;
+      const entry = {
+        cmd: item.command || "",
+        vi: item.desc_vi || item.desc_en || "",
+        en: item.desc_en || item.desc_vi || ""
+      };
+      PERM_CATALOG.nodes[key] = entry;
+      const dot = key.indexOf(".");
+      if (dot > 0) {
+        const ns = key.slice(0, dot);
+        if (!PERM_CATALOG._ns[ns] && (entry.cmd || entry.vi || entry.en)) {
+          PERM_CATALOG._ns[ns] = { cmd: entry.cmd, vi: entry.vi, en: entry.en };
+        }
+      }
+    }
+  }
+
+  function refreshSuggestions() {
+    mergeRegisteredPermissions(state.registered_permissions);
+    const merged = new Set(Object.keys(PERM_CATALOG.nodes));
+    for (const k of (state.suggestions || [])) merged.add(k);
+    for (const rp of (state.registered_permissions || [])) {
+      if (rp && rp.key) merged.add(rp.key);
+    }
+    const list = Array.from(merged).sort();
+    $("permSuggestions").innerHTML = list.slice(0, 800).map(k => `<option value="${esc(k)}">`).join("");
+  }
+
+  // ---------------------------------------------------------------------------
+  // 7. Draft Operations & Effective State Calculation
+  // ---------------------------------------------------------------------------
+  function updateStageBadge() {
+    const badge = $("stageCount");
+    badge.textContent = String(pendingOps.length);
+    badge.classList.toggle("zero", pendingOps.length === 0);
+  }
+
+  function stageOp(op) {
+    pendingOps.push(op);
+    updateStageBadge();
+    renderSidebar();
+    if (activeView === "editor") renderWorkspace();
+  }
+
+  function holderDraftCount(type, id) {
+    return pendingOps.filter(op =>
+      (op.holder_type === type && op.holder_id === id) ||
+      ((op.op === "create_group" || op.op === "delete_group") && type === "group" && op.name === id) ||
+      ((op.op === "set_track" || op.op === "delete_track") && type === "track" && op.name === id)
+    ).length;
+  }
+
+  function getHolderNodes(type, id) {
+    const base = type === "group"
+      ? (state.groups.find(g => g.name === id)?.nodes || [])
+      : (state.users.find(u => u.uuid === id)?.nodes || []);
+    const list = base.map(n => Object.assign({}, n, { contexts: normCtx(n.contexts) }));
+    for (const op of pendingOps) {
+      if (op.holder_type !== type || op.holder_id !== id) continue;
+      if (op.op === "set_node") {
+        const ck = ctxKey(op.node.contexts);
+        const idx = list.findIndex(n => n.key === op.node.key && ctxKey(n.contexts) === ck);
+        const copy = Object.assign({}, op.node, { contexts: normCtx(op.node.contexts) });
+        if (idx >= 0) list[idx] = copy;
+        else list.push(copy);
+      } else if (op.op === "remove_node") {
+        const ck = ctxKey(op.contexts);
+        const idx = list.findIndex(n => n.key === op.key && ctxKey(n.contexts) === ck);
+        if (idx >= 0) list.splice(idx, 1);
+      }
+    }
+    return list;
+  }
+
+  function getGroupWeight(name) {
+    const nodes = getHolderNodes("group", name);
+    const wNode = nodes.find(n => n.value && n.key.startsWith("weight."));
+    if (wNode) {
+      const n = Number(wNode.key.slice(7));
+      if (Number.isFinite(n)) return n;
+    }
+    const g = state.groups.find(x => x.name === name);
+    return g ? (g.weight || 0) : 0;
+  }
+
+  function collectInheritedChain(type, id, visited = new Set()) {
+    const direct = getHolderNodes(type, id)
+      .filter(n => n.value && n.key.startsWith("group."))
+      .map(n => n.key.slice(6));
+    const chain = [];
+    const queue = direct.map(g => ({ name: g, via: id }));
+    while (queue.length) {
+      const cur = queue.shift();
+      if (visited.has(cur.name)) continue;
+      visited.add(cur.name);
+      chain.push({ name: cur.name, weight: getGroupWeight(cur.name), via: cur.via });
+      const subParents = getHolderNodes("group", cur.name)
+        .filter(n => n.value && n.key.startsWith("group."))
+        .map(n => n.key.slice(6));
+      for (const sp of subParents) queue.push({ name: sp, via: cur.name });
+    }
+    return chain.sort((a, b) => b.weight - a.weight);
+  }
+
+  function isMetaNode(key) {
+    return key.startsWith("prefix.") || key.startsWith("suffix.") || key.startsWith("meta.") || key.startsWith("weight.") || key.startsWith("displayname.");
+  }
+
+  // ---------------------------------------------------------------------------
+  // 8. View Switching & Global Chrome Updates
+  // ---------------------------------------------------------------------------
+  function applyI18n() {
+    document.documentElement.lang = lang;
+    document.querySelectorAll("[data-i18n]").forEach(el => {
+      el.textContent = t(el.dataset.i18n);
+    });
+    document.querySelectorAll("[data-i18n-placeholder]").forEach(el => {
+      el.placeholder = t(el.dataset.i18nPlaceholder);
+    });
+    document.querySelectorAll("[data-i18n-title]").forEach(el => {
+      el.title = t(el.dataset.i18nTitle);
+    });
+    document.querySelectorAll("[data-i18n-aria]").forEach(el => {
+      el.setAttribute("aria-label", t(el.dataset.i18nAria));
+    });
+    document.querySelectorAll(".lang-btn").forEach(btn => {
+      btn.classList.toggle("active", btn.dataset.lang === lang);
+    });
+    setWsPill(wsStatus);
+    updateDemoBanner();
+    updateThemeIcon();
+  }
+
+  function updateThemeIcon() {
+    const icon = $("themeIcon");
+    if (theme === "dark") {
+      icon.innerHTML = `<path d="M13.5 9.8A5.5 5.5 0 016.2 2.5a5.5 5.5 0 107.3 7.3z"/>`;
+    } else {
+      icon.innerHTML = `<circle cx="8" cy="8" r="3.2"/><path d="M8 1.5v1.8M8 12.7v1.8M1.5 8h1.8M12.7 8h1.8M3.4 3.4l1.3 1.3M11.3 11.3l1.3 1.3M12.6 3.4l-1.3 1.3M4.7 11.3l-1.3 1.3"/>`;
+    }
+  }
+
+  function switchView(view, skipRender = false) {
+    activeView = view;
+    document.querySelectorAll(".view-tab[data-view]").forEach(btn => {
+      const act = btn.dataset.view === view;
+      btn.classList.toggle("active", act);
+      btn.setAttribute("aria-selected", act ? "true" : "false");
+    });
+    if ($("connectScreen").style.display !== "none") return;
+    ["editor", "verbose", "treeview"].forEach(v => {
+      $("view-" + v).classList.toggle("active", v === view);
+    });
+    if (!skipRender) {
+      if (view === "editor") { renderSidebar(); renderWorkspace(); }
+      else if (view === "verbose") renderVerbose();
+      else if (view === "treeview") renderTreeView();
+    }
+  }
+
+  function renderAll() {
+    renderSidebar();
+    renderWorkspace();
+    if (activeView === "verbose") renderVerbose();
+    if (activeView === "treeview") renderTreeView();
+  }
+
+  // ---------------------------------------------------------------------------
+  // 9. View 1: Editor (Sidebar + Workspace)
+  // ---------------------------------------------------------------------------
+  function renderSidebar() {
+    const q = $("sideSearch").value.trim().toLowerCase();
+    const groups = state.groups
+      .filter(g => !q || g.name.toLowerCase().includes(q))
+      .slice()
+      .sort((a, b) => getGroupWeight(b.name) - getGroupWeight(a.name) || a.name.localeCompare(b.name));
+    const tracks = state.tracks.filter(tr => !q || tr.name.toLowerCase().includes(q));
+    const users = state.users.filter(u => !q || (u.username || "").toLowerCase().includes(q) || (u.uuid || "").toLowerCase().includes(q));
+
+    let html = `<div class="section-head"><span class="section-head-left">${esc(t("groups"))} (${groups.length})</span><button class="btn sm icon" id="newGroupBtn" title="${esc(t("newGroup"))}" aria-label="${esc(t("newGroup"))}"><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg></button></div>`;
+    for (const g of groups) {
+      const act = selected?.type === "group" && selected.id === g.name ? "active" : "";
+      const dc = holderDraftCount("group", g.name);
+      html += `<div class="item ${act}" data-type="group" data-id="${esc(g.name)}">
+        <span class="item-label"><span class="item-dot group"></span><span>${esc(g.name)}</span></span>
+        <span class="item-meta ${dc ? "draft" : ""}">${dc ? `•${dc}` : `w:${getGroupWeight(g.name)}`}</span>
+      </div>`;
+    }
+
+    html += `<div class="section-head"><span class="section-head-left">${esc(t("tracks"))} (${tracks.length})</span><button class="btn sm icon" id="newTrackBtn" title="${esc(t("newTrack"))}" aria-label="${esc(t("newTrack"))}"><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg></button></div>`;
+    for (const tr of tracks) {
+      const act = selected?.type === "track" && selected.id === tr.name ? "active" : "";
+      const dc = holderDraftCount("track", tr.name);
+      html += `<div class="item ${act}" data-type="track" data-id="${esc(tr.name)}">
+        <span class="item-label"><span class="item-dot track"></span><span>${esc(tr.name)}</span></span>
+        <span class="item-meta ${dc ? "draft" : ""}">${dc ? `•${dc}` : tr.groups.length}</span>
+      </div>`;
+    }
+
+    html += `<div class="section-head"><span class="section-head-left">${esc(t("users"))} (${users.length})</span></div>`;
+    for (const u of users.slice(0, 80)) {
+      const act = selected?.type === "user" && selected.id === u.uuid ? "active" : "";
+      const dc = holderDraftCount("user", u.uuid);
+      html += `<div class="item ${act}" data-type="user" data-id="${esc(u.uuid)}">
+        <span class="item-label"><span class="item-dot user" style="${u.online ? "background:var(--accent)" : ""}"></span><span>${esc(u.username || u.uuid.slice(0, 8))}</span></span>
+        <span class="item-meta ${dc ? "draft" : ""}">${dc ? `•${dc}` : esc(u.primary_group || "")}</span>
+      </div>`;
+    }
+
+    $("sidebar").innerHTML = html;
+    $("sidebar").querySelectorAll(".item").forEach(el => {
+      el.onclick = () => {
+        selected = { type: el.dataset.type, id: el.dataset.id };
+        activeTab = "nodes";
+        selectedNodeKeys.clear();
+        closeMobileSidebar();
+        renderSidebar();
+        renderWorkspace();
+      };
+    });
+    const ng = $("newGroupBtn");
+    if (ng) ng.onclick = openCreateGroupModal;
+    const nt = $("newTrackBtn");
+    if (nt) nt.onclick = openCreateTrackModal;
+  }
+
+  function renderWorkspace() {
+    const hdr = $("wsHeader"), tabs = $("wsTabs"), body = $("wsBody");
+    if (!selected) {
+      hdr.innerHTML = `<div class="ws-title">${esc(t("selectHolderTitle"))}</div>`;
+      tabs.innerHTML = "";
+      body.innerHTML = `<div class="empty"><strong>${esc(t("selectHolderTitle"))}</strong>${esc(t("selectHolderDesc"))}</div>`;
+      return;
+    }
+
+    if (selected.type === "track") {
+      renderTrackWorkspace(hdr, tabs, body);
+      return;
+    }
+
+    const type = selected.type;
+    const id = selected.id;
+    const nodes = getHolderNodes(type, id);
+    const parents = nodes.filter(n => n.key.startsWith("group."));
+    const metaNodes = nodes.filter(n => isMetaNode(n.key));
+    const userObj = type === "user" ? state.users.find(u => u.uuid === id) : null;
+    const displayName = userObj ? (userObj.username || id) : id;
+    const weight = type === "group" ? getGroupWeight(id) : null;
+    const dc = holderDraftCount(type, id);
+
+    hdr.innerHTML = `
+      <div class="ws-title-wrap">
+        <div class="holder-badge ${type}">${type === "group" ? "GRP" : "USR"}</div>
+        <div>
+          <div class="ws-title">
+            <span>${esc(displayName)}</span>
+            ${type === "group" ? `<span class="pill">w:${weight}</span>` : ""}
+            ${userObj ? `<span class="pill">${esc(t("primaryLbl"))}: ${esc(userObj.primary_group)}</span>` : ""}
+            ${userObj?.online ? `<span class="pill live"><span class="dot"></span>${esc(t("onlineBadge"))}</span>` : ""}
+            <span class="pill">${esc(t("nodesCount", { n: nodes.length }))}</span>
+            ${dc ? `<span class="pill demo">${esc(t("draftBadge", { n: dc }))}</span>` : ""}
+          </div>
+          ${userObj ? `<div class="ws-sub"><span>${esc(id)}</span><button class="btn sm ghost" id="copyIdBtn">${esc(t("copyBtn"))}</button></div>` : ""}
+        </div>
+      </div>
+      <div class="ws-actions">
+        ${type === "group" ? `<button class="btn sm" id="dupGroupBtn">${esc(t("duplicateGroup"))}</button>` : ""}
+        <button class="btn sm" id="exportHolderBtn">${esc(t("exportJson"))}</button>
+        ${type === "group" && id !== "default" ? `<button class="btn sm danger" id="delGroupBtn">${esc(t("deleteGroup"))}</button>` : ""}
+      </div>`;
+
+    if ($("copyIdBtn")) $("copyIdBtn").onclick = () => copyText(id);
+    if ($("exportHolderBtn")) $("exportHolderBtn").onclick = () => downloadJson(`permcore-${type}-${displayName}.json`, { type, id, name: displayName, nodes });
+    if ($("dupGroupBtn")) $("dupGroupBtn").onclick = () => openDuplicateGroupModal(id, nodes);
+    if ($("delGroupBtn")) $("delGroupBtn").onclick = () => {
+      if (!confirm(t("confirmDeleteGroup", { name: id }))) return;
+      stageOp({ op: "delete_group", name: id });
+      state.groups = state.groups.filter(g => g.name !== id);
+      selected = state.groups[0] ? { type: "group", id: state.groups[0].name } : null;
+      renderSidebar(); renderWorkspace();
+    };
+
+    tabs.innerHTML = [
+      { id: "nodes", label: t("tabNodes"), count: nodes.length },
+      { id: "parents", label: t("tabParents"), count: parents.length },
+      { id: "meta", label: t("tabMeta"), count: metaNodes.length },
+      { id: "actions", label: t("tabActions"), count: actionsLoaded ? actionsCache.length : null }
+    ].map(tb => `<button class="tab ${activeTab === tb.id ? "active" : ""}" data-tab="${tb.id}">
+      <span>${esc(tb.label)}</span>
+      ${tb.count !== null ? `<span class="tab-count">${tb.count}</span>` : ""}
+    </button>`).join("");
+    tabs.querySelectorAll(".tab").forEach(el => el.onclick = () => {
+      activeTab = el.dataset.tab;
+      if (activeTab === "actions" && !actionsLoaded) loadActions();
+      renderWorkspace();
+    });
+
+    if (activeTab === "parents") renderParentsTab(body, type, id, parents);
+    else if (activeTab === "meta") renderMetaTab(body, type, id, nodes, metaNodes, userObj);
+    else if (activeTab === "actions") renderActionsTab(body, type, id, displayName);
+    else renderNodesTab(body, type, id, nodes);
+  }
+
+  function renderTrackWorkspace(hdr, tabs, body) {
+    const track = state.tracks.find(tr => tr.name === selected.id) || { name: selected.id, groups: [] };
+    hdr.innerHTML = `
+      <div class="ws-title-wrap">
+        <div class="holder-badge track">TRK</div>
+        <div>
+          <div class="ws-title"><span>${esc(track.name)}</span><span class="pill">${track.groups.length} ${esc(t("groups"))}</span></div>
+        </div>
+      </div>
+      <div class="ws-actions">
+        <button class="btn sm" id="exportTrackBtn">${esc(t("exportJson"))}</button>
+        <button class="btn sm danger" id="delTrackBtn">${esc(t("deleteTrack"))}</button>
+      </div>`;
+    tabs.innerHTML = "";
+    const groupOptions = state.groups.map(g => `<option value="${esc(g.name)}">${esc(g.name)}</option>`).join("");
+    body.innerHTML = `
+      <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">${esc(t("trackOrder"))}</div>
+      <div class="track-list">
+        ${track.groups.length ? track.groups.map((g, i) => `
+          <div class="track-node">
+            <span class="track-idx">${i + 1}</span>
+            <span>${esc(g)}</span>
+            ${i > 0 ? `<button class="track-ctrl" data-move="${i}" data-dir="-1" title="${esc(t("moveLeftLbl"))}">&larr;</button>` : ""}
+            ${i < track.groups.length - 1 ? `<button class="track-ctrl" data-move="${i}" data-dir="1" title="${esc(t("moveRightLbl"))}">&rarr;</button>` : ""}
+            <button class="track-ctrl rm" data-rm="${i}" title="${esc(t("removeBtn"))}">&times;</button>
+          </div>
+          ${i < track.groups.length - 1 ? `<span class="chain-arrow">&rarr;</span>` : ""}
+        `).join("") : `<span style="color:var(--muted)">${esc(t("trackEmpty"))}</span>`}
+      </div>
+      <div style="display:flex;gap:8px;max-width:420px;">
+        <input class="field" id="trackAddInput" list="trackGroupsList" placeholder="${esc(t("trackAddPh"))}" />
+        <datalist id="trackGroupsList">${groupOptions}</datalist>
+        <button class="btn primary" id="trackAddBtn">${esc(t("appendBtn"))}</button>
+      </div>`;
+
+    $("exportTrackBtn").onclick = () => downloadJson(`permcore-track-${track.name}.json`, track);
+    $("delTrackBtn").onclick = () => {
+      if (!confirm(t("confirmDeleteTrack", { name: track.name }))) return;
+      stageOp({ op: "delete_track", name: track.name });
+      state.tracks = state.tracks.filter(x => x.name !== track.name);
+      selected = state.groups[0] ? { type: "group", id: state.groups[0].name } : null;
+      renderSidebar(); renderWorkspace();
+    };
+    $("trackAddBtn").onclick = () => {
+      const g = $("trackAddInput").value.trim().toLowerCase();
+      if (!g) return;
+      track.groups.push(g);
+      stageOp({ op: "set_track", name: track.name, groups: [...track.groups] });
+    };
+    body.querySelectorAll("[data-rm]").forEach(btn => {
+      btn.onclick = () => {
+        track.groups.splice(Number(btn.dataset.rm), 1);
+        stageOp({ op: "set_track", name: track.name, groups: [...track.groups] });
+      };
+    });
+    body.querySelectorAll("[data-move]").forEach(btn => {
+      btn.onclick = () => {
+        const i = Number(btn.dataset.move), d = Number(btn.dataset.dir), j = i + d;
+        if (j < 0 || j >= track.groups.length) return;
+        const tmp = track.groups[i]; track.groups[i] = track.groups[j]; track.groups[j] = tmp;
+        stageOp({ op: "set_track", name: track.name, groups: [...track.groups] });
+      };
+    });
+  }
+
+  function renderNodesTab(body, type, id, directNodes) {
+    let rows = directNodes.map(n => ({ node: n, origin: null, inherited: false }));
+    let hiddenMetaCount = 0;
+    if (showInherited) {
+      const chain = collectInheritedChain(type, id);
+      const seen = new Set(directNodes.map(n => n.key + "|" + ctxKey(n.contexts)));
+      for (const anc of chain) {
+        const ancNodes = getHolderNodes("group", anc.name);
+        for (const n of ancNodes) {
+          const sig = n.key + "|" + ctxKey(n.contexts);
+          if (!seen.has(sig)) {
+            seen.add(sig);
+            rows.push({ node: n, origin: anc.name, inherited: true });
+          }
+        }
+      }
+    } else {
+      // Hide pure meta clutter unless user toggles show inherited/meta or searches
+      if (!nodeFilter.trim()) {
+        const before = rows.length;
+        rows = rows.filter(r => !r.node.key.startsWith("prefix.") && !r.node.key.startsWith("suffix.") && !r.node.key.startsWith("weight."));
+        hiddenMetaCount = before - rows.length;
+      }
+    }
+
+    const q = nodeFilter.trim().toLowerCase();
+    if (q) {
+      rows = rows.filter(r => {
+        const info = getNodeInfo(r.node.key);
+        const desc = info ? (info[lang] || "") + " " + (info.cmd || "") : "";
+        return r.node.key.toLowerCase().includes(q) ||
+          fmtCtxInput(r.node.contexts).toLowerCase().includes(q) ||
+          desc.toLowerCase().includes(q) ||
+          (r.origin || "").toLowerCase().includes(q);
+      });
+    }
+
+    rows.sort((a, b) => {
+      let va, vb;
+      if (nodeSort.col === "value") { va = a.node.value ? 1 : 0; vb = b.node.value ? 1 : 0; }
+      else if (nodeSort.col === "expiry") { va = a.node.expiry || 9e15; vb = b.node.expiry || 9e15; }
+      else if (nodeSort.col === "contexts") { va = ctxKey(a.node.contexts); vb = ctxKey(b.node.contexts); }
+      else { va = a.node.key; vb = b.node.key; }
+      return (va < vb ? -1 : va > vb ? 1 : 0) * nodeSort.dir;
+    });
+
+    const arrow = (col) => nodeSort.col === col ? `<span class="sort-ind">${nodeSort.dir === 1 ? "▲" : "▼"}</span>` : "";
+    const directRowIds = rows.filter(r => !r.inherited).map(r => encodeURIComponent(r.node.key + "|" + ctxKey(r.node.contexts)));
+    const allChecked = directRowIds.length > 0 && directRowIds.every(k => selectedNodeKeys.has(k));
+
+    body.innerHTML = `
+      <div class="add-panel">
+        <div class="add-bar">
+          <input class="field field-mono" id="nodeKey" list="permSuggestions" placeholder="${esc(t("nodeKeyPh"))}" />
+          <select class="field" id="nodeVal"><option value="true">TRUE</option><option value="false">FALSE</option></select>
+          <input class="field field-mono" id="nodeExp" placeholder="${esc(t("nodeExpPh"))}" />
+          <input class="field field-mono" id="nodeCtx" placeholder="${esc(t("nodeCtxPh"))}" />
+          <button class="btn primary" id="addNodeBtn">${esc(t("addBtn"))}</button>
+        </div>
+        <div class="add-hint" id="addNodeHint"></div>
+      </div>
+
+      <div class="toolbar">
+        <div class="search-wrap">
+          <input class="field field-sm" id="nodeFilterInput" value="${esc(nodeFilter)}" placeholder="${esc(t("filterNodesPh"))}" />
+        </div>
+        <label class="check-label">
+          <input type="checkbox" id="showInheritedChk" ${showInherited ? "checked" : ""} />
+          <span>${esc(t("showInherited"))}</span>
+        </label>
+        <div class="spacer"></div>
+        <span class="pill" ${hiddenMetaCount ? `title="${esc(t("hiddenMetaHint", { n: hiddenMetaCount }))}"` : ""}>${rows.length} / ${directNodes.length} ${esc(t("directOnly"))}${hiddenMetaCount ? ` · +${hiddenMetaCount} meta` : ""}</span>
+      </div>
+
+      <div class="bulk-bar ${selectedNodeKeys.size ? "open" : ""}" id="bulkBar">
+        <strong>${esc(t("selectedCount", { n: selectedNodeKeys.size }))}</strong>
+        <button class="btn sm danger" id="bulkDelBtn">${esc(t("deleteSelected"))}</button>
+        <button class="btn sm ghost" id="bulkClearBtn">${esc(t("clearSelect"))}</button>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:28px;"><input type="checkbox" id="chkAll" ${allChecked ? "checked" : ""} /></th>
+              <th class="sortable" data-sort="key">${esc(t("colNode"))}${arrow("key")}</th>
+              <th class="sortable" data-sort="value" style="width:88px;">${esc(t("colValue"))}${arrow("value")}</th>
+              <th class="sortable" data-sort="expiry" style="width:110px;">${esc(t("colExpiry"))}${arrow("expiry")}</th>
+              <th class="sortable" data-sort="contexts" style="width:150px;">${esc(t("colContexts"))}${arrow("contexts")}</th>
+              <th style="width:112px;text-align:right;">${esc(t("colActions"))}</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows.length ? rows.map(r => {
+              const n = r.node;
+              const sig = encodeURIComponent(n.key + "|" + ctxKey(n.contexts));
+              const info = getNodeInfo(n.key);
+              const desc = info ? info[lang] : "";
+              const checked = selectedNodeKeys.has(sig);
+              return `<tr class="${r.inherited ? "inherited-row" : ""} ${checked ? "selected-row" : ""}">
+                <td>${r.inherited ? "" : `<input type="checkbox" class="row-chk" data-sig="${sig}" ${checked ? "checked" : ""} />`}</td>
+                <td>
+                  <code class="node">${highlightMatch(n.key, q)}</code>
+                  ${r.inherited ? `<span class="node-origin">${esc(t("inheritedFrom", { g: r.origin }))}</span>` : ""}
+                  ${desc ? `<span class="node-desc">${esc(desc)}</span>` : ""}
+                </td>
+                <td>
+                  ${r.inherited
+                    ? `<span class="val-pill readonly ${n.value ? "is-true" : "is-false"}">${n.value ? "TRUE" : "FALSE"}</span>`
+                    : `<button class="val-pill ${n.value ? "is-true" : "is-false"}" data-toggle="${encodeURIComponent(n.key)}" data-tval="${n.value}" data-tctx="${encodeURIComponent(ctxKey(n.contexts))}" data-texp="${n.expiry || ""}">${n.value ? "TRUE" : "FALSE"}</button>`
+                  }
+                </td>
+                <td>${fmtExpiry(n.expiry)}</td>
+                <td>${fmtCtxHtml(n.contexts)}</td>
+                <td style="text-align:right;">
+                  <div class="row-actions">
+                    <button class="btn sm ghost icon" data-copy="${encodeURIComponent(n.key)}" title="${esc(t("copyBtn"))}">
+                      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5" y="5" width="8" height="9" rx="1"/><path d="M3 11V3a1 1 0 011-1h6"/></svg>
+                    </button>
+                    ${!r.inherited ? `
+                      <button class="btn sm ghost icon" data-edit="${encodeURIComponent(JSON.stringify(n))}" title="${esc(t("editBtn"))}">
+                        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 11.5V14h2.5l7.4-7.4-2.5-2.5L2 11.5z"/></svg>
+                      </button>
+                      <button class="btn sm ghost icon danger" data-delnode="${encodeURIComponent(n.key)}" data-delctx="${encodeURIComponent(ctxKey(n.contexts))}" title="${esc(t("removeBtn"))}">
+                        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 4h10M6 4V2.5h4V4M5 4l.5 9.5h5L11 4"/></svg>
+                      </button>
+                    ` : ""}
+                  </div>
+                </td>
+              </tr>`;
+            }).join("") : `<tr><td colspan="6" class="empty"><strong>${esc(t("noNodes"))}</strong>${esc(t("noNodesHint"))}</td></tr>`}
+          </tbody>
+        </table>
+      </div>`;
+
+    // Bind add node description hint
+    const keyInput = $("nodeKey"), hintEl = $("addNodeHint");
+    const updateHint = () => {
+      const k = keyInput.value.trim();
+      const info = getNodeInfo(k);
+      if (k && info) {
+        hintEl.innerHTML = (info.cmd ? `<span class="cmd-pill">${esc(info.cmd)}</span>` : "") + `<span>${esc(info[lang])}</span>`;
+      } else {
+        hintEl.innerHTML = "";
+      }
+    };
+    keyInput.oninput = updateHint;
+    keyInput.onkeydown = (e) => { if (e.key === "Enter") $("addNodeBtn").click(); };
+
+    $("addNodeBtn").onclick = () => {
+      const key = $("nodeKey").value.trim();
+      if (!key) return;
+      const value = $("nodeVal").value === "true";
+      const expiry = parseExpiryInput($("nodeExp").value);
+      const contexts = parseCtxInput($("nodeCtx").value);
+      const node = { key, value, contexts };
+      if (expiry) node.expiry = expiry;
+      stageOp({ op: "set_node", holder_type: type, holder_id: id, node });
+    };
+
+    const filterIn = $("nodeFilterInput");
+    filterIn.oninput = () => {
+      const pos = filterIn.selectionStart;
+      nodeFilter = filterIn.value;
+      renderWorkspace();
+      const nf = $("nodeFilterInput");
+      if (nf) { nf.focus(); try { nf.setSelectionRange(pos, pos); } catch {} }
+    };
+    $("showInheritedChk").onchange = (e) => { showInherited = e.target.checked; renderWorkspace(); };
+
+    body.querySelectorAll("th.sortable").forEach(th => {
+      th.onclick = () => {
+        const col = th.dataset.sort;
+        if (nodeSort.col === col) nodeSort.dir *= -1;
+        else nodeSort = { col, dir: 1 };
+        renderWorkspace();
+      };
+    });
+
+    const chkAll = $("chkAll");
+    if (chkAll) chkAll.onchange = () => {
+      if (chkAll.checked) directRowIds.forEach(k => selectedNodeKeys.add(k));
+      else directRowIds.forEach(k => selectedNodeKeys.delete(k));
+      renderWorkspace();
+    };
+    body.querySelectorAll(".row-chk").forEach(chk => {
+      chk.onchange = () => {
+        if (chk.checked) selectedNodeKeys.add(chk.dataset.sig);
+        else selectedNodeKeys.delete(chk.dataset.sig);
+        renderWorkspace();
+      };
+    });
+    if ($("bulkClearBtn")) $("bulkClearBtn").onclick = () => { selectedNodeKeys.clear(); renderWorkspace(); };
+    if ($("bulkDelBtn")) $("bulkDelBtn").onclick = () => {
+      for (const sig of selectedNodeKeys) {
+        const decoded = decodeURIComponent(sig);
+        const sep = decoded.indexOf("|");
+        const key = decoded.slice(0, sep);
+        const contexts = JSON.parse(decoded.slice(sep + 1) || "{}");
+        pendingOps.push({ op: "remove_node", holder_type: type, holder_id: id, key, contexts });
+      }
+      selectedNodeKeys.clear();
+      updateStageBadge();
+      renderSidebar();
+      renderWorkspace();
+    };
+
+    body.querySelectorAll("[data-toggle]").forEach(btn => {
+      btn.onclick = () => {
+        const key = decodeURIComponent(btn.dataset.toggle);
+        const cur = btn.dataset.tval === "true";
+        const contexts = JSON.parse(decodeURIComponent(btn.dataset.tctx));
+        const node = { key, value: !cur, contexts };
+        if (btn.dataset.texp) node.expiry = Number(btn.dataset.texp);
+        stageOp({ op: "set_node", holder_type: type, holder_id: id, node });
+      };
+    });
+    body.querySelectorAll("[data-copy]").forEach(btn => {
+      btn.onclick = () => copyText(decodeURIComponent(btn.dataset.copy));
+    });
+    body.querySelectorAll("[data-edit]").forEach(btn => {
+      btn.onclick = () => openEditNodeModal(type, id, JSON.parse(decodeURIComponent(btn.dataset.edit)));
+    });
+    bindRemoveButtons(body, type, id);
+  }
+
+  function renderParentsTab(body, type, id, parents) {
+    const chain = collectInheritedChain(type, id);
+    const parentGroups = state.groups
+      .filter(g => !(type === "group" && g.name === id))
+      .sort((a, b) => getGroupWeight(b.name) - getGroupWeight(a.name));
+
+    body.innerHTML = `
+      <div class="add-panel">
+        <div class="add-bar" style="grid-template-columns:1.4fr 1fr 1.2fr auto;">
+          <select class="field" id="parentSel">${parentGroups.map(g => `<option value="${esc(g.name)}">${esc(g.name)} (w:${getGroupWeight(g.name)})</option>`).join("")}</select>
+          <input class="field field-mono" id="parentExp" placeholder="${esc(t("nodeExpPh"))}" />
+          <input class="field field-mono" id="parentCtx" placeholder="${esc(t("nodeCtxPh"))}" />
+          <button class="btn primary" id="parentAddBtn">${esc(t("addParent"))}</button>
+        </div>
+      </div>
+
+      ${chain.length ? `
+        <div class="chain-strip">
+          <strong style="font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin-right:4px;">${esc(t("parentChain"))}:</strong>
+          <span class="chip" style="border-color:var(--cyan);color:var(--cyan);">${esc(type === "user" ? (state.users.find(u => u.uuid === id)?.username || id.slice(0, 8)) : id)}</span>
+          ${chain.map(c => `<span class="chain-arrow">&rarr;</span><span class="chip cmd" style="cursor:pointer;" data-jump-group="${esc(c.name)}">${esc(c.name)} <span style="opacity:.7">w:${c.weight}</span></span>`).join("")}
+        </div>
+      ` : ""}
+
+      <div class="inherit-grid">
+        ${parents.length ? parents.map(p => {
+          const gName = p.key.slice(6);
+          const gWeight = getGroupWeight(gName);
+          const gNodes = getHolderNodes("group", gName).length;
+          return `<div class="inherit-card">
+            <div class="inherit-card-top">
+              <span class="inherit-name" data-jump-group="${esc(gName)}">${esc(gName)}</span>
+              <button class="btn sm ghost danger" data-delnode="${encodeURIComponent(p.key)}" data-delctx="${encodeURIComponent(ctxKey(p.contexts))}">&times;</button>
+            </div>
+            <div class="inherit-meta">
+              <span class="pill">w:${gWeight}</span>
+              <span class="pill">${esc(t("nodesCount", { n: gNodes }))}</span>
+              ${p.expiry ? fmtExpiry(p.expiry) : ""}
+            </div>
+            <div>${fmtCtxHtml(p.contexts)}</div>
+          </div>`;
+        }).join("") : `<div class="empty" style="grid-column:1/-1;">${esc(t("noParents"))}</div>`}
+      </div>`;
+
+    $("parentAddBtn").onclick = () => {
+      const g = $("parentSel").value;
+      if (!g) return;
+      const expiry = parseExpiryInput($("parentExp").value);
+      const contexts = parseCtxInput($("parentCtx").value);
+      const node = { key: "group." + g, value: true, contexts };
+      if (expiry) node.expiry = expiry;
+      stageOp({ op: "set_node", holder_type: type, holder_id: id, node });
+    };
+    body.querySelectorAll("[data-jump-group]").forEach(el => {
+      el.onclick = () => {
+        selected = { type: "group", id: el.dataset.jumpGroup };
+        activeTab = "nodes";
+        renderSidebar(); renderWorkspace();
+      };
+    });
+    bindRemoveButtons(body, type, id);
+  }
+
+  function renderMetaTab(body, type, id, directNodes, metaNodes, userObj) {
+    const chain = collectInheritedChain(type, id);
+    const allEffective = directNodes.slice();
+    for (const anc of chain) {
+      getHolderNodes("group", anc.name).forEach(n => allEffective.push(n));
+    }
+
+    const extract = (prefix) => allEffective
+      .filter(n => n.value && n.key.startsWith(prefix + "."))
+      .map(n => {
+        const m = n.key.match(new RegExp("^" + prefix + "\\.(-?\\d+)\\.(.*)$"));
+        return m ? { p: Number(m[1]), v: m[2] } : null;
+      })
+      .filter(Boolean)
+      .sort((a, b) => b.p - a.p);
+
+    const prefixes = extract("prefix");
+    const suffixes = extract("suffix");
+    const sampleName = userObj?.username || (type === "group" ? id : "Player");
+    const pText = prefixes[0]?.v || "";
+    const sText = suffixes[0]?.v || "";
+
+    body.innerHTML = `
+      <div class="preview-grid">
+        <div class="preview-card">
+          <div class="preview-card-head">${esc(t("chatPreview"))}</div>
+          <div class="preview-box">${renderMcText(pText)}<span style="color:#ffffff">${esc(sampleName)}</span>${renderMcText(sText)}<span style="color:#8b949e">: </span><span style="color:#e6edf3">${esc(t("chatSampleMsg"))}</span></div>
+        </div>
+        <div class="preview-card">
+          <div class="preview-card-head">${esc(t("tabPreview"))}</div>
+          <div class="preview-box">
+            <div class="tablist-mock">
+              <span>${renderMcText(pText)}<span style="color:#ffffff">${esc(sampleName)}</span>${renderMcText(sText)}</span>
+              <span class="ping-bars"><i style="height:4px"></i><i style="height:6px"></i><i style="height:8px"></i><i style="height:10px"></i></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="add-panel">
+        <div class="add-bar" style="grid-template-columns:120px 120px 2fr auto;">
+          <select class="field" id="metaKind">
+            <option value="prefix">prefix</option>
+            <option value="suffix">suffix</option>
+            <option value="meta">meta</option>
+            <option value="weight">weight</option>
+            <option value="displayname">displayname</option>
+          </select>
+          <input class="field field-mono" id="metaKey" value="100" placeholder="${esc(t("metaPriorityPh"))}" />
+          <input class="field field-mono" id="metaVal" placeholder="${esc(t("metaValuePh"))}" />
+          <button class="btn primary" id="metaAddBtn">${esc(t("addBtn"))}</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>${esc(t("colNode"))}</th><th style="width:90px;">${esc(t("colValue"))}</th><th style="width:140px;">${esc(t("colContexts"))}</th><th style="width:80px;text-align:right;">${esc(t("colActions"))}</th></tr></thead>
+          <tbody>
+            ${metaNodes.length ? metaNodes.map(n => `
+              <tr>
+                <td><code class="node">${esc(n.key)}</code></td>
+                <td><span class="val-pill readonly ${n.value ? "is-true" : "is-false"}">${n.value ? "TRUE" : "FALSE"}</span></td>
+                <td>${fmtCtxHtml(n.contexts)}</td>
+                <td style="text-align:right;"><button class="btn sm ghost danger" data-delnode="${encodeURIComponent(n.key)}" data-delctx="${encodeURIComponent(ctxKey(n.contexts))}">${esc(t("removeBtn"))}</button></td>
+              </tr>`).join("") : `<tr><td colspan="4" class="empty">${esc(t("noMeta"))}</td></tr>`}
+          </tbody>
+        </table>
+      </div>`;
+
+    $("metaKind").onchange = () => {
+      const k = $("metaKind").value;
+      $("metaVal").disabled = (k === "weight" || k === "displayname");
+      $("metaKey").placeholder = (k === "weight") ? "100" : (k === "displayname") ? t("displayNamePh") : t("metaPriorityPh");
+    };
+    $("metaAddBtn").onclick = () => {
+      const k = $("metaKind").value;
+      const p = $("metaKey").value.trim();
+      const v = $("metaVal").value;
+      if (!p) return;
+      const key = (k === "weight" || k === "displayname") ? `${k}.${p}` : `${k}.${p}.${v}`;
+      stageOp({ op: "set_node", holder_type: type, holder_id: id, node: { key, value: true, contexts: {} } });
+    };
+    bindRemoveButtons(body, type, id);
+  }
+
+  function renderActionsTab(body, type, id, displayName) {
+    if (!actionsLoaded) {
+      body.innerHTML = `<div class="empty">${esc(t("actionLogLoading"))}</div>`;
+      return;
+    }
+    const targetPrefix = type === "group" ? "group:" : type === "track" ? "track:" : "user:";
+    const matchesHolder = (a) => {
+      const acted = String(a.acted_name || a.target || a.holder || "").toLowerCase();
+      return acted === String(id).toLowerCase() ||
+        acted === String(displayName).toLowerCase() ||
+        acted === (targetPrefix + displayName).toLowerCase() ||
+        acted === (targetPrefix + id).toLowerCase();
+    };
+    const list = (actionScope === "holder" ? actionsCache.filter(matchesHolder) : actionsCache).slice(0, 60);
+    const filterBar = `<div class="toolbar">
+      <div class="view-switch">
+        <button class="view-tab ${actionScope === "all" ? "active" : ""}" data-ascope="all">${esc(t("actionScopeAll"))} (${actionsCache.length})</button>
+        <button class="view-tab ${actionScope === "holder" ? "active" : ""}" data-ascope="holder">${esc(t("actionScopeHolder"))} (${actionsCache.filter(matchesHolder).length})</button>
+      </div>
+    </div>`;
+    if (!list.length) {
+      body.innerHTML = filterBar + `<div class="empty">${esc(t("actionLogEmpty"))}</div>`;
+    } else {
+      body.innerHTML = filterBar + `<div class="table-wrap">${list.map(a => {
+        const ts = Number(a.time ?? a.timestamp ?? a.ts ?? Math.floor(Date.now() / 1000));
+        const actor = a.actor_name || a.actor || a.source || "System";
+        const typeLabel = a.action_type === "G" ? "group:" : a.action_type === "T" ? "track:" : a.action_type === "U" ? "user:" : "";
+        const rawTarget = a.acted_name || a.target || a.holder || "";
+        const target = rawTarget ? (rawTarget.includes(":") ? rawTarget : typeLabel + rawTarget) : "";
+        const desc = a.action || a.description || a.summary || JSON.stringify(a);
+        return `<div class="log-item">
+          <span class="log-actor">${esc(actor)}</span>
+          <span>${target ? `<span class="chip">${esc(target)}</span> ` : ""}${esc(desc)}</span>
+          <span class="log-time" title="${esc(new Date(ts * 1000).toLocaleString())}">${esc(fmtRelativeTime(ts))}</span>
+        </div>`;
+      }).join("")}</div>`;
+    }
+    body.querySelectorAll("[data-ascope]").forEach(btn => {
+      btn.onclick = () => { actionScope = btn.dataset.ascope; renderWorkspace(); };
+    });
+  }
+
+  function bindRemoveButtons(root, type, id) {
+    root.querySelectorAll("[data-delnode]").forEach(btn => {
+      btn.onclick = () => {
+        const key = decodeURIComponent(btn.dataset.delnode);
+        const contexts = JSON.parse(decodeURIComponent(btn.dataset.delctx));
+        stageOp({ op: "remove_node", holder_type: type, holder_id: id, key, contexts });
+      };
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // 10. View 2: Verbose
+  // ---------------------------------------------------------------------------
+  function renderVerbose() {
+    const total = verboseEntries.length;
+    const cTrue = verboseEntries.filter(e => e.result === "TRUE").length;
+    const cFalse = verboseEntries.filter(e => e.result === "FALSE").length;
+    const cUndef = verboseEntries.filter(e => e.result !== "TRUE" && e.result !== "FALSE").length;
+
+    $("verboseStats").innerHTML = [
+      { k: "ALL", lbl: t("totalChecks"), val: total, cls: "" },
+      { k: "TRUE", lbl: "TRUE", val: cTrue, cls: "true" },
+      { k: "FALSE", lbl: "FALSE", val: cFalse, cls: "false" },
+      { k: "UNDEFINED", lbl: "UNDEFINED", val: cUndef, cls: "undef" }
+    ].map(s => `<div class="stat-card ${verboseResult === s.k ? "active" : ""}" data-vstat="${s.k}">
+      <span class="stat-lbl">${esc(s.lbl)}</span>
+      <span class="stat-val ${s.cls}">${s.val}</span>
+    </div>`).join("");
+
+    $("verboseStats").querySelectorAll(".stat-card").forEach(el => {
+      el.onclick = () => { verboseResult = el.dataset.vstat; syncVerbosePills(); renderVerbose(); };
+    });
+
+    $("verbosePauseBtn").textContent = verbosePaused ? t("resumeFeed") : t("pauseFeed");
+    syncVerbosePills();
+
+    const q = verboseFilter.trim().toLowerCase();
+    const filtered = verboseEntries.filter(e => {
+      if (verboseResult === "TRUE" && e.result !== "TRUE") return false;
+      if (verboseResult === "FALSE" && e.result !== "FALSE") return false;
+      if (verboseResult === "UNDEFINED" && (e.result === "TRUE" || e.result === "FALSE")) return false;
+      if (!q) return true;
+      return (e.node || "").toLowerCase().includes(q) ||
+        (e.target || "").toLowerCase().includes(q) ||
+        (e.origin || "").toLowerCase().includes(q) ||
+        (e.processor || "").toLowerCase().includes(q);
+    });
+
+    if (!filtered.length) {
+      $("verboseBody").innerHTML = `<div class="empty"><strong>${esc(t("verboseEmpty"))}</strong>${esc(t("verboseEmptyHint"))}</div>`;
+      return;
+    }
+
+    $("verboseBody").innerHTML = `<div class="table-wrap"><table>
+      <thead>
+        <tr>
+          <th style="width:82px;">${esc(t("colTime"))}</th>
+          <th style="width:120px;">${esc(t("colTarget"))}</th>
+          <th>${esc(t("colNode"))}</th>
+          <th style="width:84px;">${esc(t("colValue"))}</th>
+          <th style="width:150px;">${esc(t("colOrigin"))}</th>
+          <th style="width:130px;">${esc(t("colContexts"))}</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${filtered.slice(0, 200).map((e) => {
+          const idKey = String(e.vid || e.ts);
+          const expanded = verboseExpanded.has(idKey);
+          const vCls = e.result === "TRUE" ? "is-true" : e.result === "FALSE" ? "is-false" : "is-undef";
+          const vLbl = e.result === "TRUE" ? "TRUE" : e.result === "FALSE" ? "FALSE" : "UNDEF";
+          const timeStr = new Date(e.ts > 1e12 ? e.ts : e.ts * 1000).toLocaleTimeString();
+          const info = getNodeInfo(e.node);
+          return `<tr class="verbose-row" data-vex="${esc(idKey)}">
+            <td style="font-family:var(--font-mono);font-size:11px;color:var(--muted);white-space:nowrap;">${esc(timeStr)}</td>
+            <td><span class="chip">${esc(e.target)}</span></td>
+            <td><code class="node">${highlightMatch(e.node, q)}</code></td>
+            <td><span class="val-pill readonly ${vCls}">${vLbl}</span></td>
+            <td style="font-family:var(--font-mono);font-size:11.5px;color:var(--muted);">${esc(e.origin)}${e.processor ? ` <span style="opacity:.6">(${esc(e.processor)})</span>` : ""}</td>
+            <td>${fmtCtxHtml(e.contexts)}</td>
+          </tr>
+          ${expanded ? `<tr class="verbose-detail"><td colspan="6">
+            <div class="trace-grid">
+              <div class="trace-box">
+                <div class="trace-box-title">${esc(t("traceStack"))}</div>
+                <pre class="trace-stack">${esc(e.trace || `${e.target} → ${e.node} = ${e.result} (origin: ${e.origin})`)}</pre>
+              </div>
+              <div class="trace-box">
+                <div class="trace-box-title">${esc(t("nodeInfo"))}</div>
+                <div style="margin-bottom:8px;color:var(--text-dim);">${info ? esc(info[lang]) : esc(t("noCatalogDesc"))}${info?.cmd ? ` <span class="chip cmd">${esc(info.cmd)}</span>` : ""}</div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <button class="btn sm" data-vcopy="${encodeURIComponent(e.node)}">${esc(t("copyBtn"))}</button>
+                  <button class="btn sm primary" data-vgrant="${encodeURIComponent(e.node)}">${esc(t("addToEditor"))}</button>
+                </div>
+              </div>
+            </div>
+          </td></tr>` : ""}`;
+        }).join("")}
+      </tbody>
+    </table></div>`;
+
+    $("verboseBody").querySelectorAll(".verbose-row").forEach(tr => {
+      tr.onclick = () => {
+        const k = tr.dataset.vex;
+        if (verboseExpanded.has(k)) verboseExpanded.delete(k);
+        else verboseExpanded.add(k);
+        renderVerbose();
+      };
+    });
+    $("verboseBody").querySelectorAll("[data-vcopy]").forEach(btn => {
+      btn.onclick = (ev) => { ev.stopPropagation(); copyText(decodeURIComponent(btn.dataset.vcopy)); };
+    });
+    $("verboseBody").querySelectorAll("[data-vgrant]").forEach(btn => {
+      btn.onclick = (ev) => { ev.stopPropagation(); grantNodeToSelected(decodeURIComponent(btn.dataset.vgrant)); };
+    });
+  }
+
+  function syncVerbosePills() {
+    $("verboseResultPills").querySelectorAll("button").forEach(b => {
+      b.classList.toggle("active", b.dataset.vres === verboseResult);
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // 11. View 3: TreeView
+  // ---------------------------------------------------------------------------
+  function buildTreeData() {
+    mergeRegisteredPermissions(state.registered_permissions);
+    const allNodes = new Set(Object.keys(PERM_CATALOG.nodes));
+    for (const k of (state.suggestions || [])) allNodes.add(k);
+    for (const rp of (state.registered_permissions || [])) {
+      if (rp && rp.key) allNodes.add(rp.key);
+    }
+    for (const g of state.groups) (g.nodes || []).forEach(n => allNodes.add(n.key));
+
+    const map = {};
+    for (const key of allNodes) {
+      if (!key || key.startsWith("prefix.") || key.startsWith("suffix.") || key.startsWith("weight.") || key.startsWith("group.")) continue;
+      const dot = key.indexOf(".");
+      const ns = key === "*" ? "wildcard" : (dot > 0 ? key.slice(0, dot) : "wildcard");
+      if (!map[ns]) map[ns] = [];
+      map[ns].push(key);
+    }
+    const groups = Object.keys(map).sort().map(ns => ({
+      ns,
+      info: getNsInfo(ns),
+      nodes: map[ns].sort()
+    }));
+    return groups;
+  }
+
+  function renderTreeView() {
+    const allGroups = buildTreeData();
+    const totalNodes = allGroups.reduce((sum, g) => sum + g.nodes.length, 0);
+    $("treeStatsPill").textContent = `${allGroups.length} ns / ${totalNodes} nodes`;
+
+    $("treeNsChips").innerHTML = `<button class="ns-chip ${treeNsFilter === "ALL" ? "active" : ""}" data-ns="ALL">${esc(t("allNs"))} (${allGroups.length})</button>` +
+      allGroups.map(g => `<button class="ns-chip ${treeNsFilter === g.ns ? "active" : ""}" data-ns="${esc(g.ns)}">${esc(g.ns)} <span style="opacity:.65">${g.nodes.length}</span></button>`).join("");
+
+    $("treeNsChips").querySelectorAll(".ns-chip").forEach(btn => {
+      btn.onclick = () => {
+        treeNsFilter = btn.dataset.ns;
+        if (treeNsFilter !== "ALL") treeExpanded.add(treeNsFilter);
+        renderTreeView();
+      };
+    });
+
+    const q = treeFilter.trim().toLowerCase();
+    const filteredGroups = allGroups.map(g => {
+      if (treeNsFilter !== "ALL" && g.ns !== treeNsFilter) return null;
+      const nsText = `${g.ns} ${g.info?.cmd || ""} ${g.info?.[lang] || ""}`.toLowerCase();
+      const nodes = g.nodes.filter(k => {
+        if (!q) return true;
+        const ni = getNodeInfo(k);
+        return k.toLowerCase().includes(q) ||
+          nsText.includes(q) ||
+          (ni && ((ni[lang] || "").toLowerCase().includes(q) || (ni.cmd || "").toLowerCase().includes(q)));
+      });
+      if (!nodes.length) return null;
+      return { ns: g.ns, info: g.info, nodes };
+    }).filter(Boolean);
+
+    const filteredNodesCount = filteredGroups.reduce((sum, g) => sum + g.nodes.length, 0);
+    $("treeStatsPill").textContent = (q || treeNsFilter !== "ALL")
+      ? `${filteredGroups.length}/${allGroups.length} ns · ${filteredNodesCount}/${totalNodes} nodes`
+      : `${allGroups.length} ns / ${totalNodes} nodes`;
+
+    if (!filteredGroups.length) {
+      $("treeBody").innerHTML = `<div class="empty">${esc(t("treeEmpty"))}</div>`;
+      return;
+    }
+
+    $("treeBody").innerHTML = filteredGroups.map(g => {
+      const isOpen = !!q || treeNsFilter !== "ALL" || treeExpanded.has(g.ns);
+      return `<div class="tree-group ${isOpen ? "open" : ""}" data-tgroup="${esc(g.ns)}">
+        <div class="tree-group-head">
+          <div class="tree-group-left">
+            <svg class="tree-caret" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3l5 5-5 5"/></svg>
+            <span class="tree-ns-name">${highlightMatch(g.ns, q)}.*</span>
+            ${g.info?.cmd ? `<span class="chip cmd">${esc(g.info.cmd)}</span>` : ""}
+            ${g.info ? `<span class="tree-ns-desc">${esc(g.info[lang])}</span>` : ""}
+          </div>
+          <div class="tree-group-right">
+            <span class="pill">${g.nodes.length}</span>
+          </div>
+        </div>
+        <div class="tree-children">
+          ${g.nodes.map(k => {
+            const ni = getNodeInfo(k);
+            const desc = ni ? ni[lang] : "";
+            return `<div class="tree-leaf">
+              <div class="tree-leaf-main">
+                <div class="tree-leaf-key">
+                  <code class="node">${highlightMatch(k, q)}</code>
+                  ${ni?.cmd && ni.cmd !== g.info?.cmd ? `<span class="chip">${esc(ni.cmd)}</span>` : ""}
+                </div>
+                ${desc ? `<div class="tree-leaf-desc">${highlightMatch(desc, q)}</div>` : ""}
+              </div>
+              <div class="tree-leaf-actions">
+                <button class="btn sm" data-tcopy="${encodeURIComponent(k)}">${esc(t("copyBtn"))}</button>
+                <button class="btn sm primary" data-tgrant="${encodeURIComponent(k)}">${esc(t("grantBtn"))}</button>
+              </div>
+            </div>`;
+          }).join("")}
+        </div>
+      </div>`;
+    }).join("");
+
+    $("treeBody").querySelectorAll(".tree-group-head").forEach(head => {
+      head.onclick = () => {
+        const grp = head.parentElement;
+        const ns = grp.dataset.tgroup;
+        if (grp.classList.contains("open")) { grp.classList.remove("open"); treeExpanded.delete(ns); }
+        else { grp.classList.add("open"); treeExpanded.add(ns); }
+      };
+    });
+    $("treeBody").querySelectorAll("[data-tcopy]").forEach(btn => {
+      btn.onclick = () => copyText(decodeURIComponent(btn.dataset.tcopy));
+    });
+    $("treeBody").querySelectorAll("[data-tgrant]").forEach(btn => {
+      btn.onclick = () => grantNodeToSelected(decodeURIComponent(btn.dataset.tgrant));
+    });
+  }
+
+  function grantNodeToSelected(nodeKey) {
+    if (!selected || selected.type === "track") {
+      toast(t("needHolderToast"), "err");
+      return;
+    }
+    stageOp({ op: "set_node", holder_type: selected.type, holder_id: selected.id, node: { key: nodeKey, value: true, contexts: {} } });
+    const holderName = selected.type === "user"
+      ? (state.users.find(u => u.uuid === selected.id)?.username || selected.id.slice(0, 8))
+      : selected.id;
+    toast(t("grantedToast", { node: nodeKey, holder: holderName }), "ok");
+  }
+
+  // ---------------------------------------------------------------------------
+  // 12. Modals (Diff Viewer, Create Group/Track, Edit Node, Import Verbose)
+  // ---------------------------------------------------------------------------
+  function openModal(id) { $(id).classList.add("open"); }
+  function closeModal(id) { $(id).classList.remove("open"); }
+
+  function setDiffModalMode(mode) {
+    // mode: 'review' | 'staged'
+    const staged = mode === "staged";
+    $("diffTitle").textContent = staged ? t("stagedTitle") : t("diffTitle");
+    $("discardBtn").style.display = staged ? "none" : "";
+    $("diffCancelBtn").style.display = staged ? "none" : "";
+    $("stageConfirmBtn").style.display = staged ? "none" : "";
+    $("diffDoneBtn").style.display = staged ? "" : "none";
+  }
+
+  function openDiffModal() {
+    setDiffModalMode("review");
+    const body = $("diffBody");
+    if (!pendingOps.length) {
+      body.innerHTML = `<div class="empty">${esc(t("diffEmpty"))}</div>`;
+    } else {
+      body.innerHTML = pendingOps.map(op => {
+        if (op.op === "set_node") {
+          const exp = op.node.expiry ? ` exp:${op.node.expiry}` : "";
+          const ctx = Object.keys(op.node.contexts || {}).length ? ` (${fmtCtxInput(op.node.contexts)})` : "";
+          return `<div class="diff-row diff-add"><span class="diff-tag">${esc(t("diffTagAdd"))}</span><span>[${esc(op.holder_type)}:${esc(op.holder_id)}]</span> <code>${esc(op.node.key)}</code> = <strong>${op.node.value}</strong>${esc(exp + ctx)}</div>`;
+        }
+        if (op.op === "remove_node") {
+          const ctx = Object.keys(op.contexts || {}).length ? ` (${fmtCtxInput(op.contexts)})` : "";
+          return `<div class="diff-row diff-remove"><span class="diff-tag">${esc(t("diffTagRemove"))}</span><span>[${esc(op.holder_type)}:${esc(op.holder_id)}]</span> <code>${esc(op.key)}</code>${esc(ctx)}</div>`;
+        }
+        if (op.op === "create_group") return `<div class="diff-row diff-add"><span class="diff-tag">${esc(t("diffTagCreate"))}</span>group <code>${esc(op.name)}</code></div>`;
+        if (op.op === "delete_group") return `<div class="diff-row diff-remove"><span class="diff-tag">${esc(t("diffTagDelete"))}</span>group <code>${esc(op.name)}</code></div>`;
+        if (op.op === "set_track") return `<div class="diff-row diff-modify"><span class="diff-tag">${esc(t("diffTagTrack"))}</span><code>${esc(op.name)}</code> = [${(op.groups || []).map(esc).join(" → ")}]</div>`;
+        if (op.op === "delete_track") return `<div class="diff-row diff-remove"><span class="diff-tag">${esc(t("diffTagDelete"))}</span>track <code>${esc(op.name)}</code></div>`;
+        return `<div class="diff-row diff-modify"><span class="diff-tag">${esc(t("diffTagModify"))}</span>${esc(JSON.stringify(op))}</div>`;
+      }).join("");
+    }
+    $("stageConfirmBtn").disabled = !pendingOps.length;
+    openModal("diffModal");
+  }
+
+  function showGenericModal(title, bodyHtml, footHtml) {
+    $("genericModalTitle").textContent = title;
+    $("genericModalBody").innerHTML = bodyHtml;
+    $("genericModalFoot").innerHTML = footHtml;
+    openModal("genericModal");
+  }
+
+  function openCreateGroupModal() {
+    showGenericModal(
+      t("newGroup"),
+      `<div class="form-group"><label>${esc(t("groupNameLbl"))}</label><input class="field field-mono" id="gmName" placeholder="vip_plus" /></div>
+       <div class="form-group"><label>${esc(t("groupWeightLbl"))}</label><input class="field field-mono" id="gmWeight" type="number" value="50" /></div>`,
+      `<button class="btn" data-close="genericModal">${esc(t("cancelBtn"))}</button>
+       <button class="btn primary" id="gmConfirm">${esc(t("createBtn"))}</button>`
+    );
+    setTimeout(() => $("gmName")?.focus(), 40);
+    $("gmConfirm").onclick = () => {
+      const name = ($("gmName").value || "").trim().toLowerCase().replace(/\s+/g, "_");
+      const weight = Number($("gmWeight").value) || 0;
+      if (!name) return;
+      if (!state.groups.some(g => g.name === name)) {
+        state.groups.push({ name, weight, nodes: weight ? [{ key: `weight.${weight}`, value: true, contexts: {} }] : [] });
+      }
+      stageOp({ op: "create_group", name });
+      if (weight) stageOp({ op: "set_node", holder_type: "group", holder_id: name, node: { key: `weight.${weight}`, value: true, contexts: {} } });
+      selected = { type: "group", id: name };
+      activeTab = "nodes";
+      closeModal("genericModal");
+      renderSidebar(); renderWorkspace();
+    };
+  }
+
+  function openDuplicateGroupModal(srcName, srcNodes) {
+    showGenericModal(
+      `${t("duplicateGroup")}: ${srcName}`,
+      `<div class="form-group"><label>${esc(t("groupNameLbl"))}</label><input class="field field-mono" id="gmDupName" value="${esc(srcName)}_copy" /></div>`,
+      `<button class="btn" data-close="genericModal">${esc(t("cancelBtn"))}</button>
+       <button class="btn primary" id="gmDupConfirm">${esc(t("createBtn"))}</button>`
+    );
+    setTimeout(() => $("gmDupName")?.focus(), 40);
+    $("gmDupConfirm").onclick = () => {
+      const name = ($("gmDupName").value || "").trim().toLowerCase().replace(/\s+/g, "_");
+      if (!name || state.groups.some(g => g.name === name)) return;
+      state.groups.push({ name, weight: getGroupWeight(srcName), nodes: srcNodes.map(n => Object.assign({}, n)) });
+      stageOp({ op: "create_group", name });
+      for (const n of srcNodes) {
+        pendingOps.push({ op: "set_node", holder_type: "group", holder_id: name, node: Object.assign({}, n) });
+      }
+      selected = { type: "group", id: name };
+      updateStageBadge();
+      closeModal("genericModal");
+      renderSidebar(); renderWorkspace();
+    };
+  }
+
+  function openCreateTrackModal() {
+    showGenericModal(
+      t("newTrack"),
+      `<div class="form-group"><label>${esc(t("trackNameLbl"))}</label><input class="field field-mono" id="gmTrackName" placeholder="donor" /></div>`,
+      `<button class="btn" data-close="genericModal">${esc(t("cancelBtn"))}</button>
+       <button class="btn primary" id="gmTrackConfirm">${esc(t("createBtn"))}</button>`
+    );
+    setTimeout(() => $("gmTrackName")?.focus(), 40);
+    $("gmTrackConfirm").onclick = () => {
+      const name = ($("gmTrackName").value || "").trim().toLowerCase().replace(/\s+/g, "_");
+      if (!name) return;
+      if (!state.tracks.some(tr => tr.name === name)) state.tracks.push({ name, groups: [] });
+      stageOp({ op: "set_track", name, groups: [] });
+      selected = { type: "track", id: name };
+      closeModal("genericModal");
+      renderSidebar(); renderWorkspace();
+    };
+  }
+
+  function openEditNodeModal(type, id, node) {
+    showGenericModal(
+      t("editNodeTitle"),
+      `<div class="form-group"><label>${esc(t("nodeKeyLbl"))}</label><input class="field field-mono" id="emKey" value="${esc(node.key)}" /></div>
+       <div class="form-group"><label>${esc(t("valueLbl"))}</label><select class="field" id="emVal"><option value="true" ${node.value ? "selected" : ""}>TRUE</option><option value="false" ${!node.value ? "selected" : ""}>FALSE</option></select></div>
+       <div class="form-group"><label>${esc(t("expiryLbl"))}</label><input class="field field-mono" id="emExp" value="${node.expiry || ""}" placeholder="7d, 2h30m..." /></div>
+       <div class="form-group"><label>${esc(t("contextsLbl"))}</label><input class="field field-mono" id="emCtx" value="${esc(fmtCtxInput(node.contexts))}" placeholder="world=world server=s1" /></div>`,
+      `<button class="btn" data-close="genericModal">${esc(t("cancelBtn"))}</button>
+       <button class="btn primary" id="emSave">${esc(t("saveBtn"))}</button>`
+    );
+    $("emSave").onclick = () => {
+      const newKey = $("emKey").value.trim();
+      if (!newKey) return;
+      const newVal = $("emVal").value === "true";
+      const newExp = parseExpiryInput($("emExp").value);
+      const newCtx = parseCtxInput($("emCtx").value);
+      if (newKey !== node.key || ctxKey(newCtx) !== ctxKey(node.contexts)) {
+        pendingOps.push({ op: "remove_node", holder_type: type, holder_id: id, key: node.key, contexts: normCtx(node.contexts) });
+      }
+      const nextNode = { key: newKey, value: newVal, contexts: newCtx };
+      if (newExp) nextNode.expiry = newExp;
+      pendingOps.push({ op: "set_node", holder_type: type, holder_id: id, node: nextNode });
+      updateStageBadge();
+      closeModal("genericModal");
+      renderSidebar(); renderWorkspace();
+    };
+  }
+
+  function openImportVerboseModal() {
+    showGenericModal(
+      t("importVerboseTitle"),
+      `<div class="form-group"><label>${esc(t("importVerboseHint"))}</label><textarea class="field" id="ivText" placeholder='[{"target":"Steve","node":"adminsuite.fly","result":"TRUE","origin":"group:admin"}]'></textarea></div>`,
+      `<button class="btn" data-close="genericModal">${esc(t("cancelBtn"))}</button>
+       <button class="btn primary" id="ivConfirm">${esc(t("importJson"))}</button>`
+    );
+    $("ivConfirm").onclick = () => {
+      try {
+        const parsed = JSON.parse($("ivText").value);
+        const arr = Array.isArray(parsed) ? parsed : (parsed.entries || parsed.events || parsed.checks || []);
+        if (!Array.isArray(arr)) throw new Error("Expected JSON array");
+        const mapped = tagVerbose(arr.map(e => ({
+          ts: e.ts || e.timestamp || Date.now(),
+          target: e.target || e.user || e.who || "unknown",
+          target_type: e.target_type || "user",
+          node: e.node || e.permission || e.key || "",
+          result: String(e.result ?? e.value ?? "UNDEFINED").toUpperCase(),
+          origin: e.origin || e.source || "import",
+          processor: e.processor || e.cause || "json",
+          contexts: e.contexts || {},
+          trace: e.trace || ""
+        })));
+        verboseEntries = mapped.concat(verboseEntries);
+        closeModal("genericModal");
+        renderVerbose();
+        toast(t("importedCount", { n: mapped.length }), "ok");
+      } catch (e) {
+        toast(t("invalidJson") + e.message, "err");
+      }
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // 13. Event Wiring
+  // ---------------------------------------------------------------------------
+  function closeMobileSidebar() {
+    $("sidebarEl").classList.remove("mobile-open");
+    $("sidebarScrim").classList.remove("open");
+  }
+
+  $("mobileMenuBtn").onclick = () => {
+    $("sidebarEl").classList.toggle("mobile-open");
+    $("sidebarScrim").classList.toggle("open");
+  };
+  $("sidebarScrim").onclick = closeMobileSidebar;
+
+  document.querySelectorAll(".view-tab[data-view]").forEach(btn => {
+    btn.onclick = () => switchView(btn.dataset.view);
+  });
+
+  document.querySelectorAll(".lang-btn").forEach(btn => {
+    btn.onclick = () => {
+      lang = btn.dataset.lang;
+      safeSet(_ls, "pc_lang", lang);
+      applyI18n();
+      renderAll();
+    };
+  });
+
+  $("themeBtn").onclick = () => {
+    theme = theme === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = theme;
+    safeSet(_ls, "pc_theme", theme);
+    updateThemeIcon();
+  };
+
+  $("reloadBtn").onclick = () => loadState(true);
+  $("dismissErrBtn").onclick = () => showErr("");
+  $("saveBtn").onclick = openDiffModal;
+
+  $("discardBtn").onclick = () => {
+    pendingOps = [];
+    selectedNodeKeys.clear();
+    updateStageBadge();
+    closeModal("diffModal");
+    loadState();
+  };
+
+  $("stageConfirmBtn").onclick = async () => {
+    const count = pendingOps.length;
+    if (!count) return;
+    if (demoMode) {
+      const fakeCode = "DEMO-" + Math.random().toString(36).slice(2, 8).toUpperCase();
+      const cmd = `/pc applyedits ${fakeCode}`;
+      $("diffBody").innerHTML = `
+        <div style="margin-bottom:8px;color:var(--accent);font-weight:700;">${esc(t("stagedOk", { n: count }))}</div>
+        <div style="font-size:12.5px;">${esc(t("stagedRunCmd"))}</div>
+        <div class="cmd-box"><span style="flex:1">${esc(cmd)}</span><button class="btn primary sm" id="copyCmdBtn">${esc(t("copyBtn"))}</button></div>
+        <div style="margin-top:10px;font-size:11.5px;color:var(--warn);">${esc(t("stagedDemoNote"))}</div>`;
+      $("copyCmdBtn").onclick = () => copyText(cmd);
+      setDiffModalMode("staged");
+      pendingOps = [];
+      updateStageBadge();
+      renderSidebar(); renderWorkspace();
+      return;
+    }
+
+    try {
+      const res = await api("/api/stage", {
+        method: "POST",
+        body: JSON.stringify({ base_revision: state.revision, operations: pendingOps })
+      });
+      const cmd = `/pc applyedits ${res.code}`;
+      const diffCount = Array.isArray(res.diff) ? res.diff.length : count;
+      $("diffBody").innerHTML = `
+        <div style="margin-bottom:8px;color:var(--accent);font-weight:700;">${esc(t("stagedOk", { n: diffCount }))}</div>
+        <div style="font-size:12.5px;">${esc(t("stagedRunCmd"))}</div>
+        <div class="cmd-box"><span style="flex:1">${esc(cmd)}</span><button class="btn primary sm" id="copyCmdBtn">${esc(t("copyBtn"))}</button></div>
+        <div style="margin-top:10px;font-size:11.5px;color:var(--muted);">${esc(t("baseRev"))}: ${esc(res.base_revision)} &bull; ${esc(t("expiresAt"))}: ${esc(new Date((res.expires_at || 0) * 1000).toLocaleString())}</div>`;
+      $("copyCmdBtn").onclick = () => copyText(cmd);
+      setDiffModalMode("staged");
+      pendingOps = [];
+      updateStageBadge();
+    } catch (e) {
+      const msg = e.status === 409 ? t("stageConflict") : (t("stageFailed") + e.message);
+      $("diffBody").innerHTML = `<div class="diff-row diff-remove"><span class="diff-tag">${esc(t("diffTagError"))}</span><span>${esc(msg)}</span></div>`;
+    }
+  };
+
+  // Delegate modal close buttons + backdrop clicks
+  document.addEventListener("click", (e) => {
+    const closeTarget = e.target.closest("[data-close]");
+    if (closeTarget) closeModal(closeTarget.dataset.close);
+    if (e.target.classList.contains("modal-backdrop")) closeModal(e.target.id);
+  });
+
+  // Connect screen actions
+  $("connectTokenBtn").onclick = () => {
+    const tok = $("tokenInput").value.trim();
+    if (!tok) { toast(t("tokenEmptyErr"), "err"); return; }
+    TOKEN = tok;
+    demoMode = false;
+    safeSet(_ss, "pc_token", tok);
+    updateDemoBanner();
+    loadState(true);
+    connectWs();
+  };
+  $("tokenInput").onkeydown = (e) => { if (e.key === "Enter") $("connectTokenBtn").click(); };
+  $("startDemoBtn").onclick = enableDemoMode;
+  $("demoConnectBtn").onclick = () => {
+    demoMode = false;
+    updateDemoBanner();
+    showConnectScreen("");
+    setTimeout(() => $("tokenInput")?.focus(), 40);
+  };
+
+  // Sidebar search
+  $("sideSearch").oninput = () => {
+    renderSidebar();
+    searchRemoteUsers($("sideSearch").value.trim());
+  };
+
+  // Verbose controls
+  $("verboseSearch").oninput = () => { verboseFilter = $("verboseSearch").value; renderVerbose(); };
+  $("verboseResultPills").querySelectorAll("button").forEach(btn => {
+    btn.onclick = () => { verboseResult = btn.dataset.vres; renderVerbose(); };
+  });
+  $("verbosePauseBtn").onclick = () => { verbosePaused = !verbosePaused; renderVerbose(); };
+  $("verboseDemoBtn").onclick = () => { verboseEntries = buildDemoVerbose().concat(verboseEntries); renderVerbose(); };
+  $("verboseImportBtn").onclick = openImportVerboseModal;
+  $("verboseExportBtn").onclick = () => downloadJson("permcore-verbose.json", verboseEntries);
+  $("verboseClearBtn").onclick = () => { verboseEntries = []; verboseExpanded.clear(); renderVerbose(); };
+
+  // TreeView controls
+  $("treeSearch").oninput = () => { treeFilter = $("treeSearch").value; renderTreeView(); };
+  $("treeExpandAll").onclick = () => { buildTreeData().forEach(g => treeExpanded.add(g.ns)); renderTreeView(); };
+  $("treeCollapseAll").onclick = () => { treeExpanded.clear(); treeNsFilter = "ALL"; renderTreeView(); };
+
+  // Global keyboard shortcuts
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      closeModal("diffModal");
+      closeModal("genericModal");
+      closeMobileSidebar();
+      return;
+    }
+    const tag = (document.activeElement?.tagName || "").toLowerCase();
+    if (e.key === "/" && tag !== "input" && tag !== "textarea" && tag !== "select") {
+      e.preventDefault();
+      if (activeView === "editor") $("sideSearch").focus();
+      else if (activeView === "verbose") $("verboseSearch").focus();
+      else if (activeView === "treeview") $("treeSearch").focus();
+    }
+  });
+
+  // Boot
+  applyI18n();
+  refreshSuggestions();
+  if (TOKEN) {
+    loadState();
+    connectWs();
+  } else {
+    showConnectScreen("");
+  }
+})();
+</script>
+</body>
+</html>

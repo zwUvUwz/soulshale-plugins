@@ -1,0 +1,9 @@
+id = "chunkforge"
+name = "ChunkForge"
+version = "0.1.0"
+description = "1:1 native Rust chunk pre-generation and trim plugin (replaces Chunky)."
+api = "1.3"
+library = "chunkforge"
+threading = "concurrent"
+uses = ["files"]
+sleep-safe = true

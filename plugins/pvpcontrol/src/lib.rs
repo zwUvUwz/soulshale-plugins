@@ -1,0 +1,837 @@
+//! `pvpcontrol` — 1:1 native Rust Soulshale replacement for `PvPManager-4.1.71.jar`.
+//!
+//! Features:
+//! - Direct compatibility with sibling `../PvPManager/` (`config.yml`, `messages.properties`,
+//!   `plugin-hooks.yml`, `database.db` SQLite WAL with exact `pmr_users`, `pmr_version`, `pmr_worlds` schema).
+//! - Combat tagging with actionbar countdown, command blocking, fly/elytra/gamemode cancellation,
+//!   block-place/break blocking, and anti-combat-log punishment + `combatlogs.log` logging.
+//! - Per-player `/pvp` toggle with cooldown & per-world `pmr_worlds` (`pvp`/`forcepvp`) rules.
+//! - Persistent newbie protection (`newbie`, `newbie_timeleft`) & `/newbie disable`.
+//! - Kills/deaths/killstreak tracking, KDR calculation, anti-kill-abuse detection, and optional
+//!   Vault economy reward/penalty via `soulshale_plugin::services::Economy`.
+//! - Full `/pvp`, `/pvpinfo`, `/pvpstatus`, `/newbie`, `/pvptag`, `/pvpoverride`, `/pvplist`, `/pm` suite.
+//! - `%pvpmanager_*%` placeholders & `pvpcontrol.v1` C-ABI service.
+
+pub mod commands;
+pub mod config;
+pub mod engine;
+pub mod placeholders;
+pub mod service;
+pub mod storage;
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use parking_lot::Mutex;
+use soulshale_plugin::prelude::*;
+use soulshale_plugin::scheduler::TaskId;
+use soulshale_plugin::services::Economy;
+
+use crate::commands::{
+    PERM_ADMIN, PERM_EXEMPT_ALL, PERM_EXEMPT_BLOCKCMD, PERM_EXEMPT_TAG, PERM_NOCOMBATLOG, send_msg,
+};
+use crate::config::colorize_legacy;
+use crate::engine::{AttackDenyReason, KillAbuseVerdict, PvpEngine, now_ms};
+
+/// Plugin identifier matching `plugin.toml`.
+pub const PLUGIN_ID: &str = "pvpcontrol";
+
+/// Main concurrent plugin handle for `pvpcontrol`.
+#[derive(Debug)]
+pub struct PvPControl {
+    /// Core thread-safe PvP engine.
+    pub engine: Arc<PvpEngine>,
+    /// Periodic 1-second (20-tick) scheduler driving combat tag actionbar and expiry.
+    tick_task: Mutex<Option<TaskId>>,
+}
+
+impl ConcurrentPlugin for PvPControl {
+    fn load(load: &mut Load<Self, soulshale_plugin::Concurrent>) -> Result<Self> {
+        let data_dir =
+            soulshale_plugin::data_dir().unwrap_or_else(|_| PathBuf::from("plugins/pvpcontrol"));
+        let engine = Arc::new(PvpEngine::new(data_dir)?);
+
+        commands::register_permissions(load)?;
+        commands::register_commands(load)?;
+        register_events(load)?;
+
+        service::set_global_engine(Arc::clone(&engine));
+        service::provide()?;
+
+        Ok(Self {
+            engine,
+            tick_task: Mutex::new(None),
+        })
+    }
+
+    fn enable(&self, _ctx: &Ctx<'_>) -> Result<()> {
+        abi_support::perms::register_perm_meta("pvpmanager.user", "Quyền người dùng PvPControl cơ bản", "Basic PvPControl user permission", "/pvpc", 1);
+        abi_support::perms::register_perm_meta("pvpmanager.pvpstatus.change", "Tự bật/tắt trạng thái PvP của bản thân", "Toggle your own PvP status", "/pvp", 1);
+        abi_support::perms::register_perm_meta("pvpmanager.nocombatlog", "Không bị phạt khi thoát game lúc đang giao tranh", "Bypass combat logout penalty", "/pvpc", 2);
+        abi_support::perms::register_perm_meta("pvpmanager.exempt.*", "Miễn trừ toàn bộ giới hạn PvPControl", "Exempt from all PvPControl restrictions", "/pvpc", 2);
+        abi_support::perms::register_perm_meta("pvpmanager.exempt.cooldown", "Miễn thời gian chờ đổi trạng thái PvP", "Exempt from PvP toggle cooldown", "/pvpc", 2);
+        abi_support::perms::register_perm_meta("pvpmanager.exempt.tag", "Không bị gắn thẻ giao tranh (combat tag)", "Exempt from combat tagging", "/pvpc", 2);
+        abi_support::perms::register_perm_meta("pvpmanager.exempt.blockcmd", "Không bị chặn lệnh khi đang giao tranh", "Exempt from blocked commands in combat", "/pvpc", 2);
+        abi_support::perms::register_perm_meta("pvpmanager.admin", "Quyền quản trị PvPControl", "Administer PvPControl", "/pvpc", 2);
+        abi_support::perms::register_perm_meta("pvpmanager.reload", "Tải lại cấu hình PvPControl", "Reload PvPControl configuration", "/pvpc", 2);
+        for warn in self.engine.warnings() {
+            soulshale_plugin::warn!("{PLUGIN_ID}: {warn}");
+        }
+        if let Err(err) = placeholders::register(Arc::clone(&self.engine)) {
+            soulshale_plugin::debug!("{PLUGIN_ID}: placeholder registration skipped: {err}");
+        }
+
+        let engine_for_tick = Arc::clone(&self.engine);
+        let task_id = scheduler::every(Owner::Global, 20, 20, move |_ctx| {
+            on_second_tick(&engine_for_tick);
+            Ok(())
+        })?;
+        *self.tick_task.lock() = Some(task_id);
+
+        let users = self.engine.store().count_users().unwrap_or(0);
+        soulshale_plugin::info!(
+            "{PLUGIN_ID} v{} enabled (dir={}, db_users={}, tag={}s, newbie={}s, service={})",
+            env!("CARGO_PKG_VERSION"),
+            self.engine.config_dir().display(),
+            users,
+            self.engine.config().combat_tag_time_secs,
+            self.engine.config().newbie_time_secs,
+            service::SERVICE_PVPCONTROL_V1,
+        );
+        Ok(())
+    }
+
+    fn disable(&self, _ctx: &Ctx<'_>) -> Result<()> {
+        if let Some(task) = self.tick_task.lock().take() {
+            let _ = task.cancel();
+        }
+        let _ = placeholders::unregister();
+        let _ = service::withdraw();
+        service::clear_global_engine();
+        self.engine.shutdown(now_ms());
+        Ok(())
+    }
+}
+
+fn on_second_tick(engine: &PvpEngine) {
+    let now = now_ms();
+    let cfg = engine.config();
+
+    if cfg.action_bar.enabled {
+        for (uuid, tag) in engine.active_tags(now) {
+            let bar = engine.format_actionbar(&tag, now);
+            let _ = Player::new(uuid).action_bar(Text::legacy(&colorize_legacy(&bar)));
+        }
+    }
+
+    let (expired_tags, expired_newbies) = engine.tick(now);
+    for (uuid, _tag) in expired_tags {
+        send_msg(engine, Some(uuid), None, "Out_Of_Combat", &[]);
+        send_msg(engine, Some(uuid), None, "Out_Of_Combat_ActionBar", &[]);
+    }
+    for uuid in expired_newbies {
+        send_msg(engine, Some(uuid), None, "Newbie_Protection_End", &[]);
+    }
+}
+
+fn resolve_world_name(handle: soulshale_abi::WorldHandle) -> String {
+    let mut name = String::new();
+    let _ = World(handle).info(|info| {
+        if !info.folder.ptr.is_null() && info.folder.len > 0 {
+            // SAFETY: Host guarantees `info.folder` bytes are valid for the duration of this closure.
+            let bytes = unsafe { std::slice::from_raw_parts(info.folder.ptr, info.folder.len) };
+            if let Ok(s) = std::str::from_utf8(bytes) {
+                name = s.to_owned();
+            }
+        }
+    });
+    if name.is_empty() {
+        "world".to_owned()
+    } else {
+        name
+    }
+}
+
+fn is_exempt(uuid: Uuid, node: &str) -> bool {
+    let p = Player::new(uuid);
+    p.has_permission(node).unwrap_or(false)
+        || p.has_permission(PERM_EXEMPT_ALL).unwrap_or(false)
+        || p.has_permission(PERM_ADMIN).unwrap_or(false)
+}
+
+fn register_events(load: &mut Load<PvPControl, soulshale_plugin::Concurrent>) -> Result<()> {
+    load.on::<event::PlayerJoin>()
+        .priority(Priority::MONITOR)
+        .handle(|plugin, _ctx, ev| {
+            let world_name = resolve_world_name(ev.world());
+            let (show_newbie, rem_ms) =
+                plugin
+                    .engine
+                    .on_player_join(ev.player(), ev.name(), &world_name, now_ms());
+            if show_newbie && rem_ms > 0 {
+                let secs = u64::try_from((rem_ms + 999) / 1000).unwrap_or(0);
+                let t = PvpEngine::format_time(secs);
+                send_msg(
+                    &plugin.engine,
+                    Some(ev.player()),
+                    None,
+                    "Newbie_Protection",
+                    &[("time", &t)],
+                );
+            }
+            Ok(())
+        })?;
+
+    load.on::<event::PlayerLeave>()
+        .priority(Priority::MONITOR)
+        .handle(|plugin, _ctx, ev| {
+            let player = ev.player();
+            let exempt = is_exempt(player, PERM_NOCOMBATLOG);
+            if let Some(cl) = plugin
+                .engine
+                .on_player_leave(player, ev.name(), now_ms(), exempt)
+                && cl.punish
+            {
+                let cfg = plugin.engine.config();
+                if cfg.combat_log.money_penalty > 0.0 {
+                    let bal = Economy::balance(player, "").unwrap_or(0.0);
+                    let amt = if cfg.combat_log.money_penalty <= 1.0 {
+                        bal * cfg.combat_log.money_penalty
+                    } else {
+                        cfg.combat_log.money_penalty
+                    };
+                    if amt > 0.0 {
+                        let _ = Economy::withdraw(player, "", amt);
+                    }
+                }
+                let prefix = plugin.engine.messages().prefix().to_owned();
+                for cmd_tpl in &cfg.combat_log.commands_on_combat_log {
+                    let msg = cmd_tpl
+                        .replace("{player}", &cl.player_name)
+                        .replace("{prefix}", &prefix);
+                    if let Some(text) = msg.strip_prefix("announce ") {
+                        let _ = soulshale_plugin::server::broadcast(Text::legacy(&colorize_legacy(text)));
+                    }
+                }
+            }
+            Ok(())
+        })?;
+
+    load.on::<event::PlayerChangeWorld>()
+        .priority(Priority::MONITOR)
+        .handle(|plugin, _ctx, ev| {
+            plugin
+                .engine
+                .set_player_world(ev.player(), &resolve_world_name(ev.to().world));
+            Ok(())
+        })?;
+
+    load.on::<event::PlayerRespawn>()
+        .priority(Priority::MONITOR)
+        .handle(|plugin, _ctx, ev| {
+            plugin.engine.on_player_respawn(ev.player(), now_ms());
+            Ok(())
+        })?;
+
+    load.on::<event::PlayerTeleport>()
+        .priority(Priority::HIGH)
+        .ignore_cancelled()
+        .handle(|plugin, _ctx, ev| {
+            let now = now_ms();
+            let cfg = plugin.engine.config();
+            if cfg.block_teleport_in_combat && plugin.engine.is_in_combat(ev.player(), now) {
+                ev.cancel();
+                send_msg(
+                    &plugin.engine,
+                    Some(ev.player()),
+                    None,
+                    "Teleport_Blocked_InCombat",
+                    &[],
+                );
+                return Ok(());
+            }
+            plugin.engine.on_player_teleport(ev.player(), now);
+            Ok(())
+        })?;
+
+    load.on::<event::PlayerToggleFlight>()
+        .priority(Priority::HIGH)
+        .ignore_cancelled()
+        .handle(|plugin, _ctx, ev| {
+            if plugin.engine.config().disable_on_hit.fly
+                && plugin.engine.is_in_combat(ev.player(), now_ms())
+                && ev.on()
+            {
+                ev.cancel();
+            }
+            Ok(())
+        })?;
+
+    load.on::<event::PlayerGameModeChange>()
+        .priority(Priority::HIGH)
+        .ignore_cancelled()
+        .handle(|plugin, _ctx, ev| {
+            if plugin.engine.config().disable_on_hit.game_mode
+                && plugin.engine.is_in_combat(ev.player(), now_ms())
+                && ev.to() != 0
+            {
+                ev.cancel();
+            }
+            Ok(())
+        })?;
+
+    load.on::<event::BlockPlace>()
+        .priority(Priority::HIGH)
+        .ignore_cancelled()
+        .handle(|plugin, _ctx, ev| {
+            let uuid = ev.player();
+            if plugin.engine.config().block_place_in_combat
+                && plugin.engine.is_in_combat(uuid, now_ms())
+            {
+                ev.cancel();
+                send_msg(
+                    &plugin.engine,
+                    Some(uuid),
+                    None,
+                    "Block_Place_Blocked_InCombat",
+                    &[],
+                );
+            }
+            Ok(())
+        })?;
+
+    load.on::<event::BlockBreak>()
+        .priority(Priority::HIGH)
+        .ignore_cancelled()
+        .handle(|plugin, _ctx, ev| {
+            let uuid = ev.player();
+            if plugin.engine.config().block_break_in_combat
+                && plugin.engine.is_in_combat(uuid, now_ms())
+            {
+                ev.cancel();
+                send_msg(
+                    &plugin.engine,
+                    Some(uuid),
+                    None,
+                    "Block_Break_Blocked_InCombat",
+                    &[],
+                );
+            }
+            Ok(())
+        })?;
+
+    load.on::<event::PlayerCommand>()
+        .priority(Priority::HIGH)
+        .ignore_cancelled()
+        .handle(|plugin, _ctx, ev| {
+            let uuid = ev.player();
+            let now = now_ms();
+            let cfg = plugin.engine.config();
+            let text = ev.text();
+            if plugin.engine.is_in_combat(uuid, now)
+                && !is_exempt(uuid, PERM_EXEMPT_BLOCKCMD)
+                && !cfg.combat_commands.is_allowed(text)
+            {
+                ev.cancel();
+                send_msg(
+                    &plugin.engine,
+                    Some(uuid),
+                    None,
+                    "Command_Denied_InCombat",
+                    &[],
+                );
+            } else if plugin.engine.is_newbie(uuid, now) {
+                let root = text
+                    .trim()
+                    .trim_start_matches('/')
+                    .split_whitespace()
+                    .next()
+                    .unwrap_or("")
+                    .to_ascii_lowercase();
+                if cfg.newbie_command_blacklist.contains(&root) {
+                    ev.cancel();
+                    send_msg(
+                        &plugin.engine,
+                        Some(uuid),
+                        None,
+                        "Newbie_Command_Blocked",
+                        &[],
+                    );
+                }
+            }
+            Ok(())
+        })?;
+
+    load.on::<event::EntityDamage>()
+        .priority(Priority::HIGH)
+        .ignore_cancelled()
+        .handle(|plugin, _ctx, ev| {
+            let cfg = plugin.engine.config();
+            if cfg.ignore_no_damage_hits && ev.amount() <= 0.0 {
+                return Ok(());
+            }
+            let victim = ev.entity();
+            let attacker = ev.attacker();
+            if attacker.is_nil() {
+                return Ok(());
+            }
+            let victim_prof = plugin.engine.get_profile(victim);
+            let attacker_prof = plugin.engine.get_profile(attacker);
+            if victim_prof.is_none() || attacker_prof.is_none() {
+                return Ok(());
+            }
+            let world_name = resolve_world_name(ev.world());
+            let now = now_ms();
+
+            match plugin.engine.can_attack(attacker, victim, &world_name, now) {
+                Ok(()) => {
+                    if !is_exempt(attacker, PERM_EXEMPT_TAG) && !is_exempt(victim, PERM_EXEMPT_TAG)
+                    {
+                        let a_name = attacker_prof.map(|p| p.row.name).unwrap_or_default();
+                        let v_name = victim_prof.map(|p| p.row.name).unwrap_or_default();
+                        let (a_new, v_new) = plugin
+                            .engine
+                            .tag_combat(attacker, &a_name, victim, &v_name, now, None);
+                        if a_new {
+                            send_msg(
+                                &plugin.engine,
+                                Some(attacker),
+                                None,
+                                "Tagged_Attacker",
+                                &[("player", &v_name)],
+                            );
+                        }
+                        if v_new {
+                            send_msg(
+                                &plugin.engine,
+                                Some(victim),
+                                None,
+                                "Tagged_Defender",
+                                &[("player", &a_name)],
+                            );
+                        }
+                    }
+                }
+                Err(reason) => {
+                    ev.cancel();
+                    let v_name = victim_prof.map(|p| p.row.name).unwrap_or_default();
+                    let (key, repls): (&str, &[(&str, &str)]) = match reason {
+                        AttackDenyReason::WorldDisabled => ("World_Protection", &[]),
+                        AttackDenyReason::AttackerNewbie => ("Newbie_Protection_On_Hit", &[]),
+                        AttackDenyReason::VictimNewbie => {
+                            ("Newbie_Protection_Attacker", &[("player", &v_name)])
+                        }
+                        AttackDenyReason::AttackerPvpOff => ("Attack_Denied_You", &[]),
+                        AttackDenyReason::VictimPvpOff => {
+                            ("Attack_Denied_Other", &[("player", &v_name)])
+                        }
+                        AttackDenyReason::VictimRespawnProtected => {
+                            ("Respawn_Protection_Other", &[("player", &v_name)])
+                        }
+                        AttackDenyReason::VictimTeleportProtected => {
+                            ("Teleport_Protection_Other", &[("player", &v_name)])
+                        }
+                        AttackDenyReason::DuelModeThirdParty => ("Duel_Mode_Protection", &[]),
+                    };
+                    send_msg(&plugin.engine, Some(attacker), None, key, repls);
+                }
+            }
+            Ok(())
+        })?;
+
+    load.on::<event::PlayerDeath>()
+        .priority(Priority::MONITOR)
+        .handle(|plugin, _ctx, ev| {
+            let victim = ev.player();
+            let killer = ev.killer();
+            let now = now_ms();
+            let active_enemy = plugin.engine.active_tag(victim, now).map(|t| t.opponent);
+            let effective_killer = if !killer.is_nil() {
+                Some(killer)
+            } else if plugin.engine.config().deaths_while_tagged_count_pvp {
+                active_enemy.filter(|u| !u.is_nil())
+            } else {
+                None
+            };
+
+            if let Some(k) = effective_killer {
+                let rec = plugin.engine.record_kill(k, victim, now);
+                let cfg = plugin.engine.config();
+                if cfg.kill_money_reward > 0.0 || cfg.kill_money_penalty > 0.0 {
+                    let v_bal = Economy::balance(victim, "").unwrap_or(0.0);
+                    let reward = if cfg.kill_money_reward <= 1.0 {
+                        v_bal * cfg.kill_money_reward
+                    } else {
+                        cfg.kill_money_reward
+                    };
+                    let penalty = if cfg.kill_money_penalty <= 1.0 {
+                        v_bal * cfg.kill_money_penalty
+                    } else {
+                        cfg.kill_money_penalty
+                    };
+                    if reward > 0.0 && k.to_u128() != victim.to_u128() {
+                        let _ = Economy::deposit(k, "", reward);
+                        if cfg.kill_money_steal {
+                            let _ = Economy::withdraw(victim, "", reward);
+                        }
+                    }
+                    if penalty > 0.0 && !cfg.kill_money_steal {
+                        let _ = Economy::withdraw(victim, "", penalty);
+                    }
+                }
+                if matches!(rec.abuse, KillAbuseVerdict::Warn) {
+                    send_msg(&plugin.engine, Some(k), None, "Kill_Abuse_Warning", &[]);
+                }
+            }
+            Ok(())
+        })?;
+
+    Ok(())
+}
+
+soulshale_plugin::export_plugin!(concurrent PvPControl);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::mem::{offset_of, size_of};
+    use std::path::Path;
+
+    use abi_support::service::validate_table_header;
+    use soulshale_abi::{Bool, status};
+
+    use crate::config::{Messages, PluginHooksConfig, PvpConfig, load_from_dir};
+    use crate::engine::{PvpEngine, ToggleOutcome};
+    use crate::placeholders::resolve_placeholder;
+    use crate::service::{
+        PVPCONTROL_SERVICE_V1, PvpControlServiceV1, SERVICE_PVPCONTROL_V1, set_global_engine,
+    };
+    use crate::storage::{ForcePvp, PvpStore, parse_uuid, uuid_to_dashed};
+
+    fn uid(n: u64) -> Uuid {
+        Uuid {
+            hi: 0xabcd_0001,
+            lo: n,
+        }
+    }
+
+    fn make_engine(cfg: PvpConfig) -> PvpEngine {
+        let store = PvpStore::open_in_memory().expect("in-memory sqlite");
+        PvpEngine::from_parts(
+            PathBuf::from("test_data"),
+            PathBuf::from("test_cfg"),
+            cfg,
+            Messages::default(),
+            PluginHooksConfig::default(),
+            store,
+            Vec::new(),
+        )
+    }
+
+    #[test]
+    fn real_lab_pvpmanager_db_and_configs_readonly() {
+        let lab_dir = Path::new(r"test_fixtures/plugins/PvPManager");
+        if !lab_dir.join("database.db").is_file() {
+            return;
+        }
+
+        // Verify config.yml + messages.properties + plugin-hooks.yml parse cleanly
+        let loaded = load_from_dir(lab_dir);
+        assert!(
+            loaded.warnings.is_empty(),
+            "unexpected config warnings: {:?}",
+            loaded.warnings
+        );
+        assert_eq!(loaded.config.combat_tag_time_secs, 15);
+        assert!(loaded.config.combat_tag_enabled);
+        assert!(loaded.config.newbie_enabled);
+        assert_eq!(loaded.config.newbie_time_secs, 600);
+        assert!(loaded.config.default_pvp);
+        assert_eq!(loaded.config.pvp_toggle_cooldown_secs, 15);
+        assert_eq!(loaded.config.config_version, 208);
+        assert!(loaded.messages.len() >= 60);
+        assert!(loaded.messages.raw("Tagged_Attacker").is_some());
+        assert!(loaded.hooks.protect_afk);
+
+        // Verify exact 21 real pmr_users rows strictly read-only
+        let store = PvpStore::open_read_only(&lab_dir.join("database.db"))
+            .expect("open lab database read-only");
+        assert_eq!(store.count_users().expect("count users"), 21);
+        assert_eq!(store.schema_version().expect("schema version"), Some(1));
+        let users = store.list_users().expect("list users");
+        assert_eq!(users.len(), 21);
+        assert!(users.iter().any(|u| u.name == "Alex"));
+        let sample = &users[0];
+        let parsed = parse_uuid(&sample.uuid).expect("valid UUID");
+        assert_eq!(uuid_to_dashed(parsed), sample.uuid.to_ascii_lowercase());
+    }
+
+    #[test]
+    fn combat_tag_expiry_and_combat_log() {
+        let cfg = PvpConfig {
+            combat_tag_time_secs: 10,
+            ..Default::default()
+        };
+        let engine = make_engine(cfg);
+        let a = uid(1);
+        let b = uid(2);
+        engine.on_player_join(a, "Alice", "world", 1_000);
+        engine.on_player_join(b, "Bob", "world", 1_000);
+        engine.remove_newbie(a, 1_000);
+        engine.remove_newbie(b, 1_000);
+
+        let (a_new, b_new) = engine.tag_combat(a, "Alice", b, "Bob", 1_000, None);
+        assert!(a_new && b_new);
+        assert!(engine.is_in_combat(a, 5_000));
+        assert_eq!(
+            engine.active_tag(a, 5_000).expect("tag").remaining_secs(5_000),
+            6
+        );
+
+        // Logout while tagged produces combat-log event
+        let cl = engine
+            .on_player_leave(a, "Alice", 5_000, false)
+            .expect("combat log");
+        assert!(cl.punish);
+        assert_eq!(cl.opponent_name, "Bob");
+        assert_eq!(cl.remaining_secs, 6);
+
+        // Expiry clears Bob's tag
+        let (expired, _) = engine.tick(12_000);
+        assert_eq!(expired.len(), 1);
+        assert_eq!(expired[0].0.to_u128(), b.to_u128());
+        assert!(!engine.is_in_combat(b, 12_000));
+    }
+
+    #[test]
+    fn newbie_protection_and_toggle_cooldown() {
+        let cfg = PvpConfig {
+            newbie_enabled: true,
+            newbie_time_secs: 60,
+            pvp_toggle_cooldown_secs: 15,
+            ..Default::default()
+        };
+        let engine = make_engine(cfg);
+        let a = uid(10);
+        let b = uid(11);
+        engine.on_player_join(a, "NewbieA", "world", 10_000);
+        engine.on_player_join(b, "VetB", "world", 10_000);
+        engine.remove_newbie(b, 10_000);
+
+        assert!(engine.is_newbie(a, 10_000));
+        assert_eq!(
+            engine.can_attack(b, a, "world", 10_000),
+            Err(AttackDenyReason::VictimNewbie)
+        );
+        assert_eq!(
+            engine.can_attack(a, b, "world", 10_000),
+            Err(AttackDenyReason::AttackerNewbie)
+        );
+
+        engine.remove_newbie(a, 10_000);
+        assert_eq!(engine.can_attack(b, a, "world", 10_000), Ok(()));
+
+        // Toggle off works, immediate re-toggle hits cooldown
+        assert_eq!(
+            engine.toggle_pvp(a, Some(false), 10_000, false),
+            ToggleOutcome::Changed(false)
+        );
+        assert_eq!(
+            engine.toggle_pvp(a, Some(true), 12_000, false),
+            ToggleOutcome::Cooldown(13)
+        );
+        assert_eq!(
+            engine.toggle_pvp(a, Some(true), 26_000, false),
+            ToggleOutcome::Changed(true)
+        );
+
+        // World forcepvp override
+        engine.set_world_rule("arena", ForcePvp::On);
+        engine.set_player_world(a, "arena");
+        assert_eq!(
+            engine.toggle_pvp(a, Some(false), 50_000, true),
+            ToggleOutcome::WorldForceOn
+        );
+        engine.set_world_rule("spawn", ForcePvp::Off);
+        engine.set_player_world(a, "spawn");
+        assert_eq!(
+            engine.can_attack(b, a, "spawn", 50_000),
+            Err(AttackDenyReason::WorldDisabled)
+        );
+    }
+
+    #[test]
+    fn kills_deaths_kdr_and_kill_abuse() {
+        let mut cfg = PvpConfig::default();
+        cfg.anti_kill_abuse.enabled = true;
+        cfg.anti_kill_abuse.max_kills = 3;
+        cfg.anti_kill_abuse.time_limit_secs = 20;
+        cfg.anti_kill_abuse.warn_before = true;
+        let engine = make_engine(cfg);
+        let k = uid(20);
+        let v = uid(21);
+        engine.on_player_join(k, "Killer", "world", 1_000);
+        engine.on_player_join(v, "Victim", "world", 1_000);
+
+        assert_eq!(engine.record_kill(k, v, 1_000).abuse, KillAbuseVerdict::Clean);
+        assert_eq!(engine.record_kill(k, v, 2_000).abuse, KillAbuseVerdict::Clean);
+        assert_eq!(engine.record_kill(k, v, 3_000).abuse, KillAbuseVerdict::Warn);
+        let fourth = engine.record_kill(k, v, 4_000);
+        assert_eq!(fourth.abuse, KillAbuseVerdict::Punish);
+        assert_eq!(fourth.killer_kills, 4);
+        assert_eq!(fourth.victim_deaths, 4);
+        assert_eq!(fourth.killer_streak, 4);
+
+        let kp = engine.get_profile(k).expect("killer profile");
+        assert!((kp.kdr() - 4.0).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn placeholders_and_c_abi_service() {
+        let cfg = PvpConfig {
+            newbie_enabled: false,
+            ..Default::default()
+        };
+        let engine = Arc::new(make_engine(cfg));
+        let a = uid(30);
+        let b = uid(31);
+        engine.on_player_join(a, "Alpha", "world", 1_000);
+        engine.on_player_join(b, "Beta", "world", 1_000);
+        engine.tag_combat(a, "Alpha", b, "Beta", 1_000, Some(12));
+        engine.record_kill(a, b, 1_000);
+        engine.tag_combat(a, "Alpha", b, "Beta", 1_000, Some(12));
+
+        assert_eq!(
+            resolve_placeholder(&engine, Some(a), "in_combat", 2_000).as_deref(),
+            Some("true")
+        );
+        assert_eq!(
+            resolve_placeholder(&engine, Some(a), "combat_timeleft", 2_000).as_deref(),
+            Some("11")
+        );
+        assert_eq!(
+            resolve_placeholder(&engine, Some(a), "pvp_status", 2_000).as_deref(),
+            Some("true")
+        );
+        assert_eq!(
+            resolve_placeholder(&engine, Some(a), "is_newbie", 2_000).as_deref(),
+            Some("false")
+        );
+        assert_eq!(
+            resolve_placeholder(&engine, Some(a), "newbie_timeleft", 2_000).as_deref(),
+            Some("0")
+        );
+        assert_eq!(
+            resolve_placeholder(&engine, Some(a), "kills", 2_000).as_deref(),
+            Some("1")
+        );
+        assert_eq!(
+            resolve_placeholder(&engine, Some(a), "deaths", 2_000).as_deref(),
+            Some("0")
+        );
+        assert_eq!(
+            resolve_placeholder(&engine, Some(a), "kdr", 2_000).as_deref(),
+            Some("1.00")
+        );
+        assert_eq!(
+            resolve_placeholder(&engine, Some(a), "combat_tag_opponent", 2_000).as_deref(),
+            Some("Beta")
+        );
+
+        // ABI header layout & service callbacks
+        assert_eq!(offset_of!(PvpControlServiceV1, header), 0);
+        assert!(size_of::<PvpControlServiceV1>() > size_of::<abi_support::service::ServiceHeader>());
+        assert_eq!(SERVICE_PVPCONTROL_V1, "pvpcontrol.v1");
+        let raw_ptr = (&raw const PVPCONTROL_SERVICE_V1).cast::<std::ffi::c_void>();
+        // SAFETY: `PVPCONTROL_SERVICE_V1` is a valid `'static` service table with header at offset 0.
+        let validated = unsafe {
+            validate_table_header::<PvpControlServiceV1>(
+                raw_ptr,
+                PVPCONTROL_SERVICE_V1.header.version,
+                1,
+            )
+        };
+        assert!(validated.is_some());
+
+        set_global_engine(Arc::clone(&engine));
+        let mut out: Bool = 0;
+        assert_eq!(
+            (PVPCONTROL_SERVICE_V1.is_pvp_enabled)(a, &raw mut out),
+            status::OK
+        );
+        assert_eq!(out, 1);
+        assert_eq!(
+            (PVPCONTROL_SERVICE_V1.is_newbie)(a, &raw mut out),
+            status::OK
+        );
+        assert_eq!(out, 0);
+        assert_eq!(
+            (PVPCONTROL_SERVICE_V1.is_in_combat)(a, &raw mut out),
+            status::OK
+        );
+        assert_eq!(out, 0); // now_ms() is far past 13_000
+    }
+
+    #[test]
+    fn command_blocking_actionbar_and_sqlite_wal_persistence() {
+        let cfg = PvpConfig::default();
+        assert!(cfg.combat_commands.is_allowed("/msg Bob hi"));
+        assert!(cfg.combat_commands.is_allowed("tell Bob hi"));
+        assert!(!cfg.combat_commands.is_allowed("/spawn"));
+        assert!(!cfg.combat_commands.is_allowed("/home base"));
+
+        let engine = make_engine(cfg);
+        let a = uid(40);
+        let b = uid(41);
+        engine.on_player_join(a, "Warrior", "world", 1_000);
+        engine.on_player_join(b, "Rival", "world", 1_000);
+        engine.tag_combat(a, "Warrior", b, "Rival", 1_000, Some(15));
+
+        let tag = engine.active_tag(a, 8_500).expect("active tag");
+        let bar = engine.format_actionbar(&tag, 8_500);
+        assert!(bar.contains("COMBAT"));
+        assert!(bar.contains("Rival"));
+
+        // Verify SQLite upsert & cleanup_inactive roundtrip
+        let row = engine
+            .store()
+            .get_user(&uuid_to_dashed(a))
+            .expect("query")
+            .expect("row");
+        assert_eq!(row.name, "Warrior");
+        assert_eq!(engine.store().cleanup_inactive(5_000).expect("cleanup"), 2);
+    }
+
+    #[test]
+    fn duel_mode_respawn_protection_and_override() {
+        let cfg = PvpConfig {
+            duel_mode: true,
+            newbie_enabled: false,
+            ..Default::default()
+        };
+        let engine = make_engine(cfg);
+        let a = uid(50);
+        let b = uid(51);
+        let c = uid(52);
+        engine.on_player_join(a, "P1", "world", 1_000);
+        engine.on_player_join(b, "P2", "world", 1_000);
+        engine.on_player_join(c, "ThirdParty", "world", 1_000);
+
+        engine.tag_combat(a, "P1", b, "P2", 1_000, Some(15));
+        assert_eq!(
+            engine.can_attack(c, b, "world", 2_000),
+            Err(AttackDenyReason::DuelModeThirdParty)
+        );
+        // Admin override bypasses duel mode & respawn protection
+        assert!(engine.toggle_override(c));
+        assert_eq!(engine.can_attack(c, b, "world", 2_000), Ok(()));
+        assert!(!engine.toggle_override(c));
+
+        engine.on_player_respawn(a, 5_000);
+        assert_eq!(
+            engine.can_attack(b, a, "world", 6_000),
+            Err(AttackDenyReason::VictimRespawnProtected)
+        );
+        assert_eq!(engine.can_attack(b, a, "world", 9_000), Ok(()));
+    }
+}

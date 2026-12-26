@@ -1,0 +1,30 @@
+[package]
+name = "wildrtp"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "1:1 native Rust random teleportation plugin (replaces BetterRTP 3.6.13)."
+
+[lib]
+name = "wildrtp"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+abi-support = { workspace = true }
+soulshale-abi = { workspace = true }
+soulshale-plugin = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+serde_yaml = { workspace = true }
+toml = { workspace = true }
+thiserror = { workspace = true }
+rusqlite = { workspace = true }
+dashmap = { workspace = true }
+parking_lot = { workspace = true }
+uuid = { workspace = true }
+chrono = { workspace = true }
+rand = { workspace = true }
+
+[lints]
+workspace = true

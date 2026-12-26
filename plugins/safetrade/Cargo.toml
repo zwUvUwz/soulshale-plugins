@@ -1,0 +1,24 @@
+[package]
+name = "safetrade"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "1:1 native Rust atomic anti-dupe player-to-player trading plugin (replaces AxTrade)."
+
+[lib]
+name = "safetrade"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+abi-support.workspace = true
+soulshale-abi.workspace = true
+soulshale-plugin.workspace = true
+serde.workspace = true
+serde_yaml.workspace = true
+parking_lot.workspace = true
+chrono.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

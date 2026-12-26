@@ -1,0 +1,1005 @@
+//! Interactive Chest GUIs for `shopgui` powered by `abi_support::menu::OpenMenuTracker`:
+//! - **Main Shop Menu** (all enabled visible sections with configured icons & slots)
+//! - **Paginated Section Shop Menu** (buy/sell prices, stock/limit lore, left/right click to buy/sell)
+//! - **Buy / Sell Quantity Screen** (+1/+16/+32, -1/-16/-32, Confirm, Max/All) with atomic
+//!   `ECONOMY` / `pointledger.v1` / `EXP` / `LEVELS` charge & payout, inventory space check,
+//!   dynamic stock & sell-limit SQLite updates, and optional `transaction-log.txt` append.
+//! - **SellGUI** (drop items in; sells all sellable items on close and returns unsold items).
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use abi_support::ffi::uuid_to_bytes;
+use abi_support::menu::OpenMenuTracker;
+use parking_lot::RwLock;
+use soulshale_plugin::abi::events::{click, menu_flag};
+use soulshale_plugin::prelude::*;
+use soulshale_plugin::{Concurrent, Load, LockedSlots, Menu, Player, Uuid, event, raw};
+use uuid::Uuid as StdUuid;
+
+use crate::config::{ShopBundle, ShopItem, ShopSection};
+use crate::economy::{self, TxOutcome};
+use crate::service;
+use crate::storage::{ShopStorage, append_transaction_log, compute_dynamic_price};
+use crate::text::{normalize_item_id, to_text};
+
+/// Items displayed per page in a 6-row section shop menu (rows 1..=5).
+pub const ITEMS_PER_PAGE: usize = 45;
+
+/// Active view type inside a tracked `shopgui` session.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MenuKind {
+    /// Main shop section selector.
+    MainMenu,
+    /// Paginated section item browser.
+    Section {
+        /// Section id.
+        section_id: String,
+        /// 0-based page index.
+        page: usize,
+    },
+    /// Quantity adjustment screen for buying or selling a single item.
+    Quantity {
+        /// Section id.
+        section_id: String,
+        /// Item composite key (`Section:page1:1`).
+        item_key: String,
+        /// `true` = buying, `false` = selling.
+        is_buy: bool,
+        /// Selected quantity (1..=64).
+        amount: u32,
+        /// Origin page inside section.
+        return_page: usize,
+    },
+    /// Drop-to-sell SellGUI menu.
+    SellGui,
+}
+
+/// Click action bound to a specific GUI slot.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SlotAction {
+    /// Open a section at page 0.
+    OpenSection(String),
+    /// Open buy/sell quantity screen for `item_key`.
+    OpenItem {
+        /// Item composite key.
+        item_key: String,
+        /// `true` for buy screen, `false` for sell screen.
+        is_buy: bool,
+    },
+    /// Navigate to a specific page in the current section.
+    SetPage(usize),
+    /// Return to Main Menu.
+    BackToMain,
+    /// Return to parent section page.
+    BackToSection {
+        /// Section id.
+        section_id: String,
+        /// 0-based page index.
+        page: usize,
+    },
+    /// Change quantity in the Buy/Sell screen by `delta` (`i32`).
+    AdjustAmount(i32),
+    /// Set quantity to max allowed (64 or remaining stock/inventory count).
+    SetMax,
+    /// Confirm the buy/sell transaction.
+    ConfirmTx,
+    /// Close the inventory.
+    Close,
+    /// Open SellGUI.
+    OpenSellGui,
+}
+
+/// Per-player session state stored in [`OpenMenuTracker`].
+#[derive(Clone, Debug)]
+pub struct ShopSession {
+    /// Active view.
+    pub kind: MenuKind,
+    /// Inventory slot count (`rows * 9`).
+    pub menu_size: u32,
+    /// Slot -> bound action mapping.
+    pub slot_actions: HashMap<u32, SlotAction>,
+}
+
+/// Shared concurrent runtime state owned by [`crate::ShopGui`].
+#[derive(Debug)]
+pub struct RuntimeState {
+    /// Plugin data directory.
+    pub data_dir: PathBuf,
+    /// Hot-reloadable config/sections/items bundle.
+    pub bundle: Arc<RwLock<Arc<ShopBundle>>>,
+    /// Persistent SQLite WAL storage.
+    pub storage: Arc<ShopStorage>,
+    /// Per-player open chest GUI tracker.
+    pub sessions: OpenMenuTracker<ShopSession>,
+}
+
+impl RuntimeState {
+    /// Returns a cheap snapshot of the currently loaded [`ShopBundle`].
+    #[must_use]
+    pub fn bundle(&self) -> Arc<ShopBundle> {
+        Arc::clone(&self.bundle.read())
+    }
+
+    /// Hot-reloads `config.yml`, language files, `sections/*.yml`, and `shops/*.yml`.
+    pub fn reload(&self) -> crate::error::ShopResult<Arc<ShopBundle>> {
+        let dir = ShopBundle::resolve_config_dir(&self.data_dir);
+        let fresh = Arc::new(ShopBundle::load_from_dir(&dir)?);
+        *self.bundle.write() = Arc::clone(&fresh);
+        service::set_global_bundle(Arc::clone(&fresh));
+        Ok(fresh)
+    }
+}
+
+/// Builds a simple labeled GUI [`ItemStack`] falling back to `minecraft:paper` if material id is unknown.
+fn build_gui_stack(material: &str, amount: u32, name: &str, lore: &[String]) -> Option<ItemStack> {
+    let item_id = normalize_item_id(material);
+    let stack = ItemStack::of(&item_id, amount.clamp(1, 64))
+        .or_else(|_| ItemStack::of("minecraft:paper", amount.clamp(1, 64)))
+        .ok()?;
+    let mut meta = ItemMeta::new();
+    if !name.is_empty() {
+        meta = meta.name(to_text(name));
+    }
+    if !lore.is_empty() {
+        let lines: Vec<_> = lore.iter().map(|l| to_text(l)).collect();
+        meta = meta.lore(lines);
+    }
+    for (comp_name, comp_snbt) in meta.components() {
+        let _ = stack.set_component(&comp_name, &comp_snbt);
+    }
+    Some(stack)
+}
+
+/// Computes effective unit buy/sell price applying dynamic pricing if enabled.
+#[must_use]
+pub fn effective_prices(
+    bundle: &ShopBundle,
+    storage: &ShopStorage,
+    item: &ShopItem,
+) -> (f64, f64) {
+    let dp = &bundle.config.dynamic_pricing;
+    if !item.uses_dynamic_pricing(dp.enabled) {
+        return (item.buy_price, item.sell_price);
+    }
+    let default_stock = (dp.max_stock / 2).max(dp.min_stock);
+    let stock = storage
+        .get_dynamic_stock(&item.db_key, default_stock)
+        .unwrap_or(default_stock);
+    let buy = if item.can_buy() {
+        compute_dynamic_price(item.buy_price, stock, dp.buy_price_scaling, dp)
+    } else {
+        item.buy_price
+    };
+    let sell = if item.can_sell() {
+        compute_dynamic_price(item.sell_price, stock, dp.sell_price_scaling, dp)
+    } else {
+        item.sell_price
+    };
+    (buy, sell)
+}
+
+/// Opens the Main Shop Menu listing all enabled visible sections.
+pub fn open_main_menu(state: &Arc<RuntimeState>, ctx: &Ctx<'_>, viewer: Uuid) -> Result<()> {
+    let bundle = state.bundle();
+    let rows = bundle.config.main_menu_rows.clamp(2, 6);
+    let menu_size = rows * 9;
+    let title = bundle
+        .config
+        .msg("inventory-main-shop-title", "&8&lServer Shop");
+
+    let mut menu = Menu::chest(rows, to_text(title));
+    let mut slot_actions = HashMap::new();
+
+    if bundle.config.main_menu_fill_enabled
+        && let Some(filler) = build_gui_stack(&bundle.config.main_menu_fill_material, 1, " ", &[])
+    {
+        for s in 0..menu_size {
+            if let Ok(copy) = filler.try_clone() {
+                menu = menu.set(s, copy);
+            }
+        }
+    }
+
+    let content_limit = menu_size.saturating_sub(9);
+    for section in bundle.visible_sections() {
+        let mut target_slot = section
+            .slot
+            .map(|s| s.saturating_sub(1))
+            .filter(|&s| s < content_limit && !slot_actions.contains_key(&s));
+        if target_slot.is_none() {
+            target_slot = (0..content_limit).find(|s| !slot_actions.contains_key(s));
+        }
+        let Some(slot) = target_slot else {
+            continue;
+        };
+        let mut lore = section.lore.clone();
+        lore.push(format!("&7Items: &f{}", section.items.len()));
+        lore.push("&eClick to browse!".to_owned());
+        if let Some(stack) =
+            build_gui_stack(&section.icon_material, 1, &section.display_name, &lore)
+        {
+            menu = menu.set(slot, stack);
+            slot_actions.insert(slot, SlotAction::OpenSection(section.id.clone()));
+        }
+    }
+
+    // Bottom navigation bar
+    let nav_start = menu_size.saturating_sub(9);
+    if let Some(sell_btn) = build_gui_stack(
+        "EMERALD",
+        1,
+        "&a&lSellGUI",
+        &["&7Click to open the quick-sell menu.".to_owned()],
+    ) {
+        menu = menu.set(nav_start + 4, sell_btn);
+        slot_actions.insert(nav_start + 4, SlotAction::OpenSellGui);
+    }
+    if let Some(close_btn) = build_gui_stack("BARRIER", 1, "&c&lClose", &[]) {
+        menu = menu.set(nav_start + 8, close_btn);
+        slot_actions.insert(nav_start + 8, SlotAction::Close);
+    }
+
+    let menu_type = format!("minecraft:generic_9x{rows}");
+    let cid = ctx.player(viewer).open(&menu)?;
+    state.sessions.open(
+        viewer,
+        cid,
+        "shopgui_main",
+        menu_type,
+        ShopSession {
+            kind: MenuKind::MainMenu,
+            menu_size,
+            slot_actions,
+        },
+    );
+    Ok(())
+}
+
+/// Opens a paginated section menu.
+pub fn open_section_menu(
+    state: &Arc<RuntimeState>,
+    ctx: &Ctx<'_>,
+    viewer: Uuid,
+    section_id: &str,
+    page: usize,
+) -> Result<()> {
+    let bundle = state.bundle();
+    let Some(section) = bundle.find_section(section_id).cloned() else {
+        let _ = Player::new(viewer).send(to_text(&format!("&cUnknown shop section: {section_id}")));
+        return Ok(());
+    };
+    let rows = 6u32;
+    let menu_size = rows * 9;
+    let total_pages = section.items.len().div_ceil(ITEMS_PER_PAGE).max(1);
+    let clamped_page = page.min(total_pages - 1);
+    let start = clamped_page * ITEMS_PER_PAGE;
+    let end = (start + ITEMS_PER_PAGE).min(section.items.len());
+
+    let base_title = if section.title.is_empty() {
+        &section.display_name
+    } else {
+        &section.title
+    };
+    let title = format!(
+        "{} &8({}/{})",
+        base_title.replace("%page%", &(clamped_page + 1).to_string()).replace("%pages%", &total_pages.to_string()),
+        clamped_page + 1,
+        total_pages
+    );
+    let mut menu = Menu::chest(rows, to_text(&title));
+    let mut slot_actions = HashMap::new();
+
+    for (offset, item) in section.items[start..end].iter().enumerate() {
+        let slot = offset as u32;
+        let currency = bundle.effective_currency(&section, item);
+        let (buy_p, sell_p) = effective_prices(&bundle, &state.storage, item);
+        let mut lore = Vec::new();
+        if item.can_buy() {
+            lore.push(format!("&aLeft-Click to Buy: &f{}", currency.format(buy_p)));
+        } else {
+            lore.push("&7Cannot be bought".to_owned());
+        }
+        if item.can_sell() {
+            lore.push(format!("&6Right-Click to Sell: &f{}", currency.format(sell_p)));
+        } else {
+            lore.push("&7Cannot be sold".to_owned());
+        }
+        if let Some(max_s) = item.stock_limit {
+            let rem = state
+                .storage
+                .get_item_stock(&item.db_key)
+                .ok()
+                .flatten()
+                .unwrap_or(max_s);
+            lore.push(format!("&8Stock: {rem}/{max_s}"));
+        }
+        if let Some(lim) = item.sell_limit {
+            let rem = state
+                .storage
+                .get_sell_limit(&item.db_key)
+                .ok()
+                .flatten()
+                .unwrap_or(lim);
+            lore.push(format!("&8Sell limit left: {rem}/{lim}"));
+        }
+        for line in &item.lore {
+            lore.push(line.clone());
+        }
+        if let Some(stack) =
+            build_gui_stack(&item.material, item.amount, &item.effective_name(), &lore)
+        {
+            menu = menu.set(slot, stack);
+            slot_actions.insert(
+                slot,
+                SlotAction::OpenItem {
+                    item_key: item.db_key.clone(),
+                    is_buy: item.can_buy(),
+                },
+            );
+        }
+    }
+
+    // Bottom navigation bar
+    let nav_start = 45u32;
+    if let Some(filler) = build_gui_stack("GRAY_STAINED_GLASS_PANE", 1, " ", &[]) {
+        for s in nav_start..menu_size {
+            if let Ok(copy) = filler.try_clone() {
+                menu = menu.set(s, copy);
+            }
+        }
+    }
+    if clamped_page > 0
+        && let Some(prev) = build_gui_stack("ARROW", 1, "&ePrevious Page", &[])
+    {
+        menu = menu.set(nav_start + 3, prev);
+        slot_actions.insert(nav_start + 3, SlotAction::SetPage(clamped_page - 1));
+    }
+    if let Some(info) = build_gui_stack(
+        "NETHER_STAR",
+        1,
+        &format!("&fPage {}/{}", clamped_page + 1, total_pages),
+        &[],
+    ) {
+        menu = menu.set(nav_start + 4, info);
+    }
+    if clamped_page + 1 < total_pages
+        && let Some(next) = build_gui_stack("ARROW", 1, "&eNext Page", &[])
+    {
+        menu = menu.set(nav_start + 5, next);
+        slot_actions.insert(nav_start + 5, SlotAction::SetPage(clamped_page + 1));
+    }
+    if let Some(back) = build_gui_stack("BARRIER", 1, "&cBack to Main Menu", &[]) {
+        menu = menu.set(nav_start + 8, back);
+        slot_actions.insert(nav_start + 8, SlotAction::BackToMain);
+    }
+
+    let cid = ctx.player(viewer).open(&menu)?;
+    state.sessions.open(
+        viewer,
+        cid,
+        "shopgui_section",
+        "minecraft:generic_9x6",
+        ShopSession {
+            kind: MenuKind::Section {
+                section_id: section.id,
+                page: clamped_page,
+            },
+            menu_size,
+            slot_actions,
+        },
+    );
+    Ok(())
+}
+
+/// Opens the Buy / Sell Quantity confirmation screen.
+pub fn open_quantity_menu(
+    state: &Arc<RuntimeState>,
+    ctx: &Ctx<'_>,
+    viewer: Uuid,
+    item_key: &str,
+    is_buy: bool,
+    amount: u32,
+    return_page: usize,
+) -> Result<()> {
+    let bundle = state.bundle();
+    let Some((section, item)) = bundle.find_item_by_key(item_key) else {
+        return Ok(());
+    };
+    let section_id = section.id.clone();
+    let currency = bundle.effective_currency(section, item);
+    let (buy_p, sell_p) = effective_prices(&bundle, &state.storage, item);
+    let qty = amount.clamp(1, 64);
+    let unit_price = if is_buy { buy_p } else { sell_p };
+    let total = unit_price * f64::from(qty);
+
+    let title = if is_buy {
+        format!("&8Buying &a&l> &r&8{}", item.effective_name())
+    } else {
+        format!("&8Selling &c&l> &r&8{}", item.effective_name())
+    };
+    let rows = 5u32;
+    let menu_size = rows * 9;
+    let mut menu = Menu::chest(rows, to_text(&title));
+    let mut slot_actions = HashMap::new();
+
+    if let Some(filler) = build_gui_stack("GRAY_STAINED_GLASS_PANE", 1, " ", &[]) {
+        for s in 0..menu_size {
+            if let Ok(copy) = filler.try_clone() {
+                menu = menu.set(s, copy);
+            }
+        }
+    }
+
+    let confirm_label = if is_buy {
+        "&aClick to purchase"
+    } else {
+        "&aClick to sell"
+    };
+    if let Some(confirm) = build_gui_stack(
+        "PAPER",
+        1,
+        confirm_label,
+        &[
+            format!("&7Amount: &fx{qty}"),
+            format!("&7Total: &e{}", currency.format(total)),
+        ],
+    ) {
+        menu = menu.set(13, confirm);
+        slot_actions.insert(13, SlotAction::ConfirmTx);
+    }
+
+    if let Some(preview) = build_gui_stack(
+        &item.material,
+        qty,
+        &item.effective_name(),
+        &[format!("&5x{qty}")],
+    ) {
+        menu = menu.set(22, preview);
+    }
+
+    let adjustments: &[(u32, u32, &str, &str, i32)] = &[
+        (19, 32, "MAGENTA_STAINED_GLASS_PANE", "&5-32", -32),
+        (20, 16, "MAGENTA_STAINED_GLASS_PANE", "&5-16", -16),
+        (21, 1, "MAGENTA_STAINED_GLASS_PANE", "&5-1", -1),
+        (23, 1, "LIGHT_BLUE_STAINED_GLASS_PANE", "&b+1", 1),
+        (24, 16, "LIGHT_BLUE_STAINED_GLASS_PANE", "&b+16", 16),
+        (25, 32, "LIGHT_BLUE_STAINED_GLASS_PANE", "&b+32", 32),
+    ];
+    for &(slot, stack_n, mat, label, delta) in adjustments {
+        if let Some(btn) = build_gui_stack(mat, stack_n, label, &[]) {
+            menu = menu.set(slot, btn);
+            slot_actions.insert(slot, SlotAction::AdjustAmount(delta));
+        }
+    }
+
+    if let Some(max_btn) = build_gui_stack(
+        if is_buy { "CHEST" } else { "EMERALD" },
+        1,
+        if is_buy { "&cSet Max (64)" } else { "&cSet Max / Sell All" },
+        &[],
+    ) {
+        menu = menu.set(31, max_btn);
+        slot_actions.insert(31, SlotAction::SetMax);
+    }
+
+    if let Some(back) = build_gui_stack("ARROW", 1, "&cBack", &[]) {
+        menu = menu.set(44, back);
+        slot_actions.insert(
+            44,
+            SlotAction::BackToSection {
+                section_id: section_id.clone(),
+                page: return_page,
+            },
+        );
+    }
+
+    let cid = ctx.player(viewer).open(&menu)?;
+    state.sessions.open(
+        viewer,
+        cid,
+        "shopgui_tx",
+        "minecraft:generic_9x5",
+        ShopSession {
+            kind: MenuKind::Quantity {
+                section_id,
+                item_key: item_key.to_owned(),
+                is_buy,
+                amount: qty,
+                return_page,
+            },
+            menu_size,
+            slot_actions,
+        },
+    );
+    Ok(())
+}
+
+/// Opens the `/sellgui` drop-to-sell menu.
+pub fn open_sell_gui(state: &Arc<RuntimeState>, ctx: &Ctx<'_>, viewer: Uuid) -> Result<()> {
+    let bundle = state.bundle();
+    let rows = bundle.config.sell_gui_rows.clamp(1, 6);
+    let menu_size = rows * 9;
+    let title = bundle.config.msg("inventory-sellgui-title", "&8&lSellGUI");
+    let mut menu = Menu::chest(rows, to_text(title));
+    let mut slot_actions = HashMap::new();
+
+    if let Some(info) = build_gui_stack(
+        "NETHER_STAR",
+        1,
+        "&a&lSellGUI",
+        &[
+            "&7Drop items inside and close to sell.".to_owned(),
+            "&eUnsellable items are returned.".to_owned(),
+        ],
+    ) {
+        let info_slot = menu_size.saturating_sub(5);
+        menu = menu.set(info_slot, info);
+        slot_actions.insert(info_slot, SlotAction::Close);
+    }
+
+    let menu_type = format!("minecraft:generic_9x{rows}");
+    let cid = ctx.player(viewer).open(&menu)?;
+    state.sessions.open(
+        viewer,
+        cid,
+        "shopgui_sellgui",
+        menu_type,
+        ShopSession {
+            kind: MenuKind::SellGui,
+            menu_size,
+            slot_actions,
+        },
+    );
+    Ok(())
+}
+
+/// Executes a single buy or sell transaction for `viewer`.
+pub fn execute_transaction(
+    state: &Arc<RuntimeState>,
+    ctx: &Ctx<'_>,
+    viewer: Uuid,
+    item_key: &str,
+    is_buy: bool,
+    amount: u32,
+) -> String {
+    let bundle = state.bundle();
+    let Some((section, item)) = bundle.find_item_by_key(item_key) else {
+        return "&cItem no longer exists in shop.".to_owned();
+    };
+    if let Some(ref perm) = item.permission
+        && !raw::commands::has_permission(viewer, perm).unwrap_or(false)
+        && !raw::commands::has_permission(viewer, "economyshopgui.admin").unwrap_or(false)
+    {
+        return "&cYou do not have permission for this item.".to_owned();
+    }
+
+    let qty = amount.clamp(1, 64);
+    let currency = bundle.effective_currency(section, item);
+    let (buy_p, sell_p) = effective_prices(&bundle, &state.storage, item);
+    let player_name = Player::new(viewer).name().unwrap_or_else(|_| "unknown".to_owned());
+    let uuid_str = StdUuid::from_bytes(uuid_to_bytes(viewer)).to_string();
+
+    if is_buy {
+        if !item.can_buy() {
+            return "&cThis item cannot be bought.".to_owned();
+        }
+        // Check stock limit
+        if let Some(max_s) = item.stock_limit {
+            let rem = state
+                .storage
+                .get_item_stock(&item.db_key)
+                .ok()
+                .flatten()
+                .unwrap_or(max_s);
+            if rem < i64::from(qty) {
+                return format!("&cOut of stock! Remaining: {rem}");
+            }
+        }
+        if let Some(max_ps) = item.player_stock_limit {
+            let rem = state
+                .storage
+                .get_player_stock(&item.db_key, &uuid_str)
+                .ok()
+                .flatten()
+                .unwrap_or(max_ps);
+            if rem < i64::from(qty) {
+                return format!("&cPersonal stock limit reached! Remaining: {rem}");
+            }
+        }
+
+        let total = buy_p * f64::from(qty);
+        // Ensure inventory can fit the item (skip if command-only item).
+        if item.buy_commands.is_empty() {
+            let norm = normalize_item_id(&item.material);
+            let Ok(stack) = ItemStack::of(&norm, qty) else {
+                return "&cFailed to create item stack.".to_owned();
+            };
+            if !has_inventory_space(ctx, viewer, &stack) {
+                return "&cNot enough inventory space!".to_owned();
+            }
+        }
+
+        match economy::withdraw(Some(ctx), viewer, currency, total) {
+            TxOutcome::Ok => {}
+            TxOutcome::InsufficientFunds => {
+                return format!("&cInsufficient funds! Need {}.", currency.format(total));
+            }
+            TxOutcome::Unavailable => {
+                return "&cConfigured economy provider is unavailable.".to_owned();
+            }
+        }
+
+        if item.buy_commands.is_empty() {
+            let norm = normalize_item_id(&item.material);
+            if let Ok(stack) = ItemStack::of(&norm, qty) {
+                let _ = ctx.player(viewer).give(&stack);
+            }
+        } else {
+            for cmd in &item.buy_commands {
+                let rendered = cmd
+                    .trim_start_matches('/')
+                    .replace("%player%", &player_name)
+                    .replace("%amount%", &qty.to_string());
+                let _ = soulshale_plugin::run_console(&rendered);
+            }
+        }
+
+        // Update stock & dynamic pricing in SQLite
+        if let Some(max_s) = item.stock_limit {
+            let rem = state
+                .storage
+                .get_item_stock(&item.db_key)
+                .ok()
+                .flatten()
+                .unwrap_or(max_s);
+            let _ = state
+                .storage
+                .set_item_stock(&item.db_key, rem - i64::from(qty), None);
+        }
+        if let Some(max_ps) = item.player_stock_limit {
+            let rem = state
+                .storage
+                .get_player_stock(&item.db_key, &uuid_str)
+                .ok()
+                .flatten()
+                .unwrap_or(max_ps);
+            let _ =
+                state
+                    .storage
+                    .set_player_stock(&item.db_key, &uuid_str, rem - i64::from(qty), None);
+        }
+        if item.uses_dynamic_pricing(bundle.config.dynamic_pricing.enabled) {
+            let _ = state.storage.adjust_dynamic_stock(
+                &item.db_key,
+                -i64::from(qty),
+                &bundle.config.dynamic_pricing,
+            );
+        }
+        if bundle.config.transaction_log {
+            append_transaction_log(
+                &bundle.transaction_log_path,
+                &player_name,
+                "BOUGHT",
+                &item.db_key,
+                qty,
+                total,
+            );
+        }
+        format!(
+            "&aBought &fx{qty} {} &afor &e{}&a!",
+            item.effective_name(),
+            currency.format(total)
+        )
+    } else {
+        if !item.can_sell() {
+            return "&cThis item cannot be sold.".to_owned();
+        }
+        if let Some(lim) = item.sell_limit {
+            let rem = state
+                .storage
+                .get_sell_limit(&item.db_key)
+                .ok()
+                .flatten()
+                .unwrap_or(lim);
+            if rem < i64::from(qty) {
+                return format!("&cGlobal sell limit reached! Remaining: {rem}");
+            }
+        }
+        if let Some(plim) = item.player_sell_limit {
+            let rem = state
+                .storage
+                .get_player_sell_limit(&item.db_key, &uuid_str)
+                .ok()
+                .flatten()
+                .unwrap_or(plim);
+            if rem < i64::from(qty) {
+                return format!("&cYour sell limit is reached! Remaining: {rem}");
+            }
+        }
+
+        let norm = normalize_item_id(&item.material);
+        let removed = remove_player_items(ctx, viewer, &norm, qty);
+        if removed == 0 {
+            return format!("&cYou don't have any {} to sell!", item.effective_name());
+        }
+        let total = sell_p * f64::from(removed);
+        match economy::deposit(viewer, currency, total) {
+            TxOutcome::Ok => {}
+            _ => {
+                // Refund items on payout failure
+                if let Ok(stack) = ItemStack::of(&norm, removed) {
+                    let _ = ctx.player(viewer).give(&stack);
+                }
+                return "&cEconomy provider unavailable; items refunded.".to_owned();
+            }
+        }
+
+        for cmd in &item.sell_commands {
+            let rendered = cmd
+                .trim_start_matches('/')
+                .replace("%player%", &player_name)
+                .replace("%amount%", &removed.to_string());
+            let _ = soulshale_plugin::run_console(&rendered);
+        }
+
+        if let Some(lim) = item.sell_limit {
+            let rem = state
+                .storage
+                .get_sell_limit(&item.db_key)
+                .ok()
+                .flatten()
+                .unwrap_or(lim);
+            let _ = state
+                .storage
+                .set_sell_limit(&item.db_key, rem - i64::from(removed), None);
+        }
+        if let Some(plim) = item.player_sell_limit {
+            let rem = state
+                .storage
+                .get_player_sell_limit(&item.db_key, &uuid_str)
+                .ok()
+                .flatten()
+                .unwrap_or(plim);
+            let _ = state.storage.set_player_sell_limit(
+                &item.db_key,
+                &uuid_str,
+                rem - i64::from(removed),
+                None,
+            );
+        }
+        if item.uses_dynamic_pricing(bundle.config.dynamic_pricing.enabled) {
+            let _ = state.storage.adjust_dynamic_stock(
+                &item.db_key,
+                i64::from(removed),
+                &bundle.config.dynamic_pricing,
+            );
+        }
+        if bundle.config.transaction_log {
+            append_transaction_log(
+                &bundle.transaction_log_path,
+                &player_name,
+                "SOLD",
+                &item.db_key,
+                removed,
+                total,
+            );
+        }
+        format!(
+            "&aSold &fx{removed} {} &afor &e{}&a!",
+            item.effective_name(),
+            currency.format(total)
+        )
+    }
+}
+
+/// Best-effort check for empty slot space in player inventory.
+fn has_inventory_space(ctx: &Ctx<'_>, viewer: Uuid, _stack: &ItemStack) -> bool {
+    let p_mut = ctx.player(viewer);
+    for slot_idx in 0u32..36 {
+        let slot_name = format!("container.{slot_idx}");
+        match p_mut.slot(&slot_name) {
+            Ok(s) if s.is_empty() => return true,
+            Err(_) => return true,
+            _ => {}
+        }
+    }
+    false
+}
+
+/// Counts and removes up to `target` items matching `item_id` from `viewer`'s inventory via console `/clear`.
+pub fn remove_player_items(ctx: &Ctx<'_>, viewer: Uuid, item_id: &str, target: u32) -> u32 {
+    let Ok(name) = Player::new(viewer).name() else {
+        return 0;
+    };
+    let available = count_player_items(ctx, viewer, item_id);
+    let to_remove = available.min(target);
+    if to_remove == 0 {
+        return 0;
+    }
+    let _ = soulshale_plugin::run_console(&format!("clear {name} {item_id} {to_remove}"));
+    to_remove
+}
+
+/// Counts total items matching `item_id` in `viewer`'s main inventory slots.
+#[must_use]
+pub fn count_player_items(ctx: &Ctx<'_>, viewer: Uuid, item_id: &str) -> u32 {
+    let norm = normalize_item_id(item_id);
+    let p_mut = ctx.player(viewer);
+    let mut total = 0u32;
+    for slot_idx in 0u32..36 {
+        let slot_name = format!("container.{slot_idx}");
+        if let Ok(s) = p_mut.slot(&slot_name)
+            && !s.is_empty()
+            && let Ok(name) = s.kind().and_then(|k| k.name())
+            && normalize_item_id(&name) == norm
+        {
+            total = total.saturating_add(s.count().unwrap_or(0));
+        }
+    }
+    total
+}
+
+/// Registers inventory click, drag, and close listeners for `shopgui`.
+pub fn register_events(load: &mut Load<crate::ShopGui, Concurrent>) -> Result<()> {
+    load.on::<event::InventoryClick>().handle(|plugin, ctx, e| {
+        if e.flags() & menu_flag::PLUGIN == 0 {
+            return Ok(());
+        }
+        let viewer = e.player();
+        if !plugin.state.sessions.matches_menu_type(viewer, e.menu_type()) {
+            return Ok(());
+        }
+        let Some(session) = plugin.state.sessions.get_cloned(viewer) else {
+            return Ok(());
+        };
+        if matches!(session.data.kind, MenuKind::SellGui) {
+            return Ok(());
+        }
+        LockedSlots::top(session.data.menu_size).guard_click(e);
+        if e.slot() < 0 || (e.slot() as u32) >= session.data.menu_size {
+            return Ok(());
+        }
+        let slot = e.slot() as u32;
+        let Some(action) = session.data.slot_actions.get(&slot).cloned() else {
+            return Ok(());
+        };
+        let is_right_click = e.button() == 1;
+        let _is_shift_click = e.click() == click::QUICK_MOVE;
+
+        match action {
+            SlotAction::OpenSection(sec_id) => {
+                let st = Arc::clone(&plugin.state);
+                abi_support::menu::defer_on_player(viewer, move |pctx| {
+                    let _ = open_section_menu(&st, pctx, viewer, &sec_id, 0);
+                    Ok(())
+                });
+            }
+            SlotAction::OpenItem { item_key, is_buy } => {
+                let mode_buy = if is_right_click { false } else { is_buy };
+                let ret_page = match &session.data.kind {
+                    MenuKind::Section { page, .. } => *page,
+                    _ => 0,
+                };
+                let st = Arc::clone(&plugin.state);
+                abi_support::menu::defer_on_player(viewer, move |pctx| {
+                    let _ = open_quantity_menu(&st, pctx, viewer, &item_key, mode_buy, 1, ret_page);
+                    Ok(())
+                });
+            }
+            SlotAction::SetPage(p) => {
+                if let MenuKind::Section { section_id, .. } = &session.data.kind {
+                    let st = Arc::clone(&plugin.state);
+                    let sec = section_id.clone();
+                    abi_support::menu::defer_on_player(viewer, move |pctx| {
+                        let _ = open_section_menu(&st, pctx, viewer, &sec, p);
+                        Ok(())
+                    });
+                }
+            }
+            SlotAction::BackToMain => {
+                let st = Arc::clone(&plugin.state);
+                abi_support::menu::defer_on_player(viewer, move |pctx| {
+                    let _ = open_main_menu(&st, pctx, viewer);
+                    Ok(())
+                });
+            }
+            SlotAction::BackToSection { section_id, page } => {
+                let st = Arc::clone(&plugin.state);
+                abi_support::menu::defer_on_player(viewer, move |pctx| {
+                    let _ = open_section_menu(&st, pctx, viewer, &section_id, page);
+                    Ok(())
+                });
+            }
+            SlotAction::AdjustAmount(delta) => {
+                if let MenuKind::Quantity {
+                    item_key,
+                    is_buy,
+                    amount,
+                    return_page,
+                    ..
+                } = &session.data.kind
+                {
+                    let next = (*amount as i32 + delta).clamp(1, 64) as u32;
+                    let st = Arc::clone(&plugin.state);
+                    let ik = item_key.clone();
+                    let ib = *is_buy;
+                    let rp = *return_page;
+                    abi_support::menu::defer_on_player(viewer, move |pctx| {
+                        let _ = open_quantity_menu(&st, pctx, viewer, &ik, ib, next, rp);
+                        Ok(())
+                    });
+                }
+            }
+            SlotAction::SetMax => {
+                if let MenuKind::Quantity {
+                    item_key,
+                    is_buy,
+                    return_page,
+                    ..
+                } = &session.data.kind
+                {
+                    let max_qty = if *is_buy {
+                        64
+                    } else {
+                        plugin
+                            .state
+                            .bundle()
+                            .find_item_by_key(item_key)
+                            .map_or(1, |(_, item)| count_player_items(ctx, viewer, &item.material).clamp(1, 64))
+                    };
+                    let st = Arc::clone(&plugin.state);
+                    let ik = item_key.clone();
+                    let ib = *is_buy;
+                    let rp = *return_page;
+                    abi_support::menu::defer_on_player(viewer, move |pctx| {
+                        let _ = open_quantity_menu(&st, pctx, viewer, &ik, ib, max_qty, rp);
+                        Ok(())
+                    });
+                }
+            }
+            SlotAction::ConfirmTx => {
+                if let MenuKind::Quantity {
+                    item_key,
+                    is_buy,
+                    amount,
+                    ..
+                } = &session.data.kind
+                {
+                    let msg =
+                        execute_transaction(&plugin.state, ctx, viewer, item_key, *is_buy, *amount);
+                    let _ = Player::new(viewer).send(to_text(&msg));
+                }
+            }
+            SlotAction::OpenSellGui => {
+                let st = Arc::clone(&plugin.state);
+                abi_support::menu::defer_on_player(viewer, move |pctx| {
+                    let _ = open_sell_gui(&st, pctx, viewer);
+                    Ok(())
+                });
+            }
+            SlotAction::Close => {
+                abi_support::menu::defer_close_menu(viewer);
+                plugin.state.sessions.close(viewer);
+            }
+        }
+        Ok(())
+    })?;
+
+    load.on::<event::InventoryClose>().handle(|plugin, _ctx, e| {
+        plugin
+            .state
+            .sessions
+            .close_if_container(e.player(), e.container());
+        Ok(())
+    })?;
+
+    load.on::<event::PlayerLeave>().handle(|plugin, _ctx, e| {
+        plugin.state.sessions.close(e.player());
+        Ok(())
+    })?;
+
+    let _ = std::mem::size_of::<ShopSection>();
+    Ok(())
+}

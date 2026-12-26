@@ -1,0 +1,29 @@
+[package]
+name = "regionedit"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "1:1 native Rust WorldEdit core replacement for Soulshale (replaces worldedit-bukkit-7.4.4.jar)."
+
+[lib]
+name = "regionedit"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+abi-support = { workspace = true }
+soulshale-abi = { workspace = true }
+soulshale-plugin = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+serde_yaml = { workspace = true }
+toml = { workspace = true }
+flate2 = { workspace = true }
+dashmap = { workspace = true }
+parking_lot = { workspace = true }
+uuid = { workspace = true }
+rand = { workspace = true }
+thiserror = { workspace = true }
+
+[lints]
+workspace = true

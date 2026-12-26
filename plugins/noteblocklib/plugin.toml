@@ -1,0 +1,10 @@
+id = "noteblocklib"
+name = "NoteBlockLib"
+version = "0.1.0"
+description = "1:1 native Rust NoteBlockAPI replacement with NBS v0-v5 decoder and tick-accurate playback."
+api = "1.3"
+library = "noteblocklib"
+threading = "concurrent"
+soft-depends = ["corelib", "permcore"]
+uses = ["files"]
+sleep-safe = true

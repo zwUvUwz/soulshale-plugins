@@ -1,0 +1,10 @@
+id = "stealthfilter"
+name = "StealthFilter"
+version = "0.1.0"
+description = "1:1 native Rust asymmetric player stealth and packet filter plugin (replaces StealthGuard without ProtocolLib)."
+api = "1.3"
+library = "stealthfilter"
+threading = "concurrent"
+soft-depends = ["corelib", "permcore"]
+uses = ["files"]
+sleep-safe = true

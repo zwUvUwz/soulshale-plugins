@@ -1,0 +1,24 @@
+[package]
+name = "mobcoins"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "1:1 native Rust replacement for Coins (physical mob/mining coin drops)."
+
+[lib]
+name = "mobcoins"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+abi-support.workspace = true
+parking_lot.workspace = true
+rand.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_yaml.workspace = true
+soulshale-plugin.workspace = true
+uuid.workspace = true
+
+[lints]
+workspace = true

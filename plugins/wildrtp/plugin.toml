@@ -1,0 +1,10 @@
+id = "wildrtp"
+name = "WildRtp"
+version = "0.1.0"
+description = "1:1 native Rust random teleportation plugin (replaces BetterRTP 3.6.13)."
+api = "1.3"
+library = "wildrtp"
+threading = "concurrent"
+soft-depends = ["corelib", "permcore", "vaultcore", "placeholderhub"]
+uses = ["files"]
+sleep-safe = true

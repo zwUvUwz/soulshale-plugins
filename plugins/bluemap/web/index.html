@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Soulshale BlueMap</title>
+<style>
+  :root {
+    --bg: #0b0f14;
+    --panel: #121821;
+    --panel-alt: #18202c;
+    --border: #253042;
+    --text: #e6edf3;
+    --muted: #8b9bb0;
+    --accent: #38bdf8;
+    --accent-dim: rgba(56,189,248,0.16);
+    --green: #34d399;
+    --amber: #fbbf24;
+    --red: #f87171;
+    --grid: rgba(148,163,184,0.12);
+    --grid-major: rgba(148,163,184,0.28);
+    --shadow: 0 12px 32px rgba(0,0,0,0.45);
+  }
+  [data-theme="light"] {
+    --bg: #f1f5f9;
+    --panel: #ffffff;
+    --panel-alt: #f8fafc;
+    --border: #cbd5e1;
+    --text: #0f172a;
+    --muted: #475569;
+    --accent: #0284c7;
+    --accent-dim: rgba(2,132,199,0.12);
+    --green: #059669;
+    --amber: #d97706;
+    --red: #dc2626;
+    --grid: rgba(15,23,42,0.08);
+    --grid-major: rgba(15,23,42,0.18);
+    --shadow: 0 10px 28px rgba(15,23,42,0.12);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); overflow: hidden; }
+  #app { display: flex; flex-direction: column; height: 100%; }
+  header {
+    height: 46px; display: flex; align-items: center; justify-content: space-between;
+    padding: 0 14px; background: var(--panel); border-bottom: 1px solid var(--border);
+    gap: 10px; z-index: 20;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 14px; letter-spacing: .02em; }
+  .brand .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .brand .dot.offline { background: var(--amber); box-shadow: none; }
+  .controls { display: flex; align-items: center; gap: 8px; }
+  select, button, input {
+    background: var(--panel-alt); color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 5px 9px; font-size: 12px; outline: none;
+  }
+  button { cursor: pointer; font-weight: 600; transition: border-color .15s, background .15s; }
+  button:hover { border-color: var(--accent); background: var(--accent-dim); }
+  button.primary { background: var(--accent); color: #06121f; border-color: var(--accent); }
+  button.primary:hover { filter: brightness(1.08); }
+  button.danger { color: var(--red); border-color: rgba(248,113,113,0.4); }
+  main { flex: 1; display: flex; position: relative; overflow: hidden; }
+  #viewport { flex: 1; position: relative; cursor: grab; }
+  #viewport:active { cursor: grabbing; }
+  canvas { display: block; width: 100%; height: 100%; }
+  #coords {
+    position: absolute; left: 12px; bottom: 12px; background: var(--panel);
+    border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;
+    box-shadow: var(--shadow); display: flex; gap: 12px; align-items: center;
+  }
+  #hud-zoom {
+    position: absolute; left: 12px; top: 12px; display: flex; flex-direction: column; gap: 6px;
+  }
+  #hud-zoom button { width: 32px; height: 32px; padding: 0; font-size: 15px; box-shadow: var(--shadow); }
+  aside {
+    width: 300px; background: var(--panel); border-left: 1px solid var(--border);
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  aside.collapsed { width: 0; border-left: none; }
+  .tabs { display: flex; border-bottom: 1px solid var(--border); }
+  .tab { flex: 1; padding: 9px 6px; text-align: center; font-size: 12px; font-weight: 600; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); background: var(--accent-dim); }
+  .pane { flex: 1; overflow-y: auto; padding: 12px; display: none; flex-direction: column; gap: 8px; }
+  .pane.active { display: flex; }
+  .item {
+    background: var(--panel-alt); border: 1px solid var(--border); border-radius: 8px;
+    padding: 8px 10px; font-size: 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  }
+  .item .meta { color: var(--muted); font-size: 11px; font-family: ui-monospace, monospace; }
+  .form { display: flex; flex-direction: column; gap: 6px; padding-bottom: 10px; border-bottom: 1px solid var(--border); margin-bottom: 4px; }
+  .row { display: flex; gap: 6px; }
+  .row input { flex: 1; min-width: 0; }
+  .badge { font-size: 10px; padding: 2px 6px; border-radius: 999px; background: var(--accent-dim); color: var(--accent); font-weight: 700; }
+  .empty { color: var(--muted); font-size: 12px; text-align: center; padding: 16px 6px; }
+  .status-line { font-size: 11px; color: var(--muted); padding: 6px 12px; border-top: 1px solid var(--border); display: flex; justify-content: space-between; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="brand">
+      <span id="ws-dot" class="dot offline"></span>
+      <span id="title">Soulshale BlueMap</span>
+      <span id="render-badge" class="badge">LIVE</span>
+    </div>
+    <div class="controls">
+      <select id="map-select" title="World / Map"></select>
+      <button id="btn-center" title="Center (0,0)">0,0</button>
+      <button id="btn-lang">VI / EN</button>
+      <button id="btn-theme">☀ / ☾</button>
+      <button id="btn-sidebar">☰</button>
+    </div>
+  </header>
+  <main>
+    <div id="viewport">
+      <canvas id="map"></canvas>
+      <div id="hud-zoom">
+        <button id="zoom-in" title="Zoom in">+</button>
+        <button id="zoom-out" title="Zoom out">−</button>
+      </div>
+      <div id="coords">
+        <span id="coord-xz">X: 0, Z: 0</span>
+        <span id="coord-zoom">1.00×</span>
+        <span id="coord-count">0 players</span>
+      </div>
+    </div>
+    <aside id="sidebar">
+      <div class="tabs">
+        <div class="tab active" data-tab="players" id="tab-players">Players</div>
+        <div class="tab" data-tab="markers" id="tab-markers">Markers</div>
+      </div>
+      <div class="pane active" id="pane-players"></div>
+      <div class="pane" id="pane-markers">
+        <div class="form">
+          <input id="mk-id" placeholder="id (e.g. spawn)">
+          <input id="mk-label" placeholder="Label">
+          <div class="row">
+            <input id="mk-x" type="number" placeholder="X" value="0">
+            <input id="mk-y" type="number" placeholder="Y" value="64">
+            <input id="mk-z" type="number" placeholder="Z" value="0">
+          </div>
+          <div class="row">
+            <input id="mk-color" type="color" value="#38bdf8" style="width:42px;flex:none;padding:2px">
+            <button id="mk-add" class="primary" style="flex:1">Add Marker</button>
+          </div>
+        </div>
+        <div id="markers-list"></div>
+      </div>
+      <div class="status-line">
+        <span id="status-mode">WS</span>
+        <span id="status-regions">0 regions</span>
+      </div>
+    </aside>
+  </main>
+</div>
+<script>
+(() => {
+  const I18N = {
+    en: {
+      players: "Players", markers: "Markers", addMarker: "Add Marker",
+      noPlayers: "No players online", noMarkers: "No markers on this map",
+      live: "LIVE", paused: "PAUSED", playersSuffix: "players", regionsSuffix: "regions"
+    },
+    vi: {
+      players: "Người chơi", markers: "Đánh dấu", addMarker: "Thêm điểm",
+      noPlayers: "Không có người chơi online", noMarkers: "Chưa có điểm đánh dấu",
+      live: "TRỰC TIẾP", paused: "TẠM DỪNG", playersSuffix: "người chơi", regionsSuffix: "vùng"
+    }
+  };
+
+  let lang = localStorage.getItem("bm_lang") || "vi";
+  let theme = localStorage.getItem("bm_theme") || "dark";
+  document.documentElement.dataset.theme = theme;
+
+  const state = {
+    maps: [],
+    currentMap: null,
+    players: [],
+    markers: [],
+    camX: 0,
+    camZ: 0,
+    zoom: 1.0,
+    dragging: false,
+    lastX: 0,
+    lastY: 0,
+    cursorX: 0,
+    cursorZ: 0,
+    wsConnected: false
+  };
+
+  const canvas = document.getElementById("map");
+  const ctx = canvas.getContext("2d");
+  const viewport = document.getElementById("viewport");
+  const mapSelect = document.getElementById("map-select");
+
+  function t(key) { return (I18N[lang] || I18N.en)[key] || key; }
+
+  function applyI18n() {
+    document.getElementById("tab-players").textContent = t("players");
+    document.getElementById("tab-markers").textContent = t("markers");
+    document.getElementById("mk-add").textContent = t("addMarker");
+    document.getElementById("coord-count").textContent = `${state.players.length} ${t("playersSuffix")}`;
+    renderLists();
+  }
+
+  function resize() {
+    const r = viewport.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.max(1, Math.floor(r.width * dpr));
+    canvas.height = Math.max(1, Math.floor(r.height * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    draw();
+  }
+
+  function worldToScreen(wx, wz) {
+    const r = viewport.getBoundingClientRect();
+    return [r.width / 2 + (wx - state.camX) * state.zoom, r.height / 2 + (wz - state.camZ) * state.zoom];
+  }
+
+  function screenToWorld(sx, sy) {
+    const r = viewport.getBoundingClientRect();
+    return [state.camX + (sx - r.width / 2) / state.zoom, state.camZ + (sy - r.height / 2) / state.zoom];
+  }
+
+  function draw() {
+    const r = viewport.getBoundingClientRect();
+    const w = r.width, h = r.height;
+    const cs = getComputedStyle(document.documentElement);
+    ctx.clearRect(0, 0, w, h);
+
+    // Subtle dimension tint
+    const mapCfg = state.maps.find(m => m.id === state.currentMap);
+    ctx.fillStyle = cs.getPropertyValue("--bg");
+    ctx.fillRect(0, 0, w, h);
+    if (mapCfg && mapCfg.dimension === "minecraft:the_nether") {
+      ctx.fillStyle = "rgba(120,20,20,0.14)";
+      ctx.fillRect(0, 0, w, h);
+    } else if (mapCfg && mapCfg.dimension === "minecraft:the_end") {
+      ctx.fillStyle = "rgba(68,24,110,0.14)";
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    // Adaptive chunk / region grid
+    let step = 16;
+    if (state.zoom < 0.25) step = 512;
+    else if (state.zoom < 0.6) step = 128;
+    else if (state.zoom < 1.5) step = 64;
+
+    const [minX, minZ] = screenToWorld(0, 0);
+    const [maxX, maxZ] = screenToWorld(w, h);
+    const startX = Math.floor(minX / step) * step;
+    const startZ = Math.floor(minZ / step) * step;
+
+    ctx.lineWidth = 1;
+    for (let x = startX; x <= maxX; x += step) {
+      const [sx] = worldToScreen(x, 0);
+      ctx.strokeStyle = (x % 512 === 0 || x === 0) ? cs.getPropertyValue("--grid-major") : cs.getPropertyValue("--grid");
+      ctx.beginPath(); ctx.moveTo(sx, 0); ctx.lineTo(sx, h); ctx.stroke();
+    }
+    for (let z = startZ; z <= maxZ; z += step) {
+      const [, sy] = worldToScreen(0, z);
+      ctx.strokeStyle = (z % 512 === 0 || z === 0) ? cs.getPropertyValue("--grid-major") : cs.getPropertyValue("--grid");
+      ctx.beginPath(); ctx.moveTo(0, sy); ctx.lineTo(w, sy); ctx.stroke();
+    }
+
+    // Origin axes
+    const [ox, oz] = worldToScreen(0, 0);
+    ctx.strokeStyle = "rgba(248,113,113,0.45)";
+    ctx.beginPath(); ctx.moveTo(ox, 0); ctx.lineTo(ox, h); ctx.stroke();
+    ctx.strokeStyle = "rgba(56,189,248,0.45)";
+    ctx.beginPath(); ctx.moveTo(0, oz); ctx.lineTo(w, oz); ctx.stroke();
+
+    // Markers
+    for (const m of state.markers) {
+      const [mx, my] = worldToScreen(m.position.x, m.position.z);
+      ctx.fillStyle = m.color || "#38bdf8";
+      ctx.beginPath();
+      ctx.moveTo(mx, my - 10);
+      ctx.lineTo(mx + 7, my);
+      ctx.lineTo(mx, my + 6);
+      ctx.lineTo(mx - 7, my);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "#0b0f14";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.font = "600 11px ui-sans-serif, system-ui, sans-serif";
+      ctx.fillStyle = cs.getPropertyValue("--text");
+      ctx.fillText(m.label || m.id, mx + 10, my + 3);
+    }
+
+    // Live player pins with heading arrow
+    for (const p of state.players) {
+      const [px, py] = worldToScreen(p.position.x, p.position.z);
+      const yaw = ((p.rotation?.yaw || 0) + 90) * Math.PI / 180;
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(yaw);
+      ctx.fillStyle = "#34d399";
+      ctx.beginPath();
+      ctx.moveTo(10, 0);
+      ctx.lineTo(-6, 6);
+      ctx.lineTo(-3, 0);
+      ctx.lineTo(-6, -6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "#062016";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.font = "700 12px ui-sans-serif, system-ui, sans-serif";
+      const label = p.name;
+      const tw = ctx.measureText(label).width;
+      ctx.fillStyle = "rgba(11,15,20,0.78)";
+      ctx.fillRect(px - tw / 2 - 4, py - 24, tw + 8, 16);
+      ctx.fillStyle = "#e6edf3";
+      ctx.fillText(label, px - tw / 2, py - 12);
+    }
+  }
+
+  function renderLists() {
+    const pPane = document.getElementById("pane-players");
+    if (!state.players.length) {
+      pPane.innerHTML = `<div class="empty">${t("noPlayers")}</div>`;
+    } else {
+      pPane.innerHTML = state.players.map(p => `
+        <div class="item" style="cursor:pointer" data-px="${p.position.x}" data-pz="${p.position.z}">
+          <div>
+            <div><strong>${escapeHtml(p.name)}</strong></div>
+            <div class="meta">${Math.round(p.position.x)}, ${Math.round(p.position.y)}, ${Math.round(p.position.z)}</div>
+          </div>
+          <span class="badge">${escapeHtml(p.gamemode || "survival")}</span>
+        </div>
+      `).join("");
+      pPane.querySelectorAll(".item").forEach(el => {
+        el.onclick = () => {
+          state.camX = Number(el.dataset.px) || 0;
+          state.camZ = Number(el.dataset.pz) || 0;
+          draw();
+        };
+      });
+    }
+
+    const mList = document.getElementById("markers-list");
+    if (!state.markers.length) {
+      mList.innerHTML = `<div class="empty">${t("noMarkers")}</div>`;
+    } else {
+      mList.innerHTML = state.markers.map(m => `
+        <div class="item">
+          <div style="cursor:pointer;flex:1" data-mx="${m.position.x}" data-mz="${m.position.z}">
+            <div><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${escapeHtml(m.color || '#38bdf8')};margin-right:6px"></span><strong>${escapeHtml(m.label || m.id)}</strong></div>
+            <div class="meta">${Math.round(m.position.x)}, ${Math.round(m.position.y)}, ${Math.round(m.position.z)}</div>
+          </div>
+          <button class="danger" data-del="${escapeHtml(m.id)}">×</button>
+        </div>
+      `).join("");
+      mList.querySelectorAll("[data-mx]").forEach(el => {
+        el.onclick = () => {
+          state.camX = Number(el.dataset.mx) || 0;
+          state.camZ = Number(el.dataset.mz) || 0;
+          draw();
+        };
+      });
+      mList.querySelectorAll("[data-del]").forEach(btn => {
+        btn.onclick = async () => {
+          if (!state.currentMap) return;
+          await fetch(`/maps/${encodeURIComponent(state.currentMap)}/live/markers/${encodeURIComponent(btn.dataset.del)}`, { method: "DELETE" });
+          await loadMarkers();
+        };
+      });
+    }
+    document.getElementById("coord-count").textContent = `${state.players.length} ${t("playersSuffix")}`;
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
+  }
+
+  async function loadMaps() {
+    const res = await fetch("/maps/api/maps");
+    const data = await res.json();
+    state.maps = data.maps || [];
+    if (data.title) document.getElementById("title").textContent = data.title;
+    mapSelect.innerHTML = state.maps.map(m => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.name)}</option>`).join("");
+    if (!state.currentMap && state.maps.length) {
+      state.currentMap = state.maps[0].id;
+      state.camX = state.maps[0].start_pos?.[0] || 0;
+      state.camZ = state.maps[0].start_pos?.[1] || 0;
+    }
+    if (state.currentMap) mapSelect.value = state.currentMap;
+    const totalRegions = state.maps.reduce((a, m) => a + (m.cached_regions || 0), 0);
+    document.getElementById("status-regions").textContent = `${totalRegions} ${t("regionsSuffix")}`;
+    await Promise.all([loadPlayers(), loadMarkers()]);
+  }
+
+  async function loadPlayers() {
+    if (!state.currentMap) return;
+    const res = await fetch(`/maps/${encodeURIComponent(state.currentMap)}/live/players.json`);
+    const data = await res.json();
+    state.players = data.players || [];
+    renderLists();
+    draw();
+  }
+
+  async function loadMarkers() {
+    if (!state.currentMap) return;
+    const res = await fetch(`/maps/${encodeURIComponent(state.currentMap)}/live/markers.json`);
+    const data = await res.json();
+    const flat = [];
+    for (const set of Object.values(data || {})) {
+      if (set && set.markers) {
+        for (const m of Object.values(set.markers)) flat.push(m);
+      }
+    }
+    state.markers = flat;
+    renderLists();
+    draw();
+  }
+
+  function connectWs() {
+    const proto = location.protocol === "https:" ? "wss:" : "ws:";
+    const ws = new WebSocket(`${proto}//${location.host}/ws`);
+    const dot = document.getElementById("ws-dot");
+    ws.onopen = () => { state.wsConnected = true; dot.classList.remove("offline"); document.getElementById("status-mode").textContent = "WS LIVE"; };
+    ws.onclose = () => { state.wsConnected = false; dot.classList.add("offline"); document.getElementById("status-mode").textContent = "POLL"; setTimeout(connectWs, 3000); };
+    ws.onmessage = (ev) => {
+      try {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === "players" && msg.map === state.currentMap) {
+          state.players = msg.players || [];
+          renderLists(); draw();
+        } else if (msg.type === "markers" && msg.map === state.currentMap) {
+          loadMarkers();
+        } else if (msg.type === "render" && msg.status) {
+          document.getElementById("render-badge").textContent = msg.status.paused ? t("paused") : t("live");
+        }
+      } catch {}
+    };
+  }
+
+  // Events
+  mapSelect.onchange = async () => {
+    state.currentMap = mapSelect.value;
+    const m = state.maps.find(x => x.id === state.currentMap);
+    if (m) { state.camX = m.start_pos?.[0] || 0; state.camZ = m.start_pos?.[1] || 0; }
+    await Promise.all([loadPlayers(), loadMarkers()]);
+  };
+  document.getElementById("btn-center").onclick = () => { state.camX = 0; state.camZ = 0; state.zoom = 1; document.getElementById("coord-zoom").textContent = "1.00×"; draw(); };
+  document.getElementById("btn-theme").onclick = () => { theme = theme === "dark" ? "light" : "dark"; document.documentElement.dataset.theme = theme; localStorage.setItem("bm_theme", theme); draw(); };
+  document.getElementById("btn-lang").onclick = () => { lang = lang === "vi" ? "en" : "vi"; localStorage.setItem("bm_lang", lang); applyI18n(); };
+  document.getElementById("btn-sidebar").onclick = () => { document.getElementById("sidebar").classList.toggle("collapsed"); setTimeout(resize, 10); };
+  document.getElementById("zoom-in").onclick = () => { state.zoom = Math.min(16, state.zoom * 1.25); document.getElementById("coord-zoom").textContent = state.zoom.toFixed(2) + "×"; draw(); };
+  document.getElementById("zoom-out").onclick = () => { state.zoom = Math.max(0.05, state.zoom / 1.25); document.getElementById("coord-zoom").textContent = state.zoom.toFixed(2) + "×"; draw(); };
+
+  document.querySelectorAll(".tab").forEach(tab => {
+    tab.onclick = () => {
+      document.querySelectorAll(".tab").forEach(x => x.classList.remove("active"));
+      document.querySelectorAll(".pane").forEach(x => x.classList.remove("active"));
+      tab.classList.add("active");
+      document.getElementById("pane-" + tab.dataset.tab).classList.add("active");
+    };
+  });
+
+  document.getElementById("mk-add").onclick = async () => {
+    if (!state.currentMap) return;
+    const id = document.getElementById("mk-id").value.trim() || `m_${Date.now()}`;
+    const label = document.getElementById("mk-label").value.trim() || id;
+    const x = Number(document.getElementById("mk-x").value) || 0;
+    const y = Number(document.getElementById("mk-y").value) || 64;
+    const z = Number(document.getElementById("mk-z").value) || 0;
+    const color = document.getElementById("mk-color").value || "#38bdf8";
+    const res = await fetch(`/maps/${encodeURIComponent(state.currentMap)}/live/markers`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, label, position: { x, y, z }, color })
+    });
+    if (res.ok) {
+      document.getElementById("mk-id").value = "";
+      document.getElementById("mk-label").value = "";
+      await loadMarkers();
+    }
+  };
+
+  viewport.addEventListener("pointerdown", (e) => { state.dragging = true; state.lastX = e.clientX; state.lastY = e.clientY; });
+  window.addEventListener("pointerup", () => { state.dragging = false; });
+  window.addEventListener("pointermove", (e) => {
+    const r = viewport.getBoundingClientRect();
+    const [wx, wz] = screenToWorld(e.clientX - r.left, e.clientY - r.top);
+    state.cursorX = wx; state.cursorZ = wz;
+    document.getElementById("coord-xz").textContent = `X: ${Math.round(wx)}, Z: ${Math.round(wz)}`;
+    if (!state.dragging) return;
+    state.camX -= (e.clientX - state.lastX) / state.zoom;
+    state.camZ -= (e.clientY - state.lastY) / state.zoom;
+    state.lastX = e.clientX; state.lastY = e.clientY;
+    draw();
+  });
+  viewport.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+    state.zoom = Math.max(0.05, Math.min(16, state.zoom * factor));
+    document.getElementById("coord-zoom").textContent = state.zoom.toFixed(2) + "×";
+    draw();
+  }, { passive: false });
+
+  window.addEventListener("resize", resize);
+  applyI18n();
+  resize();
+  loadMaps().then(connectWs);
+  setInterval(() => { if (!state.wsConnected) loadPlayers(); }, 4000);
+})();
+</script>
+</body>
+</html>

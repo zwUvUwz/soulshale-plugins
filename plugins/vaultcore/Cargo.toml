@@ -1,0 +1,30 @@
+[package]
+name = "vaultcore"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "1:1 native Rust replacement for Vault 2.0 owning soulshale.services ECONOMY."
+
+[lib]
+name = "vaultcore"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+abi-support.workspace = true
+soulshale-plugin.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_yaml.workspace = true
+toml.workspace = true
+rusqlite.workspace = true
+dashmap.workspace = true
+uuid.workspace = true
+chrono.workspace = true
+parking_lot.workspace = true
+thiserror.workspace = true
+sha2.workspace = true
+hex.workspace = true
+
+[lints]
+workspace = true

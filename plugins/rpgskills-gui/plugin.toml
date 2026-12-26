@@ -1,0 +1,10 @@
+id = "rpgskills-gui"
+name = "RpgSkillsGui"
+version = "0.1.0"
+description = "1:1 native Rust McmmoGuiV2 replacement with chest GUIs, leaderboards, ability menus, fishing treasures, and multi-language support."
+api = "1.3"
+library = "rpgskills_gui"
+threading = "concurrent"
+soft-depends = ["rpgskills", "corelib", "permcore", "placeholderhub"]
+uses = ["files"]
+sleep-safe = true
