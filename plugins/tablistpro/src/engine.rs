@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Instant;
 
 use dashmap::DashMap;
@@ -43,6 +43,18 @@ pub struct LoadedBundle {
     pub animations: Arc<AnimationEngine>,
 }
 
+/// Cached group and staff metadata for an online player, invalidated on join, world change,
+/// reload, and `services::on_groups_changed`.
+#[derive(Clone, Debug)]
+struct CachedPlayerMeta {
+    world: String,
+    group: String,
+    groups: Vec<String>,
+    prefix: String,
+    suffix: String,
+    is_staff: bool,
+}
+
 /// Core runtime state of `tablistpro`, shared across event handlers, commands, and scheduler.
 #[derive(Debug)]
 pub struct TabEngine {
@@ -50,11 +62,14 @@ pub struct TabEngine {
     bundle: RwLock<LoadedBundle>,
     playerdata: RwLock<PlayerDataStore>,
     caches: DashMap<u128, PlayerRenderCache>,
+    player_meta_cache: DashMap<u128, CachedPlayerMeta>,
+    world_name_cache: DashMap<(u32, u32), String>,
     player_boards: DashMap<u128, Arc<Board>>,
     player_bars: DashMap<u128, HashMap<String, Mutex<BossBar>>>,
     active_teams: DashMap<u128, String>,
     managed_teams: Mutex<HashSet<String>>,
     join_times_ms: DashMap<u128, u64>,
+    team_revision: AtomicU64,
     refresh_in_progress: AtomicBool,
     start_instant: Instant,
     pub metrics: CpuMetrics,
@@ -72,11 +87,14 @@ impl TabEngine {
             bundle: RwLock::new(LoadedBundle { state, animations }),
             playerdata: RwLock::new(playerdata),
             caches: DashMap::new(),
+            player_meta_cache: DashMap::new(),
+            world_name_cache: DashMap::new(),
             player_boards: DashMap::new(),
             player_bars: DashMap::new(),
             active_teams: DashMap::new(),
             managed_teams: Mutex::new(HashSet::new()),
             join_times_ms: DashMap::new(),
+            team_revision: AtomicU64::new(1),
             refresh_in_progress: AtomicBool::new(false),
             start_instant: Instant::now(),
             metrics: CpuMetrics::default(),
@@ -123,8 +141,11 @@ impl TabEngine {
 
         // Clear caches & bossbars so every online player gets a clean re-render.
         self.caches.clear();
+        self.player_meta_cache.clear();
+        self.world_name_cache.clear();
         self.player_bars.clear();
         self.player_boards.clear();
+        self.team_revision.fetch_add(1, Ordering::Relaxed);
         for player in Player::online().unwrap_or_default() {
             let _ = Board::show_main(player.uuid());
         }
@@ -137,6 +158,8 @@ impl TabEngine {
         let key = uuid.to_u128();
         self.join_times_ms.insert(key, self.now_ms());
         self.caches.remove(&key);
+        self.player_meta_cache.remove(&key);
+        self.team_revision.fetch_add(1, Ordering::Relaxed);
         self.refresh_all();
     }
 
@@ -144,6 +167,7 @@ impl TabEngine {
     pub fn on_player_leave(&self, uuid: Uuid, player_name: &str) {
         let key = uuid.to_u128();
         self.caches.remove(&key);
+        self.player_meta_cache.remove(&key);
         self.join_times_ms.remove(&key);
         self.player_boards.remove(&key);
         self.player_bars.remove(&key);
@@ -152,6 +176,7 @@ impl TabEngine {
             let _ = Team::leave(player_name);
             let _ = Team::of(&old_team).remove();
             self.managed_teams.lock().remove(&old_team);
+            self.team_revision.fetch_add(1, Ordering::Relaxed);
             for board_entry in self.player_boards.iter() {
                 let _ = board_entry.value().remove_team(&old_team);
             }
@@ -163,12 +188,17 @@ impl TabEngine {
 
     /// Invalidates a player's diff cache when they change world or groups/meta change.
     pub fn invalidate_player(&self, uuid: Uuid) {
-        self.caches.remove(&uuid.to_u128());
+        let key = uuid.to_u128();
+        self.caches.remove(&key);
+        self.player_meta_cache.remove(&key);
+        self.team_revision.fetch_add(1, Ordering::Relaxed);
     }
 
     /// Invalidates all online players' diff caches (e.g. after `/tab group` or group change).
     pub fn invalidate_all(&self) {
         self.caches.clear();
+        self.player_meta_cache.clear();
+        self.team_revision.fetch_add(1, Ordering::Relaxed);
     }
 
     /// Cleans up all plugin-owned boards, bossbars, and managed teams on plugin disable.
@@ -180,6 +210,8 @@ impl TabEngine {
         self.player_boards.clear();
         self.player_bars.clear();
         self.caches.clear();
+        self.player_meta_cache.clear();
+        self.world_name_cache.clear();
         self.active_teams.clear();
         let teams: Vec<String> = self.managed_teams.lock().drain().collect();
         for t in teams {
@@ -369,6 +401,8 @@ impl TabEngine {
             animations,
         };
         self.caches.clear();
+        self.player_meta_cache.clear();
+        self.team_revision.fetch_add(1, Ordering::Relaxed);
         self.refresh_all();
     }
 
@@ -377,7 +411,7 @@ impl TabEngine {
     pub fn snapshot_single(&self, uuid: Uuid) -> Option<PlayerSnapshot> {
         let bundle = self.bundle();
         let online = Player::online().unwrap_or_default();
-        let snaps = collect_snapshots(&online, &bundle.state);
+        let snaps = self.collect_snapshots(&online, &bundle.state);
         let target = uuid.to_u128();
         snaps.into_iter().find(|s| s.uuid.to_u128() == target)
     }
@@ -389,12 +423,22 @@ impl TabEngine {
         let Some(snap) = self.snapshot_single(uuid) else {
             return bundle.animations.expand(template, self.now_ms());
         };
+        let date_str = crate::placeholders::format_java_time(
+            &bundle.state.config.placeholders.date_format,
+            bundle.state.config.placeholders.time_offset_hours,
+        );
+        let time_str = crate::placeholders::format_java_time(
+            &bundle.state.config.placeholders.time_format,
+            bundle.state.config.placeholders.time_offset_hours,
+        );
         let perm_fn = |node: &str| Player::new(uuid).has_permission(node).unwrap_or(false);
         let env = ResolveEnv {
             state: &bundle.state,
             animations: &bundle.animations,
             player: &snap,
             now_ms: self.now_ms(),
+            date_str: &date_str,
+            time_str: &time_str,
             external_resolver: &resolve_host_placeholders,
             perm_checker: &perm_fn,
         };
@@ -459,9 +503,18 @@ impl TabEngine {
         let now_ms = self.now_ms();
         let mm = state.config.minimessage_support;
 
-        // 1. Collect cheap thread-safe snapshots for all online players.
+        let date_str = crate::placeholders::format_java_time(
+            &state.config.placeholders.date_format,
+            state.config.placeholders.time_offset_hours,
+        );
+        let time_str = crate::placeholders::format_java_time(
+            &state.config.placeholders.time_format,
+            state.config.placeholders.time_offset_hours,
+        );
+
+        // 1. Collect cheap thread-safe snapshots for all online players (with cached group/staff meta).
         let snap_start = Instant::now();
-        let snapshots = collect_snapshots(&online, state);
+        let snapshots = self.collect_snapshots(&online, state);
         CpuMetrics::add(
             &self.metrics.snapshot_ns,
             u64::try_from(snap_start.elapsed().as_nanos()).unwrap_or(0),
@@ -472,6 +525,17 @@ impl TabEngine {
         let teams_start = Instant::now();
         let mut computed_teams: Vec<(Uuid, String, String, Option<CachedTeamState>)> =
             Vec::with_capacity(snapshots.len());
+        let collision = if state.config.scoreboard_teams.enable_collision {
+            CollisionRule::Always
+        } else {
+            CollisionRule::Never
+        };
+        let visibility = if state.config.scoreboard_teams.invisible_nametags {
+            Visibility::Never
+        } else {
+            Visibility::Always
+        };
+        let see_invisibles = state.config.scoreboard_teams.can_see_friendly_invisibles;
 
         for snap in &snapshots {
             let perm_fn = |node: &str| Player::new(snap.uuid).has_permission(node).unwrap_or(false);
@@ -480,6 +544,8 @@ impl TabEngine {
                 animations: anims,
                 player: snap,
                 now_ms,
+                date_str: &date_str,
+                time_str: &time_str,
                 external_resolver: &resolve_host_placeholders,
                 perm_checker: &perm_fn,
             };
@@ -524,24 +590,21 @@ impl TabEngine {
                 let resolved_suffix = env.resolve_text(raw_suffix);
                 let prefix_json = render_json(&resolved_prefix, mm);
                 let suffix_json = render_json(&resolved_suffix, mm);
-                let color = trailing_team_color(&resolved_prefix);
+                // Reuse cached trailing team color when the rendered prefix JSON is unchanged.
+                let color = self
+                    .caches
+                    .get(&snap.uuid.to_u128())
+                    .and_then(|c| c.team.as_ref().filter(|t| t.prefix_json == prefix_json).map(|t| t.color))
+                    .unwrap_or_else(|| trailing_team_color(&resolved_prefix));
 
                 Some(CachedTeamState {
                     team_name,
                     prefix_json,
                     suffix_json,
                     color,
-                    collision: if state.config.scoreboard_teams.enable_collision {
-                        CollisionRule::Always
-                    } else {
-                        CollisionRule::Never
-                    },
-                    visibility: if state.config.scoreboard_teams.invisible_nametags {
-                        Visibility::Never
-                    } else {
-                        Visibility::Always
-                    },
-                    see_invisibles: state.config.scoreboard_teams.can_see_friendly_invisibles,
+                    collision,
+                    visibility,
+                    see_invisibles,
                 })
             };
 
@@ -565,13 +628,16 @@ impl TabEngine {
             );
         }
 
-        // Apply changed teams to the main scoreboard (for players viewing main scoreboard).
+        // Apply changed teams to the main scoreboard (for players viewing main scoreboard)
+        // and bump `team_revision` only if at least one team actually changed.
+        let mut any_team_changed = false;
         for (uuid, player_name, _, team_opt) in &computed_teams {
             let key = uuid.to_u128();
             let mut cache = self.caches.entry(key).or_default();
             if let Some(team_state) = team_opt {
                 let (changed, prev_team) = cache.diff_team(team_state);
                 if changed {
+                    any_team_changed = true;
                     if let Some(old_name) = prev_team {
                         let _ = Team::of(&old_name).remove();
                         self.managed_teams.lock().remove(&old_name);
@@ -587,10 +653,48 @@ impl TabEngine {
                 }
             }
         }
+        let team_rev = if any_team_changed {
+            self.team_revision.fetch_add(1, Ordering::Relaxed) + 1
+        } else {
+            self.team_revision.load(Ordering::Relaxed)
+        };
         CpuMetrics::add(
             &self.metrics.teams_ns,
             u64::try_from(teams_start.elapsed().as_nanos()).unwrap_or(0),
         );
+
+        // Precompute `playerlist-objective` scores once per player (O(N) instead of O(N²)).
+        let plo = &state.config.playerlist_objective;
+        let precomputed_plo: Option<Vec<(String, i32, String)>> = if plo.enabled {
+            Some(
+                snapshots
+                    .iter()
+                    .map(|other| {
+                        let other_perm = |node: &str| {
+                            Player::new(other.uuid)
+                                .has_permission(node)
+                                .unwrap_or(false)
+                        };
+                        let other_env = ResolveEnv {
+                            state,
+                            animations: anims,
+                            player: other,
+                            now_ms,
+                            date_str: &date_str,
+                            time_str: &time_str,
+                            external_resolver: &resolve_host_placeholders,
+                            perm_checker: &other_perm,
+                        };
+                        let val_str = other_env.resolve_text(&plo.value);
+                        let score_val = val_str.trim().parse::<i32>().unwrap_or(0);
+                        let fancy_json = render_json(&other_env.resolve_text(&plo.fancy_value), mm);
+                        (other.name.clone(), score_val, fancy_json)
+                    })
+                    .collect(),
+            )
+        } else {
+            None
+        };
 
         // 3. Per-player updates: header/footer, tab display name + list_order, sidebar scoreboard, bossbars.
         for snap in &snapshots {
@@ -601,6 +705,8 @@ impl TabEngine {
                 animations: anims,
                 player: snap,
                 now_ms,
+                date_str: &date_str,
+                time_str: &time_str,
                 external_resolver: &resolve_host_placeholders,
                 perm_checker: &perm_fn,
             };
@@ -624,7 +730,14 @@ impl TabEngine {
 
             // 3c. Scoreboard sidebar (+ mirrored teams on personal Board)
             let sb_start = Instant::now();
-            self.update_scoreboard(snap, &env, &computed_teams, &snapshots, mm);
+            self.update_scoreboard(
+                snap,
+                &env,
+                &computed_teams,
+                team_rev,
+                precomputed_plo.as_deref(),
+                mm,
+            );
             CpuMetrics::add(
                 &self.metrics.scoreboard_ns,
                 u64::try_from(sb_start.elapsed().as_nanos()).unwrap_or(0),
@@ -766,7 +879,8 @@ impl TabEngine {
         snap: &PlayerSnapshot,
         env: &ResolveEnv<'_>,
         computed_teams: &[(Uuid, String, String, Option<CachedTeamState>)],
-        all_snaps: &[PlayerSnapshot],
+        team_rev: u64,
+        precomputed_plo: Option<&[(String, i32, String)]>,
         mm: bool,
     ) {
         let key = snap.uuid.to_u128();
@@ -902,37 +1016,44 @@ impl TabEngine {
             self.metrics.cache_hits.fetch_add(1, Ordering::Relaxed);
         }
 
-        // Mirror scoreboard teams onto this player's personal `Board` (diff-cached!).
-        let mut live_team_names: HashSet<&str> = HashSet::with_capacity(computed_teams.len());
-        for (_, player_name, _, team_opt) in computed_teams {
-            if let Some(team_state) = team_opt {
-                live_team_names.insert(team_state.team_name.as_str());
-                let needs_update = cache.board_teams.get(&team_state.team_name) != Some(team_state);
-                if needs_update {
-                    let opts = team_state_to_options(team_state);
-                    let _ = board.team(&team_state.team_name, &opts);
-                    let _ = board.join_team(&team_state.team_name, &[player_name.as_str()]);
-                    cache
-                        .board_teams
-                        .insert(team_state.team_name.clone(), team_state.clone());
+        // Mirror scoreboard teams onto this player's personal `Board` only when a team changed
+        // or the board was just created (`team_rev` revision check).
+        if created_board || cache.board_teams_rev != team_rev {
+            let mut live_team_names: HashSet<&str> = HashSet::with_capacity(computed_teams.len());
+            for (_, player_name, _, team_opt) in computed_teams {
+                if let Some(team_state) = team_opt {
+                    live_team_names.insert(team_state.team_name.as_str());
+                    let needs_update =
+                        cache.board_teams.get(&team_state.team_name) != Some(team_state);
+                    if needs_update {
+                        let opts = team_state_to_options(team_state);
+                        let _ = board.team(&team_state.team_name, &opts);
+                        let _ = board.join_team(&team_state.team_name, &[player_name.as_str()]);
+                        cache
+                            .board_teams
+                            .insert(team_state.team_name.clone(), team_state.clone());
+                    }
                 }
             }
-        }
-        // Remove stale teams no longer active on this board.
-        let stale: Vec<String> = cache
-            .board_teams
-            .keys()
-            .filter(|k| !live_team_names.contains(k.as_str()))
-            .cloned()
-            .collect();
-        for old in stale {
-            let _ = board.remove_team(&old);
-            cache.board_teams.remove(&old);
+            // Remove stale teams no longer active on this board.
+            let stale: Vec<String> = cache
+                .board_teams
+                .keys()
+                .filter(|k| !live_team_names.contains(k.as_str()))
+                .cloned()
+                .collect();
+            for old in stale {
+                let _ = board.remove_team(&old);
+                cache.board_teams.remove(&old);
+            }
+            cache.board_teams_rev = team_rev;
         }
 
-        // Optional `playerlist-objective` on the player's personal board.
+        // Optional `playerlist-objective` on the player's personal board (using hoisted scores).
         let plo = &env.state.config.playerlist_objective;
-        if plo.enabled && !evaluate_disable_condition(plo.disable_condition.as_deref(), env) {
+        if let Some(scores) = precomputed_plo
+            && !evaluate_disable_condition(plo.disable_condition.as_deref(), env)
+        {
             if !cache.list_objective_active {
                 let render_type = if plo.render_type.eq_ignore_ascii_case("HEARTS") {
                     RenderType::Hearts
@@ -949,26 +1070,12 @@ impl TabEngine {
                 let _ = board.display(PLAYERLIST_OBJECTIVE, DisplaySlot::List);
                 cache.list_objective_active = true;
             }
-            for other in all_snaps {
-                let other_perm = |node: &str| {
-                    Player::new(other.uuid)
-                        .has_permission(node)
-                        .unwrap_or(false)
-                };
-                let other_env = ResolveEnv {
-                    state: env.state,
-                    animations: env.animations,
-                    player: other,
-                    now_ms: env.now_ms,
-                    external_resolver: env.external_resolver,
-                    perm_checker: &other_perm,
-                };
-                let val_str = other_env.resolve_text(&plo.value);
-                let score_val = val_str.trim().parse::<i32>().unwrap_or(0);
-                let fancy_json = render_json(&other_env.resolve_text(&plo.fancy_value), mm);
-                if cache.list_objective_scores.get(&other.name)
-                    != Some(&(score_val, fancy_json.clone()))
-                {
+            for (other_name, score_val, fancy_json) in scores {
+                let unchanged = cache
+                    .list_objective_scores
+                    .get(other_name.as_str())
+                    .is_some_and(|(s, fj)| *s == *score_val && fj == fancy_json);
+                if !unchanged {
                     let fmt = if fancy_json.is_empty() {
                         NumberFormat::Default
                     } else {
@@ -976,14 +1083,14 @@ impl TabEngine {
                     };
                     let _ = board.set_score_with(
                         PLAYERLIST_OBJECTIVE,
-                        &other.name,
-                        score_val,
+                        other_name,
+                        *score_val,
                         None,
                         &fmt,
                     );
                     cache
                         .list_objective_scores
-                        .insert(other.name.clone(), (score_val, fancy_json));
+                        .insert(other_name.clone(), (*score_val, fancy_json.clone()));
                 }
             }
         }
@@ -1143,86 +1250,106 @@ fn apply_main_team(ts: &CachedTeamState, holder: &str) {
     let _ = team.join(holder);
 }
 
-fn collect_snapshots(players: &[Player], state: &TabState) -> Vec<PlayerSnapshot> {
-    let stats = server::stats().ok();
-    let tps = stats.as_ref().map_or(20.0, |s| s.tps);
-    let mspt = stats.as_ref().map_or(0.0, |s| s.mspt);
-    let max_players = stats.as_ref().map_or(100, |s| s.max_players);
-    let (mem_used, mem_max, mem_free) = system_memory_mb();
+impl TabEngine {
+    fn collect_snapshots(&self, players: &[Player], state: &TabState) -> Vec<PlayerSnapshot> {
+        let stats = server::stats().ok();
+        let tps = stats.as_ref().map_or(20.0, |s| s.tps);
+        let mspt = stats.as_ref().map_or(0.0, |s| s.mspt);
+        let max_players = stats.as_ref().map_or(100, |s| s.max_players);
+        let (mem_used, mem_max, mem_free) = system_memory_mb();
 
-    let mut world_cache: HashMap<(u32, u32), String> = HashMap::new();
-    let mut world_counts: HashMap<String, usize> = HashMap::new();
-    let mut staff_online = 0usize;
+        let mut world_counts: HashMap<String, usize> = HashMap::new();
+        let mut staff_online = 0usize;
 
-    let mut snaps = Vec::with_capacity(players.len());
-    for p in players {
-        let uuid = p.uuid();
-        let uuid_str = uuid_to_dashed(uuid);
-        let name = p.name().unwrap_or_else(|_| uuid_str.clone());
-        let info = p.info().ok();
-        let ping = info.as_ref().map_or(0, |i| i.ping);
-        let op_level = info.as_ref().map_or(0, |i| i.op_level);
+        let mut snaps = Vec::with_capacity(players.len());
+        for p in players {
+            let uuid = p.uuid();
+            let uuid_key = uuid.to_u128();
+            let uuid_str = uuid_to_dashed(uuid);
+            let name = p.name().unwrap_or_else(|_| uuid_str.clone());
+            let info = p.info().ok();
+            let ping = info.as_ref().map_or(0, |i| i.ping);
+            let op_level = info.as_ref().map_or(0, |i| i.op_level);
 
-        let world = info
-            .as_ref()
-            .map(|i| {
-                let key = (i.world.index, i.world.generation);
-                world_cache
-                    .entry(key)
-                    .or_insert_with(|| resolve_world_name(i.world))
-                    .clone()
-            })
-            .unwrap_or_else(|| "world".to_owned());
-        *world_counts.entry(world.clone()).or_insert(0) += 1;
+            let world = info
+                .as_ref()
+                .map(|i| {
+                    let key = (i.world.index, i.world.generation);
+                    self.world_name_cache
+                        .entry(key)
+                        .or_insert_with(|| resolve_world_name(i.world))
+                        .clone()
+                })
+                .unwrap_or_else(|| "world".to_owned());
+            *world_counts.entry(world.clone()).or_insert(0) += 1;
 
-        let is_staff = p.has_permission("tablistpro.staff").unwrap_or(false) || op_level >= 2;
-        if is_staff {
-            staff_online += 1;
+            let meta = if let Some(cached) = self
+                .player_meta_cache
+                .get(&uuid_key)
+                .filter(|m| m.world == world)
+            {
+                cached.clone()
+            } else {
+                let (group, groups, prefix, suffix) = resolve_player_group_info(p, &world, state);
+                let is_staff =
+                    p.has_permission("tablistpro.staff").unwrap_or(false) || op_level >= 2;
+                let fresh = CachedPlayerMeta {
+                    world: world.clone(),
+                    group,
+                    groups,
+                    prefix,
+                    suffix,
+                    is_staff,
+                };
+                self.player_meta_cache.insert(uuid_key, fresh.clone());
+                fresh
+            };
+            if meta.is_staff {
+                staff_online += 1;
+            }
+
+            let mut protocol = 769i32;
+            let mut bedrock = false;
+            let _ = p.client(|ci| {
+                protocol = ci.protocol;
+                bedrock = ci.edition == client_edition::BEDROCK;
+            });
+
+            snaps.push(PlayerSnapshot {
+                uuid,
+                uuid_str,
+                name,
+                world,
+                ping,
+                group: meta.group,
+                groups: meta.groups,
+                prefix: meta.prefix,
+                suffix: meta.suffix,
+                online: players.len(),
+                max_players,
+                world_online: 0,
+                staff_online: 0,
+                tps,
+                mspt,
+                memory_used_mb: mem_used,
+                memory_max_mb: mem_max,
+                memory_free_mb: mem_free,
+                protocol,
+                bedrock,
+                health: 20.0,
+                max_health: 20.0,
+                is_staff: meta.is_staff,
+                op_level,
+            });
         }
 
-        let mut protocol = 769i32;
-        let mut bedrock = false;
-        let _ = p.client(|ci| {
-            protocol = ci.protocol;
-            bedrock = ci.edition == client_edition::BEDROCK;
-        });
+        for snap in &mut snaps {
+            snap.world_online = world_counts.get(&snap.world).copied().unwrap_or(1);
+            snap.staff_online = staff_online;
+        }
 
-        let (group, groups, prefix, suffix) = resolve_player_group_info(p, &world, state);
-
-        snaps.push(PlayerSnapshot {
-            uuid,
-            uuid_str,
-            name,
-            world,
-            ping,
-            group,
-            groups,
-            prefix,
-            suffix,
-            online: players.len(),
-            max_players,
-            world_online: 0,
-            staff_online: 0,
-            tps,
-            mspt,
-            memory_used_mb: mem_used,
-            memory_max_mb: mem_max,
-            memory_free_mb: mem_free,
-            protocol,
-            bedrock,
-            health: 20.0,
-            max_health: 20.0,
-            is_staff,
-            op_level,
-        });
+        snaps
     }
-
-    for snap in &mut snaps {
-        snap.world_online = world_counts.get(&snap.world).copied().unwrap_or(1);
-        snap.staff_online = staff_online;
-    }
-
-    snaps
 }
 
 fn resolve_player_group_info(

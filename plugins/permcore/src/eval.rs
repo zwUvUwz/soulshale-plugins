@@ -2,6 +2,7 @@
 //!
 //! Zero database hits on hot path: every mutation swaps a new `Arc<CompiledSnapshot>`.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::Instant;
 
@@ -352,6 +353,40 @@ pub struct CompiledGroup {
     pub base_weight: i32,
 }
 
+/// Precomputed static-inheritance flags for fast context-free permission checks.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ContextKeyUsage {
+    /// Any node/parent/meta/weight in the snapshot constrains `world`.
+    pub world: bool,
+    /// Any node/parent/meta/weight in the snapshot constrains `dimension`.
+    pub dimension: bool,
+    /// Any node/parent/meta/weight in the snapshot constrains `gamemode`.
+    pub gamemode: bool,
+}
+
+impl ContextKeyUsage {
+    #[inline]
+    pub const fn any_dynamic(self) -> bool {
+        self.world || self.dimension || self.gamemode
+    }
+
+    #[inline]
+    fn record(&mut self, ctx: &ContextSet) {
+        if ctx.is_empty() {
+            return;
+        }
+        if ctx.0.contains_key("world") {
+            self.world = true;
+        }
+        if ctx.0.contains_key("dimension") {
+            self.dimension = true;
+        }
+        if ctx.0.contains_key("gamemode") {
+            self.gamemode = true;
+        }
+    }
+}
+
 /// Immutable, lock-free compiled permission snapshot swapped atomically on mutation.
 #[derive(Clone, Debug)]
 pub struct CompiledSnapshot {
@@ -361,12 +396,21 @@ pub struct CompiledSnapshot {
     pub server_name: String,
     /// Static contexts loaded from `contexts.json`.
     pub static_contexts: ContextSet,
+    /// Which live player context keys are actually referenced by any rule.
+    pub context_usage: ContextKeyUsage,
     /// Primary group calculation mode.
     pub primary_group_calc: PrimaryGroupCalc,
     /// Graph traversal algorithm.
     pub traversal: InheritanceTraversal,
     /// Users keyed by lowercase UUID.
     pub users: HashMap<String, CompiledUser>,
+    /// Fast ABI UUID (`(hi, lo)` big-endian pair -> `uuid_lower` key).
+    users_by_uuid: HashMap<(u64, u64), String>,
+    /// Precomputed static inheritance group chain per user (present when no parent edge
+    /// along the reachable graph has expiry or context constraints).
+    user_static_chains: HashMap<String, Vec<String>>,
+    /// Precomputed static inheritance group chain for users with no direct record (`default`).
+    default_static_chain: Option<Vec<String>>,
     /// Username (lowercase) -> UUID index.
     pub name_to_uuid: HashMap<String, String>,
     /// Groups keyed by lowercase group name.
@@ -388,13 +432,29 @@ impl CompiledSnapshot {
             static_contexts.insert(k, v);
         }
 
+        let mut context_usage = ContextKeyUsage::default();
         let mut users = HashMap::with_capacity(raw.users.len());
+        let mut users_by_uuid = HashMap::with_capacity(raw.users.len());
         let mut name_to_uuid = HashMap::with_capacity(raw.users.len());
         for (uuid, rec) in &raw.users {
+            for node in &rec.nodes {
+                context_usage.record(&node.contexts);
+            }
             let uuid_lower = uuid.to_ascii_lowercase();
             let username_lower = rec.username.to_ascii_lowercase();
             if !username_lower.is_empty() {
                 name_to_uuid.insert(username_lower, uuid_lower.clone());
+            }
+            if let Ok(parsed) = uuid::Uuid::parse_str(&uuid_lower) {
+                let bytes = parsed.as_bytes();
+                let hi = u64::from_be_bytes([
+                    bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
+                ]);
+                let lo = u64::from_be_bytes([
+                    bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14],
+                    bytes[15],
+                ]);
+                users_by_uuid.insert((hi, lo), uuid_lower.clone());
             }
             users.insert(
                 uuid_lower.clone(),
@@ -409,6 +469,9 @@ impl CompiledSnapshot {
 
         let mut groups = HashMap::with_capacity(raw.groups.len());
         for (name, rec) in &raw.groups {
+            for node in &rec.nodes {
+                context_usage.record(&node.contexts);
+            }
             let name_lower = name.to_ascii_lowercase();
             let holder = CompiledHolder::compile(&rec.nodes);
             let base_weight = holder.weight(&ContextSet::global(), 0);
@@ -427,25 +490,133 @@ impl CompiledSnapshot {
             tracks.insert(name.to_ascii_lowercase(), rec.clone());
         }
 
-        Self {
+        let mut snap = Self {
             revision,
             server_name: cfg.server.clone(),
             static_contexts,
+            context_usage,
             primary_group_calc: cfg.primary_group_calculation,
             traversal: cfg.inheritance_traversal,
             users,
+            users_by_uuid,
+            user_static_chains: HashMap::new(),
+            default_static_chain: None,
             name_to_uuid,
             groups,
             tracks,
             raw,
+        };
+        let empty = ContextSet::global();
+        let all_groups_static = snap.groups.values().all(|g| {
+            g.holder
+                .parents
+                .iter()
+                .all(|p| p.expiry.is_none() && p.contexts.is_empty())
+                && g.holder
+                    .weights
+                    .iter()
+                    .all(|w| w.expiry.is_none() && w.contexts.is_empty())
+        });
+        if all_groups_static {
+            snap.default_static_chain = Some(snap.resolve_inheritance_for_holder(
+                &[],
+                &empty,
+                0,
+                true,
+            ));
+            let mut static_chains = HashMap::with_capacity(snap.users.len());
+            for (uuid_lower, u) in &snap.users {
+                let user_static = u
+                    .holder
+                    .parents
+                    .iter()
+                    .all(|p| p.expiry.is_none() && p.contexts.is_empty());
+                if user_static {
+                    let chain = snap.resolve_inheritance_for_holder(
+                        &u.holder.parents,
+                        &empty,
+                        0,
+                        true,
+                    );
+                    static_chains.insert(uuid_lower.clone(), chain);
+                }
+            }
+            snap.user_static_chains = static_chains;
+        }
+        snap
+    }
+
+    /// Merges server/static contexts into `query` without cloning when one side is empty.
+    #[inline]
+    pub fn effective_contexts<'a>(&'a self, query: &'a ContextSet) -> Cow<'a, ContextSet> {
+        if query.is_empty() {
+            Cow::Borrowed(&self.static_contexts)
+        } else if self.static_contexts.is_empty() {
+            Cow::Borrowed(query)
+        } else {
+            let mut merged = self.static_contexts.clone();
+            merged.merge_from(query);
+            Cow::Owned(merged)
         }
     }
 
-    /// Merges server/static contexts into `query` so callers don't have to remember them.
-    pub fn effective_contexts(&self, query: &ContextSet) -> ContextSet {
-        let mut merged = self.static_contexts.clone();
-        merged.merge_from(query);
-        merged
+    /// Fast lock-free permission check keyed directly by ABI UUID `(hi, lo)` bits.
+    /// Zero `Instant::now()`, zero UUID string formatting, zero chain/source allocations,
+    /// and stack ASCII lowercase buffer for nodes up to 128 bytes.
+    #[inline]
+    pub fn check_user_abi_fast(
+        &self,
+        hi: u64,
+        lo: u64,
+        node: &str,
+        query_ctx: &ContextSet,
+        now_secs: i64,
+    ) -> Tristate {
+        let trimmed = node.trim();
+        let mut lower_buf = [0u8; 128];
+        let lower_owned;
+        let queried_node = if trimmed.is_ascii() && trimmed.len() <= lower_buf.len() {
+            for (dst, src) in lower_buf[..trimmed.len()].iter_mut().zip(trimmed.bytes()) {
+                *dst = src.to_ascii_lowercase();
+            }
+            // SAFETY: ASCII bytes lowercased in place remain valid UTF-8.
+            std::str::from_utf8(&lower_buf[..trimmed.len()]).unwrap_or(trimmed)
+        } else {
+            lower_owned = trimmed.to_ascii_lowercase();
+            lower_owned.as_str()
+        };
+        let ctx = self.effective_contexts(query_ctx);
+        let user_key = self.users_by_uuid.get(&(hi, lo));
+        let user = user_key.and_then(|k| self.users.get(k));
+
+        if let Some(u) = user
+            && let Some(res) = eval_holder_fast(&u.holder, queried_node, &ctx, now_secs)
+        {
+            return res;
+        }
+        let static_chain = match user_key {
+            Some(k) => self.user_static_chains.get(k).map(Vec::as_slice),
+            None => self.default_static_chain.as_deref(),
+        };
+        if let Some(chain) = static_chain {
+            for gname in chain {
+                if let Some(g) = self.groups.get(gname)
+                    && let Some(res) = eval_holder_fast(&g.holder, queried_node, &ctx, now_secs)
+                {
+                    return res;
+                }
+            }
+            return Tristate::Undefined;
+        }
+        let initial_parents = user.map_or(&[][..], |u| u.holder.parents.as_slice());
+        for gname in self.resolve_inheritance_for_holder(initial_parents, &ctx, now_secs, true) {
+            if let Some(g) = self.groups.get(&gname)
+                && let Some(res) = eval_holder_fast(&g.holder, queried_node, &ctx, now_secs)
+            {
+                return res;
+            }
+        }
+        Tristate::Undefined
     }
 
     /// Returns all groups sorted by weight descending, then name ascending.
@@ -584,12 +755,13 @@ impl CompiledSnapshot {
             matched_node,
             source,
             via_group,
-            contexts: ctx,
+            contexts: ctx.into_owned(),
             duration_us: start.elapsed().as_micros() as u64,
         }
     }
 
     /// Fast lock-free permission check for a user.
+    #[inline]
     pub fn check_user(
         &self,
         uuid: &str,
@@ -597,6 +769,17 @@ impl CompiledSnapshot {
         query_ctx: &ContextSet,
         now_secs: i64,
     ) -> Tristate {
+        if let Ok(parsed) = uuid::Uuid::parse_str(uuid.trim()) {
+            let bytes = parsed.as_bytes();
+            let hi = u64::from_be_bytes([
+                bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
+            ]);
+            let lo = u64::from_be_bytes([
+                bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14],
+                bytes[15],
+            ]);
+            return self.check_user_abi_fast(hi, lo, node, query_ctx, now_secs);
+        }
         self.check_user_verbose(uuid, node, query_ctx, now_secs).result
     }
 
@@ -620,7 +803,7 @@ impl CompiledSnapshot {
                 matched_node: None,
                 source: "none".to_owned(),
                 via_group: None,
-                contexts: ctx,
+                contexts: ctx.into_owned(),
                 duration_us: start.elapsed().as_micros() as u64,
             };
         };
@@ -643,7 +826,7 @@ impl CompiledSnapshot {
             matched_node,
             source,
             via_group,
-            contexts: ctx,
+            contexts: ctx.into_owned(),
             duration_us: start.elapsed().as_micros() as u64,
         }
     }
@@ -1065,6 +1248,25 @@ impl CompiledSnapshot {
 ///    - User has `foo.* = false`, group `admin` has `foo.bar = true` -> user wins (`false`).
 ///    - Group `vip` (weight 10) has `fly = true`, group `default` (weight 0) has `fly = false` -> `vip` wins (`true`).
 ///    - Group `default` has `essentials.* = true` and `essentials.gamemode = false` -> exact beats wildcard inside `default` (`false`).
+#[inline]
+fn eval_holder_fast(
+    holder: &CompiledHolder,
+    queried_node: &str,
+    ctx: &ContextSet,
+    now_secs: i64,
+) -> Option<Tristate> {
+    if let Some(p) = holder.lookup_exact(queried_node, ctx, now_secs) {
+        return Some(Tristate::from_bool(p.value));
+    }
+    if let Some((_, p)) = holder.lookup_wildcard(queried_node, ctx, now_secs) {
+        return Some(Tristate::from_bool(p.value));
+    }
+    if let Some(p) = holder.lookup_regex(queried_node, ctx, now_secs) {
+        return Some(Tristate::from_bool(p.value));
+    }
+    None
+}
+
 fn eval_chain(
     chain: &[(&CompiledHolder, String, Option<String>)],
     queried_node: &str,

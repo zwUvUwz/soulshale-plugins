@@ -566,16 +566,23 @@ impl PermEngine {
     }
 
     /// Fast hot-path permission check with verbose dispatch.
+    #[inline]
     pub fn check_permission(&self, uuid: Uuid, node: &str, ctx: &ContextSet) -> Tristate {
-        let uuid_s = format_abi_uuid(uuid);
         let now = now_epoch_secs();
         let snap = self.snapshot();
         if self.verbose_watchers.is_empty() {
-            return snap.check_user(&uuid_s, node, ctx, now);
+            return snap.check_user_abi_fast(uuid.hi, uuid.lo, node, ctx, now);
         }
+        let uuid_s = format_abi_uuid(uuid);
         let trace = snap.check_user_verbose(&uuid_s, node, ctx, now);
         self.dispatch_verbose(&uuid_s, &trace);
         trace.result
+    }
+
+    /// Returns whether any rule in the active snapshot constrains `world`, `dimension`, or `gamemode`.
+    #[inline]
+    pub fn context_usage(&self) -> crate::eval::ContextKeyUsage {
+        self.snapshot.read().context_usage
     }
 
     /// Verbose permission check returning full trace.

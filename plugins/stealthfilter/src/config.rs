@@ -71,7 +71,7 @@ impl Default for VisibilityConfig {
 }
 
 /// Native Soulshale packet suppression settings (1:1 with `visibility.protocol` + extensions).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct ProtocolStealthConfig {
     /// Suppress sound packets emitted by hidden players (`minecraft:sound`, `minecraft:sound_entity`).

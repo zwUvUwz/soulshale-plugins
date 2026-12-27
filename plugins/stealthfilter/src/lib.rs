@@ -36,7 +36,7 @@ use crate::commands::{PERM_BYPASS, PERM_SEE};
 use crate::config::{StealthConfig, legacy_to_minimessage};
 use crate::gui::GuiSession;
 use crate::matrix::{CommandInterception, StealthMatrix};
-use crate::packet_filter::SpatialRegistry;
+use crate::packet_filter::{ProtocolFlags, SpatialRegistry};
 use crate::service::StealthServiceState;
 use crate::trap_safety::{HazardType, TrapSafetyEngine};
 
@@ -50,6 +50,7 @@ pub struct StealthFilter {
     storage_dir: RwLock<PathBuf>,
     data_path: RwLock<PathBuf>,
     config: Arc<RwLock<StealthConfig>>,
+    proto_flags: Arc<ProtocolFlags>,
     /// Multi-language catalog (`lang/en.yml`, `lang/vi.yml`).
     pub i18n: Arc<I18n>,
     /// Lock-free asymmetric visibility matrix.
@@ -81,6 +82,7 @@ impl StealthFilter {
         self.matrix.load_from_data(&loaded.data.visibility);
         self.trap_safety.apply_config(&loaded.config.trap_safety);
         self.trap_safety.load_data(&loaded.data.trap_safety);
+        self.proto_flags.update(loaded.config.visibility.protocol);
         *self.config.write() = loaded.config;
         self.i18n.reload();
         self.matrix.schedule_sync_all(0);
@@ -144,6 +146,7 @@ impl ConcurrentPlugin for StealthFilter {
         trap_safety.load_data(&loaded.data.trap_safety);
 
         let spatial = Arc::new(SpatialRegistry::new());
+        let proto_flags = Arc::new(ProtocolFlags::from_config(loaded.config.visibility.protocol));
         let config_arc = Arc::new(RwLock::new(loaded.config));
 
         commands::register_permissions(load)?;
@@ -155,6 +158,7 @@ impl ConcurrentPlugin for StealthFilter {
             Arc::clone(&matrix),
             Arc::clone(&spatial),
             Arc::clone(&config_arc),
+            Arc::clone(&proto_flags),
         )?;
 
         let data_path_arc = Arc::new(RwLock::new(loaded.data_path.clone()));
@@ -179,6 +183,7 @@ impl ConcurrentPlugin for StealthFilter {
             storage_dir: RwLock::new(loaded.storage_dir),
             data_path: RwLock::new(loaded.data_path),
             config: config_arc,
+            proto_flags,
             i18n,
             matrix,
             spatial,

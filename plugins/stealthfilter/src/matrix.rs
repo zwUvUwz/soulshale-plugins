@@ -89,6 +89,8 @@ pub enum CommandInterception {
 pub struct StealthMatrix {
     /// Master toggle (`visibility.enabled`).
     enabled: AtomicBool,
+    /// Fast-path summary: `true` iff any UUID hide/all-hidden/blind rule is active.
+    has_any_uuid_rules: AtomicBool,
     /// Case-preserving display name table (`lower_name -> display_name`).
     display_names: DashMap<String, String>,
     /// Name-based asymmetric pairs: `target_lower -> { viewer_lower, ... }`.
@@ -131,6 +133,7 @@ impl StealthMatrix {
     pub fn new(enabled: bool) -> Self {
         Self {
             enabled: AtomicBool::new(enabled),
+            has_any_uuid_rules: AtomicBool::new(false),
             display_names: DashMap::new(),
             hidden_from: DashMap::new(),
             hidden_from_all: DashSet::new(),
@@ -153,6 +156,20 @@ impl StealthMatrix {
     #[inline]
     pub fn is_enabled(&self) -> bool {
         self.enabled.load(Ordering::Relaxed)
+    }
+
+    /// Returns whether at least one UUID-level hide, all-hidden, or blind rule is active.
+    #[inline]
+    pub fn has_any_uuid_rules(&self) -> bool {
+        self.has_any_uuid_rules.load(Ordering::Relaxed)
+    }
+
+    #[inline]
+    fn refresh_has_any_uuid_rules(&self) {
+        let active = !self.uuid_hidden_from_all.is_empty()
+            || !self.uuid_blinded.is_empty()
+            || !self.uuid_hidden_from.is_empty();
+        self.has_any_uuid_rules.store(active, Ordering::Relaxed);
     }
 
     /// Sets the global visibility engine toggle.
@@ -207,6 +224,7 @@ impl StealthMatrix {
         }
 
         self.rebuild_uuid_mirrors();
+        self.refresh_has_any_uuid_rules();
     }
 
     /// Exports current visibility rules back into [`VisibilityData`] preserving canonical names.
@@ -301,6 +319,7 @@ impl StealthMatrix {
             self.bypassing.remove(&key);
         }
         self.sync_uuid_mirror_for(key, &norm);
+        self.refresh_has_any_uuid_rules();
     }
 
     /// Updates the cached network entity ID of a player (e.g., on respawn/world change).
@@ -513,6 +532,7 @@ impl StealthMatrix {
             self.name_to_uuid.get(&v).map(|r| *r.value()),
         ) {
             self.uuid_hidden_from.entry(t_id).or_default().insert(v_id);
+            self.has_any_uuid_rules.store(true, Ordering::Relaxed);
         }
         inserted
     }
@@ -536,6 +556,7 @@ impl StealthMatrix {
             }
             self.uuid_hidden_from
                 .remove_if(&t_id, |_, set| set.is_empty());
+            self.refresh_has_any_uuid_rules();
         }
         removed
     }
@@ -550,6 +571,7 @@ impl StealthMatrix {
         let inserted = self.hidden_from_all.insert(t.clone());
         if let Some(t_id) = self.name_to_uuid.get(&t).map(|r| *r.value()) {
             self.uuid_hidden_from_all.insert(t_id);
+            self.has_any_uuid_rules.store(true, Ordering::Relaxed);
         }
         inserted
     }
@@ -563,6 +585,7 @@ impl StealthMatrix {
         if let Some(t_id) = self.name_to_uuid.get(&t).map(|r| *r.value()) {
             self.uuid_hidden_from_all.remove(&t_id);
             self.uuid_hidden_from.remove(&t_id);
+            self.refresh_has_any_uuid_rules();
         }
         r1 || r2
     }
@@ -577,6 +600,7 @@ impl StealthMatrix {
         let inserted = self.blinded.insert(v.clone());
         if let Some(v_id) = self.name_to_uuid.get(&v).map(|r| *r.value()) {
             self.uuid_blinded.insert(v_id);
+            self.has_any_uuid_rules.store(true, Ordering::Relaxed);
         }
         inserted
     }
@@ -587,6 +611,7 @@ impl StealthMatrix {
         let removed = self.blinded.remove(&v).is_some();
         if let Some(v_id) = self.name_to_uuid.get(&v).map(|r| *r.value()) {
             self.uuid_blinded.remove(&v_id);
+            self.refresh_has_any_uuid_rules();
         }
         removed
     }
@@ -607,12 +632,14 @@ impl StealthMatrix {
             if hidden {
                 let changed = self.uuid_hidden_from_all.insert(t_key);
                 self.hidden_from_all.insert(t_name);
+                self.has_any_uuid_rules.store(true, Ordering::Relaxed);
                 changed
             } else {
                 let r1 = self.uuid_hidden_from_all.remove(&t_key).is_some();
                 let r2 = self.uuid_hidden_from.remove(&t_key).is_some();
                 self.hidden_from_all.remove(&t_name);
                 self.hidden_from.remove(&t_name);
+                self.refresh_has_any_uuid_rules();
                 r1 || r2
             }
         } else {
@@ -632,6 +659,7 @@ impl StealthMatrix {
                     .or_default()
                     .insert(v_key);
                 self.hidden_from.entry(t_name).or_default().insert(v_name);
+                self.has_any_uuid_rules.store(true, Ordering::Relaxed);
                 changed
             } else {
                 let mut removed = false;
@@ -644,6 +672,7 @@ impl StealthMatrix {
                     set.remove(&v_name);
                 }
                 self.hidden_from.remove_if(&t_name, |_, set| set.is_empty());
+                self.refresh_has_any_uuid_rules();
                 removed
             }
         }
@@ -657,6 +686,7 @@ impl StealthMatrix {
         self.uuid_hidden_from.clear();
         self.uuid_hidden_from_all.clear();
         self.uuid_blinded.clear();
+        self.has_any_uuid_rules.store(false, Ordering::Relaxed);
     }
 
     /// Counts how many viewers `target` is personally hidden from.
@@ -1027,6 +1057,7 @@ impl StealthMatrix {
                     .insert(key);
             }
         }
+        self.refresh_has_any_uuid_rules();
     }
 }
 

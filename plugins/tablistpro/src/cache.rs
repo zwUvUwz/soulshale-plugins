@@ -50,6 +50,8 @@ pub struct PlayerRenderCache {
     pub bossbars: HashMap<String, CachedBossBarState>,
     /// Mirrored teams currently installed on this player's personal sidebar [`Board`].
     pub board_teams: HashMap<String, CachedTeamState>,
+    /// Last `TabEngine::team_revision` synced onto this player's personal board.
+    pub board_teams_rev: u64,
     /// Last synced `playerlist-objective` score per holder on this player's board.
     pub list_objective_active: bool,
     pub list_objective_scores: HashMap<String, (i32, String)>,

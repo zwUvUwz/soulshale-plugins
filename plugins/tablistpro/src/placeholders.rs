@@ -80,6 +80,8 @@ pub struct ResolveEnv<'a> {
     pub animations: &'a AnimationEngine,
     pub player: &'a PlayerSnapshot,
     pub now_ms: u64,
+    pub date_str: &'a str,
+    pub time_str: &'a str,
     pub external_resolver: &'a dyn Fn(Option<Uuid>, &str) -> String,
     pub perm_checker: &'a dyn Fn(&str) -> bool,
 }
@@ -127,11 +129,10 @@ impl<'a> ResolveEnv<'a> {
         // 3. Expand built-in TAB placeholders (with output replacements).
         text = self.expand_builtins(&text);
 
-        // 4. Delegate any remaining `%...%` placeholders to `soulshale.services` (e.g. PlaceholderHub / LuckPerms / Vault).
-        if text.contains('%') {
-            let before = text.clone();
-            let resolved = (self.external_resolver)(Some(self.player.uuid), &before);
-            text = self.apply_output_replacements(&before, &resolved);
+        // 4. Delegate any remaining `%<ident>%` placeholders to `soulshale.services` (e.g. PlaceholderHub / LuckPerms / Vault).
+        if has_placeholder_token(&text) {
+            let resolved = (self.external_resolver)(Some(self.player.uuid), &text);
+            text = self.apply_output_replacements(&text, &resolved);
         }
 
         text
@@ -222,14 +223,8 @@ impl<'a> ResolveEnv<'a> {
             "bedrock" => Some(if p.bedrock { "true" } else { "false" }.to_owned()),
             "health" | "player_health" => Some(format!("{:.0}", p.health)),
             "player_max_health" => Some(format!("{:.0}", p.max_health)),
-            "date" => Some(format_java_time(
-                &self.state.config.placeholders.date_format,
-                self.state.config.placeholders.time_offset_hours,
-            )),
-            "time" => Some(format_java_time(
-                &self.state.config.placeholders.time_format,
-                self.state.config.placeholders.time_offset_hours,
-            )),
+            "date" => Some(self.date_str.to_owned()),
+            "time" => Some(self.time_str.to_owned()),
             other => {
                 if let Some(prop) = other.strip_prefix("tab_") {
                     return self
@@ -272,6 +267,27 @@ impl<'a> ResolveEnv<'a> {
         }
         resolved.to_owned()
     }
+}
+
+fn has_placeholder_token(text: &str) -> bool {
+    let mut rest = text;
+    while let Some(open) = rest.find('%') {
+        let after = &rest[open + 1..];
+        let Some(close) = after.find('%') else {
+            return false;
+        };
+        let token = &after[..close];
+        if !token.is_empty()
+            && !token.bytes().any(|b| b.is_ascii_whitespace())
+            && token
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b':' | b'.'))
+        {
+            return true;
+        }
+        rest = &after[close + 1..];
+    }
+    false
 }
 
 fn lookup_replacement<'a>(map: &'a HashMap<String, String>, value: &str) -> Option<&'a str> {

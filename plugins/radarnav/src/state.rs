@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use abi_support::menu::OpenMenuTracker;
 use dashmap::DashMap;
@@ -86,6 +86,19 @@ pub enum PurchaseOutcome {
     EconomyError(String),
 }
 
+/// How long a cached [`ResolvedPermissions`] stays valid without a group-change event.
+const PERM_CACHE_TTL: Duration = Duration::from_secs(5);
+
+/// Last rendered HUD payload cached per player to avoid redundant BossBar/ActionBar FFI calls.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct HudCache {
+    visible: bool,
+    mode: DisplayMode,
+    text: String,
+    progress_bits: u32,
+    color: BarColor,
+}
+
 /// Runtime state for a single player.
 #[derive(Clone, Debug)]
 pub struct PlayerRadarState {
@@ -113,6 +126,10 @@ pub struct PlayerRadarState {
     pub approved_trackers: HashSet<u128>,
     /// Pending incoming track requests (`requester_uuid -> is_find_mode`).
     pub pending_requests: BTreeMap<u128, bool>,
+    /// Cached resolved permissions and timestamp of last refresh.
+    cached_perms: Option<(ResolvedPermissions, Instant)>,
+    /// Last dispatched HUD state for diffing.
+    last_hud: Option<HudCache>,
     /// Whether this player has unsaved userdata changes.
     pub dirty: bool,
 }
@@ -134,6 +151,8 @@ impl PlayerRadarState {
             last_target_direction: String::new(),
             approved_trackers: HashSet::new(),
             pending_requests: BTreeMap::new(),
+            cached_perms: None,
+            last_hud: None,
             dirty: false,
         }
     }
@@ -277,6 +296,8 @@ pub struct RadarRuntime {
     pub playerdata: RwLock<PlayerDataStore>,
     /// Per-player live state keyed by `Uuid::to_u128()`.
     pub states: DashMap<u128, PlayerRadarState>,
+    /// Cached world handles `(index, generation) -> Bukkit world name`.
+    world_name_cache: DashMap<(u32, u32), String>,
     /// Active BossBar handles keyed by `Uuid::to_u128()`.
     pub bossbars: DashMap<u128, Mutex<BossBar>>,
     /// Active Chest GUI sessions.
@@ -297,6 +318,7 @@ impl RadarRuntime {
             lang: RwLock::new(lang),
             playerdata: RwLock::new(playerdata),
             states: DashMap::new(),
+            world_name_cache: DashMap::new(),
             bossbars: DashMap::new(),
             menus: OpenMenuTracker::new(),
         }
@@ -322,6 +344,40 @@ impl RadarRuntime {
         *self.config.write() = cfg;
         *self.lang.write() = lang;
         *self.playerdata.write() = pd;
+        self.invalidate_all_perms();
+        self.world_name_cache.clear();
+    }
+
+    /// Invalidates cached permissions for one player.
+    pub fn invalidate_perms(&self, uuid: Uuid) {
+        if let Some(mut st) = self.states.get_mut(&uuid.to_u128()) {
+            st.cached_perms = None;
+        }
+    }
+
+    /// Invalidates cached permissions for all loaded players.
+    pub fn invalidate_all_perms(&self) {
+        for mut entry in self.states.iter_mut() {
+            entry.cached_perms = None;
+        }
+    }
+
+    /// Returns `true` if any online player is actively tracking another player.
+    #[must_use]
+    pub fn any_player_targets(&self) -> bool {
+        self.states.iter().any(|e| e.value().has_player_targets())
+    }
+
+    /// Cached Bukkit world name lookup.
+    #[must_use]
+    pub fn cached_world_name(&self, handle: WorldHandle) -> String {
+        let key = (handle.index, handle.generation);
+        if let Some(cached) = self.world_name_cache.get(&key) {
+            return cached.clone();
+        }
+        let name = resolve_world_name(handle);
+        self.world_name_cache.insert(key, name.clone());
+        name
     }
 
     /// Mutates config atomically and persists to disk.
@@ -330,6 +386,7 @@ impl RadarRuntime {
         f(&mut next);
         next.save_to_dir(&self.config_dir)?;
         *self.config.write() = Arc::new(next);
+        self.invalidate_all_perms();
         Ok(())
     }
 
@@ -403,14 +460,26 @@ impl RadarRuntime {
         }
     }
 
-    /// Resolves effective permissions for an online player.
+    /// Resolves effective permissions for an online player (TTL-cached and event-invalidated).
     #[must_use]
     pub fn player_perms(&self, player: &Player) -> ResolvedPermissions {
+        let key = player.uuid().to_u128();
+        let now = Instant::now();
+        if let Some(st) = self.states.get(&key)
+            && let Some((ref perms, ref at)) = st.cached_perms
+            && now.duration_since(*at) < PERM_CACHE_TTL
+        {
+            return perms.clone();
+        }
         let cfg = self.config();
         let is_admin = player.has_permission(PERM_ADMIN).unwrap_or(false);
-        resolve_permissions(&cfg, is_admin, |node| {
+        let perms = resolve_permissions(&cfg, is_admin, |node| {
             player.has_permission(node).unwrap_or(false)
-        })
+        });
+        if let Some(mut st) = self.states.get_mut(&key) {
+            st.cached_perms = Some((perms.clone(), now));
+        }
+        perms
     }
 
     /// Checks whether a player is holding a qualifying radar item on the owner context.
@@ -590,20 +659,46 @@ impl RadarRuntime {
         let key = uuid.to_u128();
         self.ensure_player_loaded(uuid);
 
+        let cfg = self.config();
+        // Fast exit for idle players when `require-item` is enabled and no targets are active:
+        // avoid `position()`, `resolve_world_name()`, and `player_perms()`.
+        let has_targets = self
+            .states
+            .get(&key)
+            .is_some_and(|s| s.has_any_targets());
+        if cfg.item_detection.require_item && !has_targets {
+            let need_hide = self
+                .states
+                .get_mut(&key)
+                .is_some_and(|mut s| {
+                    if s.last_hud.as_ref().is_some_and(|h| h.visible) {
+                        s.last_hud = Some(HudCache {
+                            visible: false,
+                            mode: cfg.parsed_display_mode(),
+                            text: String::new(),
+                            progress_bits: 0,
+                            color: BarColor::Green,
+                        });
+                        true
+                    } else {
+                        false
+                    }
+                });
+            if need_hide && let Some(bar_mutex) = self.bossbars.get(&key) {
+                let _ = bar_mutex.lock().hide(&[uuid]);
+            }
+            return;
+        }
+
         let Ok(pos) = player.position() else {
             return;
         };
-        let viewer_world = resolve_world_name(pos.world);
-        let cfg = self.config();
+        let viewer_world = self.cached_world_name(pos.world);
         let lang = self.lang();
         let perms = self.player_perms(player);
         // When on a global tick without owner access, treat item-requirement as satisfied if
         // the player already has active targets or `require-item` is disabled.
-        let is_holding = !cfg.item_detection.require_item
-            || self
-                .states
-                .get(&key)
-                .is_some_and(|s| s.has_any_targets());
+        let is_holding = !cfg.item_detection.require_item || has_targets;
 
         let (mode, hud_text, energy, max_energy, should_show) = {
             let Some(mut st) = self.states.get_mut(&key) else {
@@ -831,9 +926,51 @@ impl RadarRuntime {
         };
 
         if !should_show {
-            if let Some(bar_mutex) = self.bossbars.get(&key) {
+            let changed = self.states.get_mut(&key).is_none_or(|mut s| {
+                let diff = s.last_hud.as_ref().is_some_and(|h| h.visible);
+                if diff {
+                    s.last_hud = Some(HudCache {
+                        visible: false,
+                        mode,
+                        text: String::new(),
+                        progress_bits: 0,
+                        color: BarColor::Green,
+                    });
+                }
+                diff
+            });
+            if changed && let Some(bar_mutex) = self.bossbars.get(&key) {
                 let _ = bar_mutex.lock().hide(&[uuid]);
             }
+            return;
+        }
+
+        let progress = if max_energy > 0.0 {
+            (energy / max_energy).clamp(0.0, 1.0) as f32
+        } else {
+            0.0
+        };
+        let color = match bossbar_color_tier(energy, max_energy) {
+            "RED" => BarColor::Red,
+            "YELLOW" => BarColor::Yellow,
+            _ => BarColor::Green,
+        };
+        let next_cache = HudCache {
+            visible: true,
+            mode,
+            text: hud_text.clone(),
+            progress_bits: progress.to_bits(),
+            color,
+        };
+        let changed = self.states.get_mut(&key).is_none_or(|mut s| {
+            if s.last_hud.as_ref() == Some(&next_cache) {
+                false
+            } else {
+                s.last_hud = Some(next_cache);
+                true
+            }
+        });
+        if !changed {
             return;
         }
 
@@ -845,16 +982,6 @@ impl RadarRuntime {
         }
 
         if want_bossbar {
-            let progress = if max_energy > 0.0 {
-                (energy / max_energy).clamp(0.0, 1.0) as f32
-            } else {
-                0.0
-            };
-            let color = match bossbar_color_tier(energy, max_energy) {
-                "RED" => BarColor::Red,
-                "YELLOW" => BarColor::Yellow,
-                _ => BarColor::Green,
-            };
             let title = Text::legacy(&hud_text);
             if let Some(bar_mutex) = self.bossbars.get(&key) {
                 let mut bar = bar_mutex.lock();
@@ -943,9 +1070,9 @@ pub fn resolve_world_name(handle: WorldHandle) -> String {
     }
 }
 
-/// Collects online players mapped by lowercase hyphenated UUID string.
+/// Collects online players mapped by lowercase hyphenated UUID string (reusing cached world names).
 #[must_use]
-pub fn collect_online_players() -> BTreeMap<String, OnlinePlayerInfo> {
+pub fn collect_online_players(rt: &RadarRuntime) -> BTreeMap<String, OnlinePlayerInfo> {
     let mut map = BTreeMap::new();
     let Ok(players) = Player::online() else {
         return map;
@@ -957,7 +1084,7 @@ pub fn collect_online_players() -> BTreeMap<String, OnlinePlayerInfo> {
         let Ok(pos) = p.position() else {
             continue;
         };
-        let world_name = resolve_world_name(pos.world);
+        let world_name = rt.cached_world_name(pos.world);
         map.insert(
             abi_uuid_string(p.uuid()),
             OnlinePlayerInfo {

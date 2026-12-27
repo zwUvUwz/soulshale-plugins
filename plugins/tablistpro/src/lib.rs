@@ -550,6 +550,8 @@ mod tests {
             animations: &anims,
             player: &snap,
             now_ms: 150,
+            date_str: "01.01.2026",
+            time_str: "12:00:00",
             external_resolver: &ext,
             perm_checker: &perms,
         };

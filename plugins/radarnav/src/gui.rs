@@ -589,7 +589,7 @@ pub fn open_player_select(rt: &RadarRuntime, ctx: &Ctx<'_>, player: &Player, pag
     let uuid = player.uuid();
     rt.ensure_player_loaded(uuid);
     let lang = rt.lang();
-    let online = collect_online_players();
+    let online = collect_online_players(rt);
     let viewer_world = player
         .position()
         .map_or_else(|_| "world".to_owned(), |p| resolve_world_name(p.world));
@@ -1314,7 +1314,7 @@ pub fn open_find_player(rt: &RadarRuntime, ctx: &Ctx<'_>, player: &Player, page:
     let uuid = player.uuid();
     rt.ensure_player_loaded(uuid);
     let lang = rt.lang();
-    let online = collect_online_players();
+    let online = collect_online_players(rt);
     let visible: Vec<_> = online
         .values()
         .filter(|info| info.uuid.to_u128() != uuid.to_u128() && stealth::can_see(uuid, info.uuid))

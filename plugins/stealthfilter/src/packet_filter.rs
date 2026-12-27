@@ -15,6 +15,7 @@
 //!   `entries` (rewriting if partial, cancelling if all entries were hidden).
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use dashmap::DashMap;
@@ -351,12 +352,46 @@ const ENTITY_VARINT_PACKETS: &[&str] = &[
     "minecraft:hurt_animation",
 ];
 
+/// Lock-free mirror of [`ProtocolStealthConfig`] boolean toggles for zero-lock packet checks.
+#[derive(Debug)]
+pub struct ProtocolFlags {
+    entity_suppression: AtomicBool,
+    sound_suppression: AtomicBool,
+    particle_suppression: AtomicBool,
+    tablist_suppression: AtomicBool,
+}
+
+impl ProtocolFlags {
+    /// Creates atomic flags initialized from `cfg`.
+    pub fn from_config(cfg: ProtocolStealthConfig) -> Self {
+        Self {
+            entity_suppression: AtomicBool::new(cfg.entity_suppression),
+            sound_suppression: AtomicBool::new(cfg.sound_suppression),
+            particle_suppression: AtomicBool::new(cfg.particle_suppression),
+            tablist_suppression: AtomicBool::new(cfg.tablist_suppression),
+        }
+    }
+
+    /// Updates all toggle flags atomically after config reload.
+    pub fn update(&self, cfg: ProtocolStealthConfig) {
+        self.entity_suppression
+            .store(cfg.entity_suppression, Ordering::Relaxed);
+        self.sound_suppression
+            .store(cfg.sound_suppression, Ordering::Relaxed);
+        self.particle_suppression
+            .store(cfg.particle_suppression, Ordering::Relaxed);
+        self.tablist_suppression
+            .store(cfg.tablist_suppression, Ordering::Relaxed);
+    }
+}
+
 /// Registers all native Soulshale packet listeners on PLAY clientbound traffic.
 /// Returns the number of successfully hooked packet channels.
 pub fn register_packet_listeners(
     matrix: Arc<StealthMatrix>,
     spatial: Arc<SpatialRegistry>,
     config: Arc<RwLock<StealthConfig>>,
+    proto_flags: Arc<ProtocolFlags>,
 ) -> Result<usize> {
     let mut hooked = 0usize;
 
@@ -364,18 +399,21 @@ pub fn register_packet_listeners(
     for &pkt_name in ENTITY_VARINT_PACKETS {
         if let Ok(id) = network::packet_id(packet_state::PLAY, true, pkt_name) {
             let m = Arc::clone(&matrix);
-            let cfg = Arc::clone(&config);
+            let flags = Arc::clone(&proto_flags);
             network::listen(true, packet_state::PLAY, id)
                 .priority(Priority::HIGH)
                 .ignore_cancelled()
                 .handle(move |packet| {
-                    if packet.is_broadcast() {
+                    if packet.is_broadcast()
+                        || !m.has_any_uuid_rules()
+                        || !m.is_enabled()
+                        || !flags.entity_suppression.load(Ordering::Relaxed)
+                    {
                         return Ok(());
                     }
-                    let enabled = cfg.read().visibility.protocol.entity_suppression;
                     if let Some(eid) = peek_leading_entity_id(packet.body())
                         && matches!(
-                            decide_entity_packet(&m, packet.player(), eid, enabled),
+                            decide_entity_packet(&m, packet.player(), eid, true),
                             FilterDecision::Cancel
                         )
                     {
@@ -390,18 +428,21 @@ pub fn register_packet_listeners(
     // 2. `take_item_entity` (collector_entity_id is 2nd VarInt).
     if let Ok(id) = network::packet_id(packet_state::PLAY, true, "minecraft:take_item_entity") {
         let m = Arc::clone(&matrix);
-        let cfg = Arc::clone(&config);
+        let flags = Arc::clone(&proto_flags);
         network::listen(true, packet_state::PLAY, id)
             .priority(Priority::HIGH)
             .ignore_cancelled()
             .handle(move |packet| {
-                if packet.is_broadcast() {
+                if packet.is_broadcast()
+                    || !m.has_any_uuid_rules()
+                    || !m.is_enabled()
+                    || !flags.entity_suppression.load(Ordering::Relaxed)
+                {
                     return Ok(());
                 }
-                let enabled = cfg.read().visibility.protocol.entity_suppression;
                 if let Some(collector) = peek_second_varint_entity_id(packet.body())
                     && matches!(
-                        decide_entity_packet(&m, packet.player(), collector, enabled),
+                        decide_entity_packet(&m, packet.player(), collector, true),
                         FilterDecision::Cancel
                     )
                 {
@@ -415,16 +456,16 @@ pub fn register_packet_listeners(
     // 3. `sound_entity` (entity-attached sound -> direct entity_id lookup).
     if let Ok(id) = network::packet_id(packet_state::PLAY, true, "minecraft:sound_entity") {
         let m = Arc::clone(&matrix);
-        let cfg = Arc::clone(&config);
+        let flags = Arc::clone(&proto_flags);
         network::listen(true, packet_state::PLAY, id)
             .priority(Priority::HIGH)
             .ignore_cancelled()
             .handle(move |packet| {
-                if packet.is_broadcast() {
-                    return Ok(());
-                }
-                let enabled = cfg.read().visibility.protocol.sound_suppression;
-                if !enabled || !m.is_enabled() {
+                if packet.is_broadcast()
+                    || !m.has_any_uuid_rules()
+                    || !m.is_enabled()
+                    || !flags.sound_suppression.load(Ordering::Relaxed)
+                {
                     return Ok(());
                 }
                 if let Ok(val) = packet.value()
@@ -450,17 +491,19 @@ pub fn register_packet_listeners(
         let m = Arc::clone(&matrix);
         let sp = Arc::clone(&spatial);
         let cfg = Arc::clone(&config);
+        let flags = Arc::clone(&proto_flags);
         network::listen(true, packet_state::PLAY, id)
             .priority(Priority::HIGH)
             .ignore_cancelled()
             .handle(move |packet| {
-                if packet.is_broadcast() {
+                if packet.is_broadcast()
+                    || !m.has_any_uuid_rules()
+                    || !m.is_enabled()
+                    || !flags.sound_suppression.load(Ordering::Relaxed)
+                {
                     return Ok(());
                 }
-                let proto: ProtocolStealthConfig = cfg.read().visibility.protocol.clone();
-                if !proto.sound_suppression || !m.is_enabled() {
-                    return Ok(());
-                }
+                let proto: ProtocolStealthConfig = cfg.read().visibility.protocol;
                 if let Ok(val) = packet.value()
                     && let Some(origin) = extract_packet_coords(&val, true)
                     && matches!(
@@ -488,17 +531,19 @@ pub fn register_packet_listeners(
         let m = Arc::clone(&matrix);
         let sp = Arc::clone(&spatial);
         let cfg = Arc::clone(&config);
+        let flags = Arc::clone(&proto_flags);
         network::listen(true, packet_state::PLAY, id)
             .priority(Priority::HIGH)
             .ignore_cancelled()
             .handle(move |packet| {
-                if packet.is_broadcast() {
+                if packet.is_broadcast()
+                    || !m.has_any_uuid_rules()
+                    || !m.is_enabled()
+                    || !flags.particle_suppression.load(Ordering::Relaxed)
+                {
                     return Ok(());
                 }
-                let proto: ProtocolStealthConfig = cfg.read().visibility.protocol.clone();
-                if !proto.particle_suppression || !m.is_enabled() {
-                    return Ok(());
-                }
+                let proto: ProtocolStealthConfig = cfg.read().visibility.protocol;
                 if let Ok(val) = packet.value()
                     && let Some(origin) = extract_packet_coords(&val, false)
                     && matches!(
@@ -524,16 +569,16 @@ pub fn register_packet_listeners(
     // 6. Tablist packet (`minecraft:player_info_update`).
     if let Ok(id) = network::packet_id(packet_state::PLAY, true, "minecraft:player_info_update") {
         let m = Arc::clone(&matrix);
-        let cfg = Arc::clone(&config);
+        let flags = Arc::clone(&proto_flags);
         network::listen(true, packet_state::PLAY, id)
             .priority(Priority::HIGH)
             .ignore_cancelled()
             .handle(move |packet| {
-                if packet.is_broadcast() {
-                    return Ok(());
-                }
-                let enabled = cfg.read().visibility.protocol.tablist_suppression;
-                if !enabled || !m.is_enabled() {
+                if packet.is_broadcast()
+                    || !m.has_any_uuid_rules()
+                    || !m.is_enabled()
+                    || !flags.tablist_suppression.load(Ordering::Relaxed)
+                {
                     return Ok(());
                 }
                 if let Ok(val) = packet.value() {

@@ -413,8 +413,14 @@ pub fn register_all(engine: Arc<PermEngine>) {
             );
             if let Err(e2) =
                 soulshale_plugin::slots::permission_provider(move |player, node| {
-                    let ctx = live_player_contexts(player, None);
-                    match slot_engine.check_permission(player, node, &ctx) {
+                    let usage = slot_engine.context_usage();
+                    let res = if usage.any_dynamic() {
+                        let ctx = live_player_contexts_filtered(player, None, usage);
+                        slot_engine.check_permission(player, node, &ctx)
+                    } else {
+                        slot_engine.check_permission(player, node, &EMPTY_CONTEXT)
+                    };
+                    match res {
                         Tristate::True => Permission::Allow,
                         Tristate::False => Permission::Deny,
                         Tristate::Undefined => Permission::Undefined,
@@ -490,10 +496,15 @@ fn register_permission_with_location(engine: Arc<PermEngine>) -> soulshale_plugi
             let Ok(node_s) = (unsafe { read_str(node) }) else {
                 return status::INVALID_ARGUMENT;
             };
-            // SAFETY: `location` may be null outside a player command source.
-            let loc_opt = unsafe { location.as_ref() };
-            let ctx = live_player_contexts(player, loc_opt);
-            let res = engine.check_permission(player, node_s, &ctx);
+            let usage = engine.context_usage();
+            let res = if usage.any_dynamic() {
+                // SAFETY: `location` may be null outside a player command source.
+                let loc_opt = unsafe { location.as_ref() };
+                let ctx = live_player_contexts_filtered(player, loc_opt, usage);
+                engine.check_permission(player, node_s, &ctx)
+            } else {
+                engine.check_permission(player, node_s, &EMPTY_CONTEXT)
+            };
             // SAFETY: Null-checked inside `write_out`.
             unsafe { write_out(out, res.to_abi_code()) }
         })
@@ -506,34 +517,67 @@ fn register_permission_with_location(engine: Arc<PermEngine>) -> soulshale_plugi
     unsafe { soulshale_plugin::raw::slots::permissions_with_location(provide_loc, raw_ptr) }
 }
 
+static EMPTY_CONTEXT: ContextSet = ContextSet(std::collections::BTreeMap::new());
+
 /// Resolves live contexts (`world`, `gamemode`, `dimension`) for an online player.
 pub fn live_player_contexts(player: Uuid, location: Option<&Location>) -> ContextSet {
+    live_player_contexts_filtered(
+        player,
+        location,
+        crate::eval::ContextKeyUsage {
+            world: true,
+            dimension: true,
+            gamemode: true,
+        },
+    )
+}
+
+/// Resolves only the live player contexts referenced by the compiled snapshot.
+fn live_player_contexts_filtered(
+    player: Uuid,
+    location: Option<&Location>,
+    usage: crate::eval::ContextKeyUsage,
+) -> ContextSet {
     let mut ctx = ContextSet::global();
+    if !usage.any_dynamic() {
+        return ctx;
+    }
+    let need_world_info = usage.world || usage.dimension;
     if let Ok(info) = Player::new(player).info() {
-        let world_handle = location.map_or(info.world, |l| l.world);
-        let _ = World(world_handle).info(|wi| {
-            // SAFETY: Host `folder` string is valid during the `info` callback.
-            let folder = unsafe { read_str(wi.folder) }.unwrap_or("");
-            // SAFETY: Host `dimension` string is valid during the `info` callback.
-            let dim = unsafe { read_str(wi.dimension) }.unwrap_or("");
-            if !folder.is_empty() {
-                ctx.insert("world", folder);
-            }
-            if !dim.is_empty() {
-                ctx.insert("dimension", dim);
-            }
-        });
-        let gm = match info.game_mode {
-            0 => "survival",
-            1 => "creative",
-            2 => "adventure",
-            3 => "spectator",
-            _ => "",
-        };
-        if !gm.is_empty() {
-            ctx.insert("gamemode", gm);
+        if need_world_info {
+            let world_handle = location.map_or(info.world, |l| l.world);
+            let _ = World(world_handle).info(|wi| {
+                if usage.world {
+                    // SAFETY: Host `folder` string is valid during the `info` callback.
+                    let folder = unsafe { read_str(wi.folder) }.unwrap_or("");
+                    if !folder.is_empty() {
+                        ctx.insert("world", folder);
+                    }
+                }
+                if usage.dimension {
+                    // SAFETY: Host `dimension` string is valid during the `info` callback.
+                    let dim = unsafe { read_str(wi.dimension) }.unwrap_or("");
+                    if !dim.is_empty() {
+                        ctx.insert("dimension", dim);
+                    }
+                }
+            });
         }
-    } else if let Some(loc) = location {
+        if usage.gamemode {
+            let gm = match info.game_mode {
+                0 => "survival",
+                1 => "creative",
+                2 => "adventure",
+                3 => "spectator",
+                _ => "",
+            };
+            if !gm.is_empty() {
+                ctx.insert("gamemode", gm);
+            }
+        }
+    } else if usage.world
+        && let Some(loc) = location
+    {
         let _ = World(loc.world).info(|wi| {
             // SAFETY: Host strings are valid during the `info` callback.
             let folder = unsafe { read_str(wi.folder) }.unwrap_or("");

@@ -210,11 +210,22 @@ impl ConcurrentPlugin for RadarNavPlugin {
         })?;
         *self.energy_task.lock() = Some(energy_id);
 
+        // Invalidate cached player permissions whenever group/permission state changes.
+        let p_rt = Arc::clone(&self.rt);
+        let _ = services::on_groups_changed(move |holder| match holder {
+            services::Holder::Player(uuid) => p_rt.invalidate_perms(uuid),
+            services::Holder::Group(_) => p_rt.invalidate_all_perms(),
+        });
+
         // HUD BossBar / ActionBar refresh loop.
         let hud_period = self.rt.config().actionbar.update_interval_ticks.max(1);
         let h_rt = Arc::clone(&self.rt);
         let hud_id = scheduler::every(Owner::Global, 2, hud_period, move |_ctx| {
-            let online_map = collect_online_players();
+            let online_map = if h_rt.any_player_targets() {
+                collect_online_players(&h_rt)
+            } else {
+                std::collections::BTreeMap::new()
+            };
             let Ok(online) = Player::online() else {
                 return Ok(());
             };

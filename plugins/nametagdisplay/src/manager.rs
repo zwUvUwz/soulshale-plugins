@@ -165,6 +165,7 @@ pub struct NameTagManager {
     pub i18n: Arc<I18n>,
     settings: RwLock<Arc<NameTagSettings>>,
     owners: DashMap<u128, OwnerState>,
+    world_name_cache: DashMap<(u32, u32), (String, String)>,
     next_entity_id: AtomicI32,
     tick: AtomicU64,
     tick_task: RwLock<Option<scheduler::TaskId>>,
@@ -186,6 +187,7 @@ impl NameTagManager {
             i18n,
             settings: RwLock::new(initial),
             owners: DashMap::new(),
+            world_name_cache: DashMap::new(),
             next_entity_id: AtomicI32::new(SYNTHETIC_ENTITY_ID_BASE),
             tick: AtomicU64::new(0),
             tick_task: RwLock::new(None),
@@ -205,6 +207,7 @@ impl NameTagManager {
             i18n,
             settings: RwLock::new(Arc::new(settings)),
             owners: DashMap::new(),
+            world_name_cache: DashMap::new(),
             next_entity_id: AtomicI32::new(SYNTHETIC_ENTITY_ID_BASE),
             tick: AtomicU64::new(0),
             tick_task: RwLock::new(None),
@@ -376,9 +379,11 @@ impl NameTagManager {
     /// Records when `viewer` starts tracking another player entity (`entity`).
     pub fn on_track_entity(&self, viewer: Uuid, entity: Uuid, network_id: i32) {
         if let Some(mut owner) = self.owners.get_mut(&entity.to_u128()) {
+            let net_changed = owner.network_id != network_id;
             owner.network_id = network_id;
-            owner.tracked_viewers.insert(viewer.to_u128());
-            owner.dirty = true;
+            if owner.tracked_viewers.insert(viewer.to_u128()) || net_changed {
+                owner.dirty = true;
+            }
         }
     }
 
@@ -501,6 +506,16 @@ impl NameTagManager {
         stats
     }
 
+    fn cached_world_names(&self, world: WorldHandle) -> (String, String) {
+        let key = (world.index, world.generation);
+        if let Some(cached) = self.world_name_cache.get(&key) {
+            return cached.clone();
+        }
+        let pair = read_world_names(world);
+        self.world_name_cache.insert(key, pair.clone());
+        pair
+    }
+
     fn ensure_owner_registered(&self, uuid: Uuid, name: &str, world: WorldHandle) {
         let mut entry = self
             .owners
@@ -511,7 +526,7 @@ impl NameTagManager {
         }
         if world.index != WorldHandle::NONE.index {
             entry.world = world;
-            let (w_name, dim) = read_world_names(world);
+            let (w_name, dim) = self.cached_world_names(world);
             entry.world_name = w_name;
             entry.dimension = dim;
         }
@@ -554,7 +569,7 @@ impl NameTagManager {
                 owner.ping = info.ping;
                 owner.spectator = info.game_mode == game_mode::SPECTATOR;
                 owner.game_mode_name = game_mode_label(info.game_mode).to_owned();
-                let (w_name, dim) = read_world_names(info.world);
+                let (w_name, dim) = self.cached_world_names(info.world);
                 owner.world_name = w_name;
                 owner.dimension = dim;
             }
@@ -598,6 +613,8 @@ impl NameTagManager {
             .max(1);
 
         let owner_keys: Vec<u128> = self.owners.iter().map(|e| *e.key()).collect();
+        // Lazily populated once per tick (O(N) instead of O(N²) permission checks).
+        let mut viewer_perms: HashMap<u128, (bool, bool)> = HashMap::new();
         for owner_key in owner_keys {
             let Some(owner_pos) = pos_map.get(&owner_key).copied() else {
                 continue;
@@ -636,7 +653,7 @@ impl NameTagManager {
                     || owner.world.generation != owner_pos.world.generation
                 {
                     owner.world = owner_pos.world;
-                    let (w_name, dim) = read_world_names(owner_pos.world);
+                    let (w_name, dim) = self.cached_world_names(owner_pos.world);
                     owner.world_name = w_name;
                     owner.dimension = dim;
                     owner.dirty = true;
@@ -682,6 +699,7 @@ impl NameTagManager {
                 owner_pos,
                 &same_world_viewers,
                 &hidden_by_default,
+                &mut viewer_perms,
                 max_view_blocks,
                 &settings,
                 now,
@@ -782,6 +800,7 @@ impl NameTagManager {
         owner_pos: PlayerPosition,
         same_world_viewers: &[PlayerPosition],
         hidden_by_default: &HashSet<u128>,
+        viewer_perms: &mut HashMap<u128, (bool, bool)>,
         max_view_blocks: f64,
         settings: &NameTagSettings,
         now: u64,
@@ -817,11 +836,14 @@ impl NameTagManager {
             .is_world_disabled(&owner.world_name, &owner.dimension);
         let owner_hidden_default = hidden_by_default.contains(&owner_key);
 
+        // Compute desired packet states at most twice per owner (normal / obscured), not per viewer.
+        let mut desired_normal: Option<Vec<DisplayPacketState>> = None;
+        let mut desired_obscured: Option<Vec<DisplayPacketState>> = None;
+
         let mut active_viewer_keys: HashSet<u128> = HashSet::with_capacity(same_world_viewers.len());
         for vp in same_world_viewers {
             let v_key = vp.player.to_u128();
             let is_self = v_key == owner_key;
-            let viewer_player = Player::new(vp.player);
 
             // Only show to viewers that either track this owner (or are within view distance)
             let dist = distance_3d(owner_pos.pos, vp.pos);
@@ -830,16 +852,17 @@ impl NameTagManager {
                     && (owner.tracked_viewers.is_empty()
                         || owner.tracked_viewers.contains(&v_key)));
 
-            let viewer_has_show = viewer_player
-                .has_permission(PERM_SHOW_NAMETAGS)
-                .unwrap_or(true);
-            let viewer_has_own = if is_self {
-                viewer_player
-                    .has_permission(PERM_SHOW_OWN_NAMETAG)
-                    .unwrap_or(false)
-            } else {
-                false
-            };
+            let (viewer_has_show, viewer_has_own) = *viewer_perms.entry(v_key).or_insert_with(|| {
+                let viewer_player = Player::new(vp.player);
+                (
+                    viewer_player
+                        .has_permission(PERM_SHOW_NAMETAGS)
+                        .unwrap_or(true),
+                    viewer_player
+                        .has_permission(PERM_SHOW_OWN_NAMETAG)
+                        .unwrap_or(false),
+                )
+            });
 
             let looking_at = if !is_self && settings.visibility.show_while_looking {
                 is_viewer_looking_at(vp.eye, vp.yaw, vp.pitch, owner_pos.pos, max_view_blocks)
@@ -861,7 +884,7 @@ impl NameTagManager {
                     owner_dead: owner.dead,
                     owner_invisible: owner.invisible,
                     viewer_has_show_perm: viewer_has_show,
-                    viewer_has_own_perm: viewer_has_own,
+                    viewer_has_own_perm: is_self && viewer_has_own,
                     owner_show_own_override: owner.show_own_override,
                     within_view_distance: within_dist,
                     looking_at_owner: looking_at,
@@ -875,21 +898,28 @@ impl NameTagManager {
             }
 
             active_viewer_keys.insert(v_key);
-            let obscured = vis == ViewerVisibility::Obscured;
-            let desired = build_desired_packet_states(
-                profile,
-                &rendered_groups,
-                settings,
-                owner.sneaking,
-                obscured,
-            );
-            sync_viewer_displays(
-                self,
-                &mut owner,
-                vp.player,
-                owner_pos.pos,
-                &desired,
-            );
+            let desired = if vis == ViewerVisibility::Obscured {
+                desired_obscured.get_or_insert_with(|| {
+                    build_desired_packet_states(
+                        profile,
+                        &rendered_groups,
+                        settings,
+                        owner.sneaking,
+                        true,
+                    )
+                })
+            } else {
+                desired_normal.get_or_insert_with(|| {
+                    build_desired_packet_states(
+                        profile,
+                        &rendered_groups,
+                        settings,
+                        owner.sneaking,
+                        false,
+                    )
+                })
+            };
+            sync_viewer_displays(self, &mut owner, vp.player, owner_pos.pos, desired);
         }
 
         // Despawn from any viewers no longer in the same world
