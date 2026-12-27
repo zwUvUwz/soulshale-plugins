@@ -187,6 +187,13 @@ fn message_formatting_and_embed_rendering() {
     assert!(!rendered_json.contains("<reset>"), "raw <reset> leaked: {rendered_json}");
     assert!(rendered_json.contains("Discord"), "missing Discord label: {rendered_json}");
 
+    // Ensure raw advancement/death translation JSON never leaks into Discord embeds.
+    let adv_json = r#"{"translate":"chat.type.advancement.task","with":[{"text":"Alex","click_event":{"command":"/tell Alex ","action":"suggest_command"},"hover_event":{"id":"minecraft:player","uuid":[-1191357111,631910586,-2120345349,-686081]}},{"translate":"chat.square_brackets","with":[{"translate":"advancements.story.mine_diamond.title"}]}]}"#;
+    let adv_title = crate::config::extract_advancement_title(adv_json, "minecraft:story/mine_diamond");
+    assert_eq!(adv_title, "Mine Diamond");
+    let death_json = r#"{"translate":"death.attack.mob","with":[{"text":"Alex"},{"text":"Zombie"}]}"#;
+    assert_eq!(crate::config::extract_plain_text(death_json), "Alex was slain by Zombie");
+
     // Verify ExampleServer Vietnamese defaults & lifecycle embeds (no HTTP 400 empty/invalid fields).
     assert!(cfg.messages.server_startup_message.contains("Máy chủ đã khởi động"));
     assert!(cfg.messages.server_shutdown_message.contains("Máy chủ đã dừng"));

@@ -26,7 +26,7 @@ use parking_lot::RwLock;
 use soulshale_plugin::prelude::*;
 use uuid::Uuid as StdUuid;
 
-use crate::config::{DiscordSrvConfig, extract_plain_text};
+use crate::config::{DiscordSrvConfig, extract_advancement_title, extract_plain_text};
 use crate::discord::{DiscordBridge, build_embed_json};
 use crate::store::LinkStore;
 
@@ -212,15 +212,14 @@ fn register_event_handlers(load: &mut Load<DiscordSrv, soulshale_plugin::Concurr
             let uuid = std_uuid_str(ev.player());
             let avatar = cfg.player_avatar_url(&username, &uuid);
             let world = player_world_name(ev.player());
-            let ann = extract_plain_text(ev.message());
-            let title = if ann.is_empty() { adv_key } else { &ann };
+            let title = extract_advancement_title(ev.message(), adv_key);
             plugin.send_template_event(
                 "awards",
                 &cfg.messages.advancement_message,
                 &[
                     ("%username%", &username),
                     ("%displayname%", &username),
-                    ("%achievement%", title),
+                    ("%achievement%", &title),
                     ("%world%", &world),
                     ("%embedavatarurl%", &avatar),
                 ],

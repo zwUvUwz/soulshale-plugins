@@ -267,7 +267,7 @@ pub struct MessagesConfig {
     pub server_startup_color: u32,
     /// Embed color for server shutdown message (defaults to red `#ff0000`).
     pub server_shutdown_color: u32,
-    /// Whether to wrap server startup/shutdown messages in embeds (matches Toka BEOS DiscordSRV UX).
+    /// Whether to wrap server startup/shutdown messages in embeds (matches ExampleServer DiscordSRV UX).
     pub server_lifecycle_as_embed: bool,
 }
 
@@ -928,11 +928,134 @@ pub fn extract_plain_text(raw: &str) -> String {
     if let Ok(val) = serde_json::from_str::<serde_json::Value>(trimmed) {
         let mut buf = String::new();
         collect_json_text(&val, &mut buf);
-        if !buf.is_empty() {
-            return buf;
+        let cleaned = buf.trim().to_owned();
+        if !cleaned.is_empty() {
+            return cleaned;
         }
     }
-    trimmed.to_owned()
+    // Never leak raw Minecraft JSON text components to Discord chat/embeds.
+    String::new()
+}
+
+/// Extracts a clean human-readable advancement title from a `chat.type.advancement.*` JSON component,
+/// falling back to a humanized form of `adv_key` (never returning raw JSON).
+pub fn extract_advancement_title(raw: &str, adv_key: &str) -> String {
+    let trimmed = raw.trim();
+    if let Ok(val) = serde_json::from_str::<serde_json::Value>(trimmed)
+        && let Some(obj) = val.as_object()
+        && let Some(key) = obj.get("translate").and_then(serde_json::Value::as_str)
+        && key.starts_with("chat.type.advancement.")
+        && let Some(with) = obj.get("with").and_then(serde_json::Value::as_array)
+        && let Some(badge) = with.get(1)
+    {
+        let mut buf = String::new();
+        collect_json_text(badge, &mut buf);
+        let cleaned = buf
+            .trim()
+            .trim_start_matches('[')
+            .trim_end_matches(']')
+            .trim()
+            .to_owned();
+        if !cleaned.is_empty() {
+            return cleaned;
+        }
+    }
+    let plain = extract_plain_text(trimmed);
+    if !plain.is_empty() {
+        return plain;
+    }
+    humanize_key(adv_key)
+}
+
+fn humanize_key(raw: &str) -> String {
+    let stripped = raw.split_once(':').map_or(raw, |(_, rest)| rest);
+    let tail = stripped.rsplit('/').next().unwrap_or(stripped);
+    let tail = tail.trim_end_matches(".title");
+    let segment = tail.rsplit('.').next().unwrap_or(tail);
+    segment
+        .split('_')
+        .filter(|w| !w.is_empty())
+        .map(|w| {
+            let mut chars = w.chars();
+            match chars.next() {
+                Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+                None => String::new(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn format_translate_pattern(pattern: &str, args: &[String]) -> String {
+    let mut out = String::with_capacity(pattern.len() + args.len() * 8);
+    let bytes = pattern.as_bytes();
+    let mut i = 0;
+    let mut next_arg = 0usize;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 1 < bytes.len() {
+            if bytes[i + 1] == b'%' {
+                out.push('%');
+                i += 2;
+                continue;
+            }
+            if bytes[i + 1] == b's' {
+                if let Some(arg) = args.get(next_arg) {
+                    out.push_str(arg);
+                }
+                next_arg += 1;
+                i += 2;
+                continue;
+            }
+            if let Some(pos) = pattern[i + 1..].find("$s")
+                && pos > 0
+                && pattern[i + 1..i + 1 + pos].bytes().all(|b| b.is_ascii_digit())
+                && let Ok(idx) = pattern[i + 1..i + 1 + pos].parse::<usize>()
+                && idx > 0
+            {
+                if let Some(arg) = args.get(idx - 1) {
+                    out.push_str(arg);
+                }
+                i += 1 + pos + 2;
+                continue;
+            }
+        }
+        let ch = pattern[i..].chars().next().unwrap_or('\0');
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    out
+}
+
+fn translate_fallback_pattern(key: &str) -> Option<&'static str> {
+    Some(match key {
+        "chat.square_brackets" => "[%s]",
+        "chat.type.advancement.task" => "%s has made the advancement %s",
+        "chat.type.advancement.goal" => "%s has reached the goal %s",
+        "chat.type.advancement.challenge" => "%s has completed the challenge %s",
+        "multiplayer.player.joined" => "%s joined the game",
+        "multiplayer.player.left" => "%s left the game",
+        "death.attack.generic" => "%s died",
+        "death.attack.mob" => "%s was slain by %s",
+        "death.attack.player" => "%s was slain by %s",
+        "death.attack.fall" => "%s hit the ground too hard",
+        "death.attack.lava" => "%s tried to swim in lava",
+        "death.attack.drown" => "%s drowned",
+        "death.attack.outOfWorld" => "%s fell out of the world",
+        "death.attack.inFire" => "%s went up in flames",
+        "death.attack.onFire" => "%s burned to death",
+        "death.attack.explosion" => "%s blew up",
+        "death.attack.explosion.player" => "%s was blown up by %s",
+        "death.attack.arrow" => "%s was shot by %s",
+        "death.attack.starve" => "%s starved to death",
+        "death.attack.cramming" => "%s was squished too much",
+        "death.attack.cactus" => "%s was pricked to death",
+        "death.attack.inWall" => "%s suffocated in a wall",
+        "death.attack.wither" => "%s withered away",
+        "death.attack.magic" => "%s was killed by magic",
+        "death.attack.anvil" => "%s was squashed by a falling anvil",
+        "death.attack.lightningBolt" => "%s was struck by lightning",
+        _ => return None,
+    })
 }
 
 fn collect_json_text(val: &serde_json::Value, out: &mut String) {
@@ -946,6 +1069,34 @@ fn collect_json_text(val: &serde_json::Value, out: &mut String) {
         serde_json::Value::Object(obj) => {
             if let Some(t) = obj.get("text").and_then(serde_json::Value::as_str) {
                 out.push_str(t);
+            } else if let Some(key) = obj.get("translate").and_then(serde_json::Value::as_str) {
+                let args: Vec<String> = obj
+                    .get("with")
+                    .and_then(serde_json::Value::as_array)
+                    .map(|arr| {
+                        arr.iter()
+                            .map(|item| {
+                                let mut s = String::new();
+                                collect_json_text(item, &mut s);
+                                s
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                if let Some(pat) = obj
+                    .get("fallback")
+                    .and_then(serde_json::Value::as_str)
+                    .or_else(|| translate_fallback_pattern(key))
+                {
+                    out.push_str(&format_translate_pattern(pat, &args));
+                } else {
+                    out.push_str(&humanize_key(key));
+                    if !args.is_empty() {
+                        out.push_str(" (");
+                        out.push_str(&args.join(", "));
+                        out.push(')');
+                    }
+                }
             }
             if let Some(extra) = obj.get("extra") {
                 collect_json_text(extra, out);
