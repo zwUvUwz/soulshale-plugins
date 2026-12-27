@@ -267,7 +267,7 @@ pub struct MessagesConfig {
     pub server_startup_color: u32,
     /// Embed color for server shutdown message (defaults to red `#ff0000`).
     pub server_shutdown_color: u32,
-    /// Whether to wrap server startup/shutdown messages in embeds (matches ExampleServer DiscordSRV UX).
+    /// Whether to wrap server startup/shutdown messages in embeds (matches Toka BEOS DiscordSRV UX).
     pub server_lifecycle_as_embed: bool,
 }
 

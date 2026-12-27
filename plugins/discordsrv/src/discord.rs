@@ -752,7 +752,11 @@ async fn handle_incoming_message(
             msg.reply_to_name.as_deref(),
             trimmed,
         );
-        let _ = soulshale_plugin::server::broadcast(formatted);
+        let rendered = soulshale_plugin::Text::mini(&corelib_api::color::to_minimessage(
+            &formatted,
+            &corelib_api::color::ColorOptions::default(),
+        ));
+        let _ = soulshale_plugin::server::broadcast(rendered);
     }
 }
 

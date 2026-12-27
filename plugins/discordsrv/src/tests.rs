@@ -177,6 +177,15 @@ fn message_formatting_and_embed_rendering() {
     assert!(dc_msg.contains("Alex"));
     assert!(dc_msg.contains("reply Alex"));
     assert!(dc_msg.contains("hello"));
+    let rendered_dc = soulshale_plugin::Text::mini(&corelib_api::color::to_minimessage(
+        &dc_msg,
+        &corelib_api::color::ColorOptions::default(),
+    ));
+    let rendered_json = rendered_dc.as_str();
+    assert!(!rendered_json.contains("<aqua>"), "raw <aqua> leaked: {rendered_json}");
+    assert!(!rendered_json.contains("</aqua>"), "raw </aqua> leaked: {rendered_json}");
+    assert!(!rendered_json.contains("<reset>"), "raw <reset> leaked: {rendered_json}");
+    assert!(rendered_json.contains("Discord"), "missing Discord label: {rendered_json}");
 
     // Verify ExampleServer Vietnamese defaults & lifecycle embeds (no HTTP 400 empty/invalid fields).
     assert!(cfg.messages.server_startup_message.contains("Máy chủ đã khởi động"));
@@ -229,7 +238,7 @@ fn gateway_payload_parsing() {
                 "bot": false
             },
             "member": {
-                "nick": "AlexMC"
+                "nick": "DemoMC"
             },
             "referenced_message": {
                 "author": {
@@ -246,7 +255,7 @@ fn gateway_payload_parsing() {
 
     let msg = parse_message_create(&payload.d).expect("valid message create");
     assert_eq!(msg.channel_id, "111111111111111111");
-    assert_eq!(msg.author_display_name, "AlexMC");
+    assert_eq!(msg.author_display_name, "DemoMC");
     assert_eq!(msg.author_username, "alex");
     assert!(!msg.author_is_bot);
     assert_eq!(msg.content, "hello server");
