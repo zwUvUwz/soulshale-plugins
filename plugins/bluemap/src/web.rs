@@ -6,6 +6,8 @@
 //! - `GET /maps/api/maps` — map definitions & live counts
 //! - `GET /maps/:map/live/players.json` — BlueMap-compatible live players JSON
 //! - `GET /maps/:map/live/markers.json` — BlueMap-compatible markers JSON
+//! - `GET /maps/:map/tiles/index.json` — list of cached `[cx, cz]` terrain tiles
+//! - `GET /maps/:map/tiles/:cx/:cz` — raw `16×16` RGBA bytes (`.bin`) or JSON (`.json`)
 //! - `POST /maps/:map/live/markers` — add/update marker (token or local only)
 //! - `DELETE /maps/:map/live/markers/:id` — remove marker (token or local only)
 //! - `GET /ws` — WebSocket live player/marker/render event stream
@@ -56,6 +58,8 @@ pub fn build_router(engine: Arc<BlueMapEngine>) -> Router {
             "/maps/:map/live/markers/:id",
             delete(markers_delete_handler),
         )
+        .route("/maps/:map/tiles/index.json", get(tiles_index_handler))
+        .route("/maps/:map/tiles/:cx/:file", get(tile_get_handler))
         .route("/ws", get(ws_handler))
         .with_state(state)
 }
@@ -102,6 +106,65 @@ async fn markers_get_handler(
     Path(map): Path<String>,
 ) -> Json<std::collections::BTreeMap<String, crate::engine::MarkerSetJson>> {
     Json(state.engine.markers_json_for_map(&map))
+}
+
+async fn tiles_index_handler(
+    State(state): State<WebState>,
+    Path(map): Path<String>,
+) -> Json<serde_json::Value> {
+    let coords = state.engine.tiles().list_coords(&map);
+    let count = coords.len();
+    Json(serde_json::json!({
+        "map": map,
+        "tileSize": crate::tiles::TILE_SIZE,
+        "count": count,
+        "chunks": coords,
+    }))
+}
+
+async fn tile_get_handler(
+    State(state): State<WebState>,
+    Path((map, cx_str, file)): Path<(String, String, String)>,
+) -> Response {
+    let Ok(cx) = cx_str.parse::<i32>() else {
+        return (StatusCode::BAD_REQUEST, "invalid chunk x").into_response();
+    };
+    let (cz_str, is_json) = if let Some(s) = file.strip_suffix(".json") {
+        (s, true)
+    } else if let Some(s) = file.strip_suffix(".bin") {
+        (s, false)
+    } else {
+        return (StatusCode::BAD_REQUEST, "expected <cz>.bin or <cz>.json").into_response();
+    };
+    let Ok(cz) = cz_str.parse::<i32>() else {
+        return (StatusCode::BAD_REQUEST, "invalid chunk z").into_response();
+    };
+    let Some(tile) = state.engine.tiles().get(&map, cx, cz) else {
+        return (StatusCode::NOT_FOUND, "tile not cached").into_response();
+    };
+    if is_json {
+        return (
+            StatusCode::OK,
+            [(axum::http::header::CACHE_CONTROL, "public, max-age=15")],
+            Json(serde_json::json!({
+                "cx": tile.cx,
+                "cz": tile.cz,
+                "heights": tile.heights,
+                "colors": tile.to_hex_palette(),
+                "rendered_ms": tile.rendered_ms,
+            })),
+        )
+            .into_response();
+    }
+    (
+        StatusCode::OK,
+        [
+            (axum::http::header::CONTENT_TYPE, "application/octet-stream"),
+            (axum::http::header::CACHE_CONTROL, "public, max-age=15"),
+        ],
+        tile.to_rgba_bytes(),
+    )
+        .into_response()
 }
 
 /// Request payload accepted by `POST /maps/:map/live/markers`.

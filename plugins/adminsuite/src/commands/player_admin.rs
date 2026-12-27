@@ -40,6 +40,10 @@ pub fn register(load: &mut Load<AdminSuite, Concurrent>) -> Result<()> {
     Ok(())
 }
 
+fn tr(plugin: &AdminSuite, key: &str, vars: &[(&str, &str)]) -> String {
+    plugin.state.i18n.get(key, vars)
+}
+
 fn target_self_or_arg(
     plugin: &AdminSuite,
     inv: &Invocation<'_>,
@@ -48,7 +52,7 @@ fn target_self_or_arg(
     if let Some(name) = args.split_whitespace().next() {
         let found = resolve_online_player(&plugin.state, name);
         if found.is_none() {
-            reply_msg(inv, &format!("&cPlayer '&6{name}&c' is not online."));
+            reply_msg(inv, &tr(plugin, "common.player_offline", &[("player", name)]));
         }
         found
     } else {
@@ -60,7 +64,7 @@ fn target_self_or_arg(
 
 pub fn cmd_fly(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
     if !has_perm(inv, "adminsuite.command.fly") {
-        reply_msg(inv, "&cNo permission.");
+        reply_msg(inv, &tr(plugin, "common.no_permission", &[]));
         return;
     }
     let Some((target, name)) = target_self_or_arg(plugin, inv, args) else {
@@ -74,12 +78,14 @@ pub fn cmd_fly(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &
             let _ = pm.set_flying(false);
         }
         plugin.state.set_flying(target, next);
+        let state_txt = tr(
+            plugin,
+            if next { "common.enabled" } else { "common.disabled" },
+            &[],
+        );
         reply_msg(
             inv,
-            &format!(
-                "&aFly mode {} for &6{name}&a.",
-                if next { "&2enabled" } else { "&cdisabled" }
-            ),
+            &tr(plugin, "cmd.fly.toggled", &[("state", &state_txt), ("player", &name)]),
         );
         return;
     }
@@ -94,12 +100,12 @@ pub fn cmd_fly(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &
         st.set_flying(target, next);
         Ok(())
     });
-    reply_msg(inv, &format!("&aToggled fly mode for &6{name}&a."));
+    reply_msg(inv, &tr(plugin, "cmd.fly.queued", &[("player", &name)]));
 }
 
 pub fn cmd_god(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
     if !has_perm(inv, "adminsuite.command.god") {
-        reply_msg(inv, "&cNo permission.");
+        reply_msg(inv, &tr(plugin, "common.no_permission", &[]));
         return;
     }
     let Some((target, name)) = target_self_or_arg(plugin, inv, args) else {
@@ -107,18 +113,20 @@ pub fn cmd_god(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: 
     };
     let next = !plugin.state.is_god(target);
     plugin.state.set_god(target, next);
+    let state_txt = tr(
+        plugin,
+        if next { "common.enabled" } else { "common.disabled" },
+        &[],
+    );
     reply_msg(
         inv,
-        &format!(
-            "&aGod mode {} for &6{name}&a.",
-            if next { "&2enabled" } else { "&cdisabled" }
-        ),
+        &tr(plugin, "cmd.god.toggled", &[("state", &state_txt), ("player", &name)]),
     );
 }
 
 pub fn cmd_heal(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
     if !has_perm(inv, "adminsuite.command.heal") {
-        reply_msg(inv, "&cNo permission.");
+        reply_msg(inv, &tr(plugin, "common.no_permission", &[]));
         return;
     }
     let Some((target, name)) = target_self_or_arg(plugin, inv, args) else {
@@ -141,12 +149,12 @@ pub fn cmd_heal(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args: 
             Ok(())
         });
     }
-    reply_msg(inv, &format!("&aHealed &6{name}&a."));
+    reply_msg(inv, &tr(plugin, "cmd.heal.ok", &[("player", &name)]));
 }
 
 pub fn cmd_feed(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
     if !has_perm(inv, "adminsuite.command.feed") {
-        reply_msg(inv, "&cNo permission.");
+        reply_msg(inv, &tr(plugin, "common.no_permission", &[]));
         return;
     }
     let Some((target, name)) = target_self_or_arg(plugin, inv, args) else {
@@ -165,12 +173,12 @@ pub fn cmd_feed(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args: 
             Ok(())
         });
     }
-    reply_msg(inv, &format!("&aFed &6{name}&a."));
+    reply_msg(inv, &tr(plugin, "cmd.feed.ok", &[("player", &name)]));
 }
 
 pub fn cmd_speed(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
     if !has_perm(inv, "adminsuite.command.speed") {
-        reply_msg(inv, "&cNo permission.");
+        reply_msg(inv, &tr(plugin, "common.no_permission", &[]));
         return;
     }
     let Some(uuid) = require_player(inv) else {
@@ -178,17 +186,18 @@ pub fn cmd_speed(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args:
     };
     let mut parts = args.split_whitespace();
     let Some(val_str) = parts.next() else {
-        reply_msg(inv, "&cUsage: /speed <0..10> [player]");
+        reply_msg(inv, &tr(plugin, "cmd.speed.usage", &[]));
         return;
     };
     let Ok(level) = val_str.parse::<f64>() else {
-        reply_msg(inv, "&cInvalid speed number (expected 0..10).");
+        reply_msg(inv, &tr(plugin, "cmd.speed.invalid", &[]));
         return;
     };
     let clamped = level.clamp(0.0, 10.0);
+    let speed_str = format!("{clamped:.1}");
     let target = if let Some(tname) = parts.next() {
         let Some((u, _)) = resolve_online_player(&plugin.state, tname) else {
-            reply_msg(inv, &format!("&cPlayer '&6{tname}&c' is not online."));
+            reply_msg(inv, &tr(plugin, "common.player_offline", &[("player", tname)]));
             return;
         };
         u
@@ -199,10 +208,10 @@ pub fn cmd_speed(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args:
     if let Ok(is_flying) = pm.flying() {
         if is_flying {
             let _ = pm.set_fly_speed((0.05 * (clamped / 1.0)).clamp(0.0, 1.0));
-            reply_msg(inv, &format!("&aFly speed set to &6{clamped:.1}&a."));
+            reply_msg(inv, &tr(plugin, "cmd.speed.fly_set", &[("speed", &speed_str)]));
         } else {
             let _ = pm.set_walk_speed((0.1 * (clamped / 1.0)).clamp(0.0, 1.0));
-            reply_msg(inv, &format!("&aWalk speed set to &6{clamped:.1}&a."));
+            reply_msg(inv, &tr(plugin, "cmd.speed.walk_set", &[("speed", &speed_str)]));
         }
         return;
     }
@@ -215,17 +224,17 @@ pub fn cmd_speed(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args:
         }
         Ok(())
     });
-    reply_msg(inv, &format!("&aSpeed set to &6{clamped:.1}&a."));
+    reply_msg(inv, &tr(plugin, "cmd.speed.set", &[("speed", &speed_str)]));
 }
 
 pub fn cmd_gamemode(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
     if !has_perm(inv, "adminsuite.command.gm") {
-        reply_msg(inv, "&cNo permission.");
+        reply_msg(inv, &tr(plugin, "common.no_permission", &[]));
         return;
     }
     let mut parts = args.split_whitespace();
     let Some(mode_str) = parts.next() else {
-        reply_msg(inv, "&cUsage: /gm <0|1|2|3|s|c|a|sp> [player]");
+        reply_msg(inv, &tr(plugin, "cmd.gamemode.usage", &[]));
         return;
     };
     let (mode, label) = match mode_str.to_ascii_lowercase().as_str() {
@@ -234,13 +243,13 @@ pub fn cmd_gamemode(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, ar
         "2" | "a" | "adventure" => (game_mode::ADVENTURE, "Adventure"),
         "3" | "sp" | "spectator" => (game_mode::SPECTATOR, "Spectator"),
         _ => {
-            reply_msg(inv, "&cUnknown game mode. Use survival, creative, adventure, or spectator.");
+            reply_msg(inv, &tr(plugin, "cmd.gamemode.unknown", &[]));
             return;
         }
     };
     let target = if let Some(tname) = parts.next() {
         let Some((u, n)) = resolve_online_player(&plugin.state, tname) else {
-            reply_msg(inv, &format!("&cPlayer '&6{tname}&c' is not online."));
+            reply_msg(inv, &tr(plugin, "common.player_offline", &[("player", tname)]));
             return;
         };
         (u, n)
@@ -260,13 +269,13 @@ pub fn cmd_gamemode(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, ar
     }
     reply_msg(
         inv,
-        &format!("&aSet &6{}&a's gamemode to &e{label}&a.", target.1),
+        &tr(plugin, "cmd.gamemode.set", &[("player", &target.1), ("mode", label)]),
     );
 }
 
 pub fn cmd_nick(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
     if !has_perm(inv, "adminsuite.command.nick") {
-        reply_msg(inv, "&cNo permission.");
+        reply_msg(inv, &tr(plugin, "common.no_permission", &[]));
         return;
     }
     let Some(uuid) = require_player(inv) else {
@@ -275,45 +284,44 @@ pub fn cmd_nick(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args:
     let trimmed = args.trim();
     if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("off") || trimmed.eq_ignore_ascii_case("reset") {
         plugin.state.set_nickname(uuid, None);
-        reply_msg(inv, "&aNickname reset.");
+        reply_msg(inv, &tr(plugin, "cmd.nick.reset", &[]));
     } else {
         let nick_cfg = plugin.state.config.read().core.nickname.clone();
         let plain_len = trimmed.chars().count();
         if !has_perm(inv, "adminsuite.command.nick.bypass") {
             if plain_len < nick_cfg.min_length || plain_len > nick_cfg.max_length {
+                let min_s = nick_cfg.min_length.to_string();
+                let max_s = nick_cfg.max_length.to_string();
                 reply_msg(
                     inv,
-                    &format!(
-                        "&cNickname length must be between {} and {} characters.",
-                        nick_cfg.min_length, nick_cfg.max_length
-                    ),
+                    &tr(plugin, "cmd.nick.length", &[("min", &min_s), ("max", &max_s)]),
                 );
                 return;
             }
             if nick_cfg.blacklist.contains(&trimmed.to_ascii_lowercase()) {
-                reply_msg(inv, "&cThat nickname is blacklisted.");
+                reply_msg(inv, &tr(plugin, "cmd.nick.blacklisted", &[]));
                 return;
             }
         }
         plugin.state.set_nickname(uuid, Some(trimmed));
-        reply_msg(inv, &format!("&aNickname set to &r{trimmed}&a."));
+        reply_msg(inv, &tr(plugin, "cmd.nick.set", &[("nick", trimmed)]));
     }
 }
 
 pub fn cmd_invsee(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
     if !has_perm(inv, "adminsuite.command.invsee") {
-        reply_msg(inv, "&cNo permission.");
+        reply_msg(inv, &tr(plugin, "common.no_permission", &[]));
         return;
     }
     let Some(viewer) = require_player(inv) else {
         return;
     };
     let Some(target_name) = args.split_whitespace().next() else {
-        reply_msg(inv, "&cUsage: /invsee <player>");
+        reply_msg(inv, &tr(plugin, "cmd.invsee.usage", &[]));
         return;
     };
     let Some((target, actual_name)) = resolve_online_player(&plugin.state, target_name) else {
-        reply_msg(inv, &format!("&cPlayer '&6{target_name}&c' is not online."));
+        reply_msg(inv, &tr(plugin, "common.player_offline", &[("player", target_name)]));
         return;
     };
     let holder = Holder {
@@ -326,7 +334,8 @@ pub fn cmd_invsee(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args
     };
     let mut raw_slots = [item_stack::EMPTY; 41];
     let _ = raw::inventories::slots(ctx, &holder, 0, &mut raw_slots);
-    let mut menu = Menu::chest(5, Text::legacy(&format!("&8Inventory: &6{actual_name}")));
+    let title = tr(plugin, "cmd.invsee.title", &[("player", &actual_name)]);
+    let mut menu = Menu::chest(5, Text::legacy(&title));
     for (idx, h) in raw_slots.iter().enumerate() {
         if *h != item_stack::EMPTY {
             menu = menu.set(idx as u32, ItemStack::from_handle(*h));
@@ -338,15 +347,16 @@ pub fn cmd_invsee(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args
     });
 }
 
-pub fn cmd_ender(_plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, _args: &str) {
+pub fn cmd_ender(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, _args: &str) {
     if !has_perm(inv, "adminsuite.command.ender") {
-        reply_msg(inv, "&cNo permission.");
+        reply_msg(inv, &tr(plugin, "common.no_permission", &[]));
         return;
     }
     let Some(uuid) = require_player(inv) else {
         return;
     };
-    let mut menu = Menu::chest(3, Text::legacy("&5Ender Chest"));
+    let title = tr(plugin, "cmd.ender.title", &[]);
+    let mut menu = Menu::chest(3, Text::legacy(&title));
     for i in 0..27u32 {
         if let Ok(stack) = ctx.entity(uuid).slot(&format!("enderchest.{i}"))
             && !stack.is_empty()
@@ -362,7 +372,7 @@ pub fn cmd_ender(_plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, _arg
 
 pub fn cmd_clear(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
     if !has_perm(inv, "adminsuite.command.clear") {
-        reply_msg(inv, "&cNo permission.");
+        reply_msg(inv, &tr(plugin, "common.no_permission", &[]));
         return;
     }
     let Some((target, name)) = target_self_or_arg(plugin, inv, args) else {
@@ -390,85 +400,92 @@ pub fn cmd_clear(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args:
             }
             Ok(())
         });
-        reply_msg(inv, &format!("&aQueued inventory clear for &6{name}&a."));
+        reply_msg(inv, &tr(plugin, "cmd.clear.queued", &[("player", &name)]));
         return;
     }
-    reply_msg(inv, &format!("&aCleared &6{name}&a's inventory ({cleared} slots)."));
+    let cleared_s = cleared.to_string();
+    reply_msg(
+        inv,
+        &tr(plugin, "cmd.clear.ok", &[("player", &name), ("slots", &cleared_s)]),
+    );
 }
 
-pub fn cmd_repair(_plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, _args: &str) {
+pub fn cmd_repair(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, _args: &str) {
     if !has_perm(inv, "adminsuite.command.repair") {
-        reply_msg(inv, "&cNo permission.");
+        reply_msg(inv, &tr(plugin, "common.no_permission", &[]));
         return;
     }
     let Some(uuid) = require_player(inv) else {
         return;
     };
     let Ok(stack) = ctx.entity(uuid).slot("weapon.mainhand") else {
-        reply_msg(inv, "&cHold an item to repair.");
+        reply_msg(inv, &tr(plugin, "cmd.repair.hold_item", &[]));
         return;
     };
     if stack.is_empty() {
-        reply_msg(inv, "&cHold an item to repair.");
+        reply_msg(inv, &tr(plugin, "cmd.repair.hold_item", &[]));
         return;
     }
     let _ = stack.set_component("minecraft:damage", "0");
     let _ = ctx.entity(uuid).set_slot("weapon.mainhand", &stack);
-    reply_msg(inv, "&aItem repaired!");
+    reply_msg(inv, &tr(plugin, "cmd.repair.ok", &[]));
 }
 
-pub fn cmd_hat(_plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, _args: &str) {
+pub fn cmd_hat(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, _args: &str) {
     if !has_perm(inv, "adminsuite.command.hat") {
-        reply_msg(inv, "&cNo permission.");
+        reply_msg(inv, &tr(plugin, "common.no_permission", &[]));
         return;
     }
     let Some(uuid) = require_player(inv) else {
         return;
     };
     let _ = raw::inventories::swap_slots(ctx, uuid, "weapon.mainhand", "armor.head");
-    reply_msg(inv, "&aEnjoy your new hat!");
+    reply_msg(inv, &tr(plugin, "cmd.hat.ok", &[]));
 }
 
-pub fn cmd_workbench(_plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, _args: &str) {
+pub fn cmd_workbench(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, _args: &str) {
     if !has_perm(inv, "adminsuite.command.workbench") {
-        reply_msg(inv, "&cNo permission.");
+        reply_msg(inv, &tr(plugin, "common.no_permission", &[]));
         return;
     }
     let Some(uuid) = require_player(inv) else {
         return;
     };
+    let title = tr(plugin, "cmd.workbench.title", &[]);
     let _ = scheduler::run_on(Owner::of_entity(uuid), 0, move |pctx| {
-        let menu = Menu::new("minecraft:crafting", Text::plain("Crafting Table"));
+        let menu = Menu::new("minecraft:crafting", Text::plain(&title));
         let _ = pctx.player(uuid).open(&menu);
         Ok(())
     });
 }
 
-pub fn cmd_anvil(_plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, _args: &str) {
+pub fn cmd_anvil(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, _args: &str) {
     if !has_perm(inv, "adminsuite.command.anvil") {
-        reply_msg(inv, "&cNo permission.");
+        reply_msg(inv, &tr(plugin, "common.no_permission", &[]));
         return;
     }
     let Some(uuid) = require_player(inv) else {
         return;
     };
+    let title = tr(plugin, "cmd.anvil.title", &[]);
     let _ = scheduler::run_on(Owner::of_entity(uuid), 0, move |pctx| {
-        let menu = Menu::new("minecraft:anvil", Text::plain("Anvil"));
+        let menu = Menu::new("minecraft:anvil", Text::plain(&title));
         let _ = pctx.player(uuid).open(&menu);
         Ok(())
     });
 }
 
-pub fn cmd_trash(_plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, _args: &str) {
+pub fn cmd_trash(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, _args: &str) {
     if !has_perm(inv, "adminsuite.command.trash") {
-        reply_msg(inv, "&cNo permission.");
+        reply_msg(inv, &tr(plugin, "common.no_permission", &[]));
         return;
     }
     let Some(uuid) = require_player(inv) else {
         return;
     };
+    let title = tr(plugin, "cmd.trash.title", &[]);
     let _ = scheduler::run_on(Owner::of_entity(uuid), 0, move |pctx| {
-        let menu = Menu::chest(4, Text::legacy("&cTrash Bin"));
+        let menu = Menu::chest(4, Text::legacy(&title));
         let _ = pctx.player(uuid).open(&menu);
         Ok(())
     });
@@ -476,94 +493,105 @@ pub fn cmd_trash(_plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, _ar
 
 pub fn cmd_seen(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
     if !has_perm(inv, "adminsuite.command.seen") {
-        reply_msg(inv, "&cNo permission.");
+        reply_msg(inv, &tr(plugin, "common.no_permission", &[]));
         return;
     }
     let Some(target) = args.split_whitespace().next() else {
-        reply_msg(inv, "&cUsage: /seen <player>");
+        reply_msg(inv, &tr(plugin, "cmd.seen.usage", &[]));
         return;
     };
     let Some(rec) = plugin.state.find_user_record(target) else {
-        reply_msg(inv, &format!("&cNo record found for '&6{target}&c'."));
+        reply_msg(inv, &tr(plugin, "common.no_record", &[("player", target)]));
         return;
     };
     let now = now_ms();
     let online = plugin.state.online_names.contains_key(&rec.username.to_ascii_lowercase());
-    let status = if online { "&aONLINE" } else { "&7OFFLINE" };
+    let status = tr(
+        plugin,
+        if online { "cmd.seen.online" } else { "cmd.seen.offline" },
+        &[],
+    );
     let last_ts = if online { rec.last_login_time } else { rec.last_logoff_time.max(rec.last_login_time) };
     let ago = if last_ts > 0 {
-        format!("{} ago", format_duration_ms((now - last_ts).max(1_000)))
+        let dur = format_duration_ms((now - last_ts).max(1_000));
+        tr(plugin, "cmd.seen.ago", &[("duration", &dur)])
     } else {
-        "never".to_owned()
+        tr(plugin, "cmd.seen.never", &[])
     };
+    let playtime = format_duration_ms(rec.total_play_time);
     reply_msg(
         inv,
-        &format!(
-            "&6{} &7[{}] &eLast seen: &f{ago} &7| &ePlaytime: &f{}",
-            rec.username,
-            status,
-            format_duration_ms(rec.total_play_time)
+        &tr(
+            plugin,
+            "cmd.seen.line",
+            &[
+                ("player", &rec.username),
+                ("status", &status),
+                ("ago", &ago),
+                ("playtime", &playtime),
+            ],
         ),
     );
 }
 
 pub fn cmd_whois(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
     if !has_perm(inv, "adminsuite.command.whois") {
-        reply_msg(inv, "&cNo permission.");
+        reply_msg(inv, &tr(plugin, "common.no_permission", &[]));
         return;
     }
     let Some(target) = args.split_whitespace().next() else {
-        reply_msg(inv, "&cUsage: /whois <player>");
+        reply_msg(inv, &tr(plugin, "cmd.whois.usage", &[]));
         return;
     };
     let Some(rec) = plugin.state.find_user_record(target) else {
-        reply_msg(inv, &format!("&cNo record found for '&6{target}&c'."));
+        reply_msg(inv, &tr(plugin, "common.no_record", &[("player", target)]));
         return;
     };
     let now = now_ms();
-    reply_msg(inv, &format!("&8=== &6Whois: &f{} &8===", rec.username));
-    reply_msg(inv, &format!("&eUUID: &f{}", rec.player_uuid));
+    let nick = rec.nickname.as_deref().unwrap_or(&rec.username);
+    let homes = rec.homes_map().len().to_string();
+    let playtime = format_duration_ms(rec.total_play_time);
+    let banned = rec.is_banned(now).to_string();
+    let muted = rec.active_mute(now).is_some().to_string();
+    let jailed = rec.is_jailed(now).to_string();
+    reply_msg(inv, &tr(plugin, "cmd.whois.header", &[("player", &rec.username)]));
+    reply_msg(inv, &tr(plugin, "cmd.whois.uuid", &[("uuid", &rec.player_uuid)]));
     reply_msg(
         inv,
-        &format!(
-            "&eNick: &f{} &7| &eHomes: &f{} &7| &ePlaytime: &f{}",
-            rec.nickname.as_deref().unwrap_or(&rec.username),
-            rec.homes_map().len(),
-            format_duration_ms(rec.total_play_time)
+        &tr(
+            plugin,
+            "cmd.whois.summary",
+            &[("nick", nick), ("homes", &homes), ("playtime", &playtime)],
         ),
     );
     reply_msg(
         inv,
-        &format!(
-            "&eBanned: &f{} &7| &eMuted: &f{} &7| &eJailed: &f{}",
-            rec.is_banned(now),
-            rec.active_mute(now).is_some(),
-            rec.is_jailed(now)
+        &tr(
+            plugin,
+            "cmd.whois.flags",
+            &[("banned", &banned), ("muted", &muted), ("jailed", &jailed)],
         ),
     );
     if let Some(ref loc) = rec.logout_location {
-        reply_msg(inv, &format!("&eLast Location: &f{loc}"));
+        reply_msg(inv, &tr(plugin, "cmd.whois.last_loc", &[("loc", loc)]));
     }
 }
 
 pub fn cmd_playtime(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
     if !has_perm(inv, "adminsuite.command.playtime") {
-        reply_msg(inv, "&cNo permission.");
+        reply_msg(inv, &tr(plugin, "common.no_permission", &[]));
         return;
     }
     let now = now_ms();
     if let Some(name) = args.split_whitespace().next() {
         let Some(rec) = plugin.state.find_user_record(name) else {
-            reply_msg(inv, &format!("&cNo record found for '&6{name}&c'."));
+            reply_msg(inv, &tr(plugin, "common.no_record", &[("player", name)]));
             return;
         };
+        let pt = format_duration_ms(rec.total_play_time);
         reply_msg(
             inv,
-            &format!(
-                "&6{}&e's playtime: &a{}",
-                rec.username,
-                format_duration_ms(rec.total_play_time)
-            ),
+            &tr(plugin, "cmd.playtime.other", &[("player", &rec.username), ("playtime", &pt)]),
         );
         return;
     }
@@ -581,12 +609,13 @@ pub fn cmd_playtime(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, a
             .flatten()
             .map_or(0, |r| r.total_play_time)
     };
-    reply_msg(inv, &format!("&eYour playtime: &a{}", format_duration_ms(ms)));
+    let pt = format_duration_ms(ms);
+    reply_msg(inv, &tr(plugin, "cmd.playtime.self", &[("playtime", &pt)]));
 }
 
 pub fn cmd_afk(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, _args: &str) {
     if !has_perm(inv, "adminsuite.command.afk") {
-        reply_msg(inv, "&cNo permission.");
+        reply_msg(inv, &tr(plugin, "common.no_permission", &[]));
         return;
     }
     let Some(uuid) = require_player(inv) else {
@@ -594,17 +623,14 @@ pub fn cmd_afk(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, _args:
     };
     let now_afk = plugin.state.toggle_afk(uuid);
     let name = Player::new(uuid).name().unwrap_or_else(|_| "Player".to_owned());
-    let msg = if now_afk {
-        format!("&6{name} &eis now AFK.")
-    } else {
-        format!("&6{name} &eis no longer AFK.")
-    };
+    let key = if now_afk { "cmd.afk.on" } else { "cmd.afk.off" };
+    let msg = tr(plugin, key, &[("player", &name)]);
     let _ = soulshale_plugin::server::broadcast(Text::legacy(&msg));
 }
 
-pub fn cmd_suicide(_plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, _args: &str) {
+pub fn cmd_suicide(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, _args: &str) {
     if !has_perm(inv, "adminsuite.command.suicide") {
-        reply_msg(inv, "&cNo permission.");
+        reply_msg(inv, &tr(plugin, "common.no_permission", &[]));
         return;
     }
     let Some(uuid) = require_player(inv) else {
@@ -615,7 +641,7 @@ pub fn cmd_suicide(_plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, _a
 
 pub fn cmd_ptime(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
     if !has_perm(inv, "adminsuite.command.ptime") {
-        reply_msg(inv, "&cNo permission.");
+        reply_msg(inv, &tr(plugin, "common.no_permission", &[]));
         return;
     }
     let Some(uuid) = require_player(inv) else {
@@ -627,42 +653,43 @@ pub fn cmd_ptime(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args:
         "reset" | "world" => {
             let _ = pm.set_time(0);
             let _ = plugin.state.storage.set_ptime(&format_uuid(uuid), -1);
-            reply_msg(inv, "&aPersonal time reset to world time.");
+            reply_msg(inv, &tr(plugin, "cmd.ptime.reset", &[]));
         }
         "day" => {
             let _ = pm.set_time_fixed(1_000);
             let _ = plugin.state.storage.set_ptime(&format_uuid(uuid), 1_000);
-            reply_msg(inv, "&aPersonal time fixed to &eday&a.");
+            reply_msg(inv, &tr(plugin, "cmd.ptime.fixed", &[("time", "day")]));
         }
         "noon" => {
             let _ = pm.set_time_fixed(6_000);
             let _ = plugin.state.storage.set_ptime(&format_uuid(uuid), 6_000);
-            reply_msg(inv, "&aPersonal time fixed to &enoon&a.");
+            reply_msg(inv, &tr(plugin, "cmd.ptime.fixed", &[("time", "noon")]));
         }
         "night" => {
             let _ = pm.set_time_fixed(13_000);
             let _ = plugin.state.storage.set_ptime(&format_uuid(uuid), 13_000);
-            reply_msg(inv, "&aPersonal time fixed to &enight&a.");
+            reply_msg(inv, &tr(plugin, "cmd.ptime.fixed", &[("time", "night")]));
         }
         "midnight" => {
             let _ = pm.set_time_fixed(18_000);
             let _ = plugin.state.storage.set_ptime(&format_uuid(uuid), 18_000);
-            reply_msg(inv, "&aPersonal time fixed to &emidnight&a.");
+            reply_msg(inv, &tr(plugin, "cmd.ptime.fixed", &[("time", "midnight")]));
         }
         other => match other.parse::<i64>() {
             Ok(ticks) => {
                 let _ = pm.set_time_fixed(ticks);
                 let _ = plugin.state.storage.set_ptime(&format_uuid(uuid), ticks);
-                reply_msg(inv, &format!("&aPersonal time set to &e{ticks}&a."));
+                let t = ticks.to_string();
+                reply_msg(inv, &tr(plugin, "cmd.ptime.set", &[("ticks", &t)]));
             }
-            Err(_) => reply_msg(inv, "&cUsage: /ptime <day|noon|night|midnight|reset|ticks>"),
+            Err(_) => reply_msg(inv, &tr(plugin, "cmd.ptime.usage", &[])),
         },
     }
 }
 
-pub fn cmd_pweather(_plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
+pub fn cmd_pweather(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
     if !has_perm(inv, "adminsuite.command.pweather") {
-        reply_msg(inv, "&cNo permission.");
+        reply_msg(inv, &tr(plugin, "common.no_permission", &[]));
         return;
     }
     let Some(uuid) = require_player(inv) else {
@@ -673,16 +700,16 @@ pub fn cmd_pweather(_plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, a
     match token.as_str() {
         "reset" | "world" => {
             let _ = pm.set_weather(0);
-            reply_msg(inv, "&aPersonal weather reset.");
+            reply_msg(inv, &tr(plugin, "cmd.pweather.reset", &[]));
         }
         "clear" | "sun" => {
             let _ = pm.set_weather(1);
-            reply_msg(inv, "&aPersonal weather set to &eclear&a.");
+            reply_msg(inv, &tr(plugin, "cmd.pweather.set", &[("weather", "clear")]));
         }
         "rain" | "storm" | "downfall" => {
             let _ = pm.set_weather(2);
-            reply_msg(inv, "&aPersonal weather set to &erain&a.");
+            reply_msg(inv, &tr(plugin, "cmd.pweather.set", &[("weather", "rain")]));
         }
-        _ => reply_msg(inv, "&cUsage: /pweather <clear|rain|reset>"),
+        _ => reply_msg(inv, &tr(plugin, "cmd.pweather.usage", &[])),
     }
 }

@@ -12,6 +12,7 @@
 pub mod commands;
 pub mod config;
 pub mod engine;
+pub mod tiles;
 pub mod web;
 
 #[cfg(test)]
@@ -146,11 +147,22 @@ fn register_listeners(load: &mut Load<BlueMapPlugin, soulshale_plugin::Concurren
             uuid.to_u128(),
             uuid_str,
             name,
-            world,
+            world.clone(),
             pos,
             rot,
             "survival".to_owned(),
         );
+        if let Ok(loc) = Player::new(uuid).position() {
+            let map_id = plugin.engine.config().map_id_for_world(&world);
+            crate::tiles::schedule_region_snapshot(
+                Arc::clone(&plugin.engine),
+                loc.world,
+                map_id,
+                (loc.pos.x.floor() as i32) >> 4,
+                (loc.pos.z.floor() as i32) >> 4,
+                3,
+            );
+        }
         Ok(())
     })?;
 
@@ -185,6 +197,21 @@ fn register_listeners(load: &mut Load<BlueMapPlugin, soulshale_plugin::Concurren
             },
             MOVE_THROTTLE_MS,
         );
+        let from_cx = (from.pos.x.floor() as i32) >> 4;
+        let from_cz = (from.pos.z.floor() as i32) >> 4;
+        let to_cx = (to.pos.x.floor() as i32) >> 4;
+        let to_cz = (to.pos.z.floor() as i32) >> 4;
+        if from_cx != to_cx || from_cz != to_cz {
+            let map_id = plugin.engine.config().map_id_for_world(&world);
+            crate::tiles::schedule_region_snapshot(
+                Arc::clone(&plugin.engine),
+                to.world,
+                map_id,
+                to_cx,
+                to_cz,
+                2,
+            );
+        }
         Ok(())
     })?;
 

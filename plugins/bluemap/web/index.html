@@ -177,6 +177,8 @@
     currentMap: null,
     players: [],
     markers: [],
+    tiles: new Map(), // "cx,cz" -> OffscreenCanvas/HTMLCanvasElement (16x16)
+    tileLoading: new Set(),
     camX: 0,
     camZ: 0,
     zoom: 1.0,
@@ -238,6 +240,24 @@
     } else if (mapCfg && mapCfg.dimension === "minecraft:the_end") {
       ctx.fillStyle = "rgba(68,24,110,0.14)";
       ctx.fillRect(0, 0, w, h);
+    }
+
+    // 2D top-down cached terrain tiles (drawn beneath grid, markers & players)
+    if (state.tiles.size > 0) {
+      const prevSmooth = ctx.imageSmoothingEnabled;
+      ctx.imageSmoothingEnabled = false;
+      const [tminX, tminZ] = screenToWorld(0, 0);
+      const [tmaxX, tmaxZ] = screenToWorld(w, h);
+      const cMinX = Math.floor(tminX / 16), cMaxX = Math.floor(tmaxX / 16);
+      const cMinZ = Math.floor(tminZ / 16), cMaxZ = Math.floor(tmaxZ / 16);
+      const tilePx = 16 * state.zoom;
+      for (const [key, tileCanvas] of state.tiles) {
+        const [cx, cz] = key.split(",").map(Number);
+        if (cx < cMinX || cx > cMaxX || cz < cMinZ || cz > cMaxZ) continue;
+        const [sx, sy] = worldToScreen(cx * 16, cz * 16);
+        ctx.drawImage(tileCanvas, Math.floor(sx), Math.floor(sy), Math.ceil(tilePx), Math.ceil(tilePx));
+      }
+      ctx.imageSmoothingEnabled = prevSmooth;
     }
 
     // Adaptive chunk / region grid
@@ -392,7 +412,41 @@
     if (state.currentMap) mapSelect.value = state.currentMap;
     const totalRegions = state.maps.reduce((a, m) => a + (m.cached_regions || 0), 0);
     document.getElementById("status-regions").textContent = `${totalRegions} ${t("regionsSuffix")}`;
-    await Promise.all([loadPlayers(), loadMarkers()]);
+    await Promise.all([loadPlayers(), loadMarkers(), loadTiles()]);
+  }
+
+  async function loadTiles() {
+    if (!state.currentMap) return;
+    try {
+      const res = await fetch(`/maps/${encodeURIComponent(state.currentMap)}/tiles/index.json`);
+      if (!res.ok) return;
+      const data = await res.json();
+      const mapId = state.currentMap;
+      const chunks = data.chunks || [];
+      let pending = 0;
+      for (const [cx, cz] of chunks) {
+        const key = `${cx},${cz}`;
+        if (state.tiles.has(key) || state.tileLoading.has(key)) continue;
+        if (pending >= 64) break;
+        state.tileLoading.add(key);
+        pending++;
+        fetch(`/maps/${encodeURIComponent(mapId)}/tiles/${cx}/${cz}.bin`)
+          .then(r => r.ok ? r.arrayBuffer() : null)
+          .then(buf => {
+            if (!buf || buf.byteLength !== 1024 || state.currentMap !== mapId) return;
+            const tc = document.createElement("canvas");
+            tc.width = 16; tc.height = 16;
+            const tctx = tc.getContext("2d");
+            const img = tctx.createImageData(16, 16);
+            img.data.set(new Uint8Array(buf));
+            tctx.putImageData(img, 0, 0);
+            state.tiles.set(key, tc);
+            draw();
+          })
+          .catch(() => {})
+          .finally(() => state.tileLoading.delete(key));
+      }
+    } catch {}
   }
 
   async function loadPlayers() {
@@ -443,9 +497,11 @@
   // Events
   mapSelect.onchange = async () => {
     state.currentMap = mapSelect.value;
+    state.tiles.clear();
+    state.tileLoading.clear();
     const m = state.maps.find(x => x.id === state.currentMap);
     if (m) { state.camX = m.start_pos?.[0] || 0; state.camZ = m.start_pos?.[1] || 0; }
-    await Promise.all([loadPlayers(), loadMarkers()]);
+    await Promise.all([loadPlayers(), loadMarkers(), loadTiles()]);
   };
   document.getElementById("btn-center").onclick = () => { state.camX = 0; state.camZ = 0; state.zoom = 1; document.getElementById("coord-zoom").textContent = "1.00×"; draw(); };
   document.getElementById("btn-theme").onclick = () => { theme = theme === "dark" ? "light" : "dark"; document.documentElement.dataset.theme = theme; localStorage.setItem("bm_theme", theme); draw(); };
@@ -509,6 +565,7 @@
   resize();
   loadMaps().then(connectWs);
   setInterval(() => { if (!state.wsConnected) loadPlayers(); }, 4000);
+  setInterval(() => { loadTiles(); }, 8000);
 })();
 </script>
 </body>

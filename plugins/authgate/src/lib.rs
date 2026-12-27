@@ -9,6 +9,7 @@
 //! - Complete pre-auth freeze guard, reminders, timeout kick, session auto-relogin, IP limits.
 //! - Exports the `authgate.v1` C-ABI service via `abi_support::service::provide`.
 
+pub mod bedrock;
 pub mod commands;
 pub mod config;
 pub mod crypto;

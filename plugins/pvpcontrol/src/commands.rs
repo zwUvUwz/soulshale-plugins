@@ -679,6 +679,7 @@ fn cmd_untag(plugin: &PvPControl, _ctx: &Ctx<'_>, inv: &Invocation<'_>) -> Resul
         let active = plugin.engine.active_tags(now);
         for (u, _) in &active {
             plugin.engine.untag(*u);
+            crate::clear_bossbar_for(&plugin.bossbars, *u);
             send_msg(&plugin.engine, Some(*u), None, "Out_Of_Combat", &[]);
         }
         reply_raw(
@@ -702,6 +703,7 @@ fn cmd_untag(plugin: &PvPControl, _ctx: &Ctx<'_>, inv: &Invocation<'_>) -> Resul
         return Ok(0);
     };
     if plugin.engine.untag(prof.uuid).is_some() {
+        crate::clear_bossbar_for(&plugin.bossbars, prof.uuid);
         send_msg(&plugin.engine, Some(prof.uuid), None, "Out_Of_Combat", &[]);
         reply_raw(
             inv,

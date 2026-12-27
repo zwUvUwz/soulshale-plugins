@@ -57,7 +57,7 @@ pub fn teleport_with_back(state: &AdminState, uuid: Uuid, dest: &CmiLocation) ->
     Player::new(uuid).move_to(&abi_loc)
 }
 
-/// Applies vanish visibility across all online players for `target` (`vanished`).
+/// Applies vanish visibility and tab-list listing across all online players for `target`.
 pub fn sync_vanish_visibility(target: Uuid, vanished: bool) {
     let Ok(online) = Player::online() else {
         return;
@@ -74,12 +74,13 @@ pub fn sync_vanish_visibility(target: Uuid, vanished: bool) {
         let viewer_uuid = viewer.uuid();
         let _ = scheduler::run_on(Owner::of_entity(viewer_uuid), 0, move |ctx| {
             let _ = raw::players::set_entity_hidden(ctx, viewer_uuid, target, hidden);
+            let _ = raw::client::tab_listed(viewer_uuid, target, !hidden);
             Ok(())
         });
     }
 }
 
-/// Hides all currently vanished players from a newly joined `viewer` (unless viewer has bypass).
+/// Hides all currently vanished players (entity & tab list) from a newly joined `viewer`.
 pub fn hide_vanished_from_viewer(state: &AdminState, viewer: Uuid) {
     let p = Player::new(viewer);
     let can_see = p.has_permission("adminsuite.command.vanish.see").unwrap_or(false)
@@ -99,6 +100,7 @@ pub fn hide_vanished_from_viewer(state: &AdminState, viewer: Uuid) {
     let _ = scheduler::run_on(Owner::of_entity(viewer), 1, move |ctx| {
         for v in vanished_uuids {
             let _ = raw::players::set_entity_hidden(ctx, viewer, v, true);
+            let _ = raw::client::tab_listed(viewer, v, false);
         }
         Ok(())
     });
@@ -459,10 +461,23 @@ pub fn register_listeners(load: &mut Load<AdminSuite, Concurrent>) -> Result<()>
             }
             Err(err) => return Err(err),
         }
-        if plugin.state.kits_gui.on_click(&plugin.state, ctx, ev)? {
-            return Ok(());
+        match st.kits_gui.on_click(st, ctx, ev) {
+            Ok(true) => return Ok(()),
+            Ok(false) => {}
+            Err(err) if err.code() == soulshale_plugin::ErrorCode::WrongOwner => {
+                soulshale_plugin::warn!("adminsuite: ignored WrongOwner in kits InventoryClick: {err}");
+                return Ok(());
+            }
+            Err(err) => return Err(err),
         }
-        crate::playerwarps::gui::handle_inventory_click(&plugin.state.playerwarps, ctx, ev)
+        match crate::playerwarps::gui::handle_inventory_click(&st.playerwarps, ctx, ev) {
+            Ok(()) => Ok(()),
+            Err(err) if err.code() == soulshale_plugin::ErrorCode::WrongOwner => {
+                soulshale_plugin::warn!("adminsuite: ignored WrongOwner in playerwarps InventoryClick: {err}");
+                Ok(())
+            }
+            Err(err) => Err(err),
+        }
     })?;
     load.on::<event::InventoryDrag>().handle(|plugin, _ctx, ev| {
         if plugin.state.homes_gui.on_drag(ev) {
@@ -474,7 +489,7 @@ pub fn register_listeners(load: &mut Load<AdminSuite, Concurrent>) -> Result<()>
         crate::playerwarps::gui::handle_inventory_drag(&plugin.state.playerwarps, ev);
         Ok(())
     })?;
-    load.on::<event::InventoryClose>().handle(|plugin, _ctx, ev| {
+    load.on::<event::InventoryClose>().skip_own().handle(|plugin, _ctx, ev| {
         plugin.state.homes_gui.on_close(ev);
         plugin.state.kits_gui.on_close(ev);
         crate::playerwarps::gui::handle_inventory_close(&plugin.state.playerwarps, ev);

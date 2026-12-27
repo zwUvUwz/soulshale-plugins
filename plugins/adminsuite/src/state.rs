@@ -14,6 +14,7 @@ use crate::ext_storage::ExtStorage;
 use crate::gui_homes::HomesGuiManager;
 use crate::gui_kits::KitsGuiManager;
 use crate::holograms::HologramManager;
+use crate::i18n::{self, I18n};
 use crate::model::{
     CmiLocation, MuteState, SessionState, TpaKind, TpaRequest, UserRecord, WarpEntry, format_uuid,
     now_ms,
@@ -35,6 +36,8 @@ pub struct AdminState {
     pub source_dir: PathBuf,
     /// Active YAML/text config bundle.
     pub config: RwLock<CmiConfigBundle>,
+    /// Hot-reloadable EN/VI localization catalog (`data_dir/lang/*.yml`).
+    pub i18n: Arc<I18n>,
     /// Persistent warps loaded from `Saves/Warps.yml` (keyed lowercase).
     pub warps: RwLock<BTreeMap<String, WarpEntry>>,
     /// Persistent spawn location override (`data_dir/spawn.yml`).
@@ -71,6 +74,7 @@ impl AdminState {
         let _ = std::fs::create_dir_all(&data_dir);
         let source_dir = CmiConfigBundle::resolve_source_dir(&data_dir);
         let config = CmiConfigBundle::load_from_dir(&source_dir);
+        let i18n = i18n::load(&data_dir, &config.core.language);
         let warps = config.warps.clone();
         let db_path = source_dir.join("cmi.sqlite.db");
         let storage = Arc::new(CmiStorage::open(&db_path)?);
@@ -91,6 +95,7 @@ impl AdminState {
             data_dir,
             source_dir,
             config: RwLock::new(config),
+            i18n,
             warps: RwLock::new(warps),
             spawn_override: RwLock::new(spawn_override),
             jails: RwLock::new(jails),
@@ -113,7 +118,9 @@ impl AdminState {
         let new_cfg = CmiConfigBundle::load_from_dir(&self.source_dir);
         let mut warnings = new_cfg.warnings.clone();
         let new_warps = new_cfg.warps.clone();
+        let new_lang = new_cfg.core.language.clone();
         *self.config.write() = new_cfg;
+        self.i18n.set_locale(&new_lang);
         *self.warps.write() = new_warps.clone();
         *self.spawn_override.write() = load_spawn(&self.data_dir);
         *self.jails.write() = load_jails(&self.data_dir);

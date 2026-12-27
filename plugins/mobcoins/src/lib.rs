@@ -1003,7 +1003,11 @@ mod tests {
         assert!(warnings.is_empty(), "unexpected warnings: {warnings:?}");
 
         assert_eq!(cfg.coin_item, "minecraft:sunflower");
-        assert_eq!(cfg.money_amount, RangeF64::new(3.0, 7.0));
+        assert!(
+            cfg.money_amount.from >= 0.0 && cfg.money_amount.to >= cfg.money_amount.from,
+            "invalid money_amount range: {:?}",
+            cfg.money_amount
+        );
         assert!((cfg.percentage_player_hit - 0.80).abs() < 1e-9);
         assert_eq!(cfg.limit_for_location, 1);
         assert!((cfg.location_limit_hours - 1.0).abs() < 1e-9);

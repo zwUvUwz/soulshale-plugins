@@ -441,11 +441,33 @@ pub fn claim_kit_for_player(
     for item in &kit.items {
         let mat = format!("minecraft:{}", item.material.to_ascii_lowercase());
         if let Ok(stack) = ItemStack::of(&mat, item.amount.max(1)) {
-            let final_stack = if let Some(ref dn) = item.display_name {
-                let text = Text::legacy_section(dn);
-                match stack.with_name(&text) {
-                    Ok(named) => named,
-                    Err(_) => continue,
+            let mut meta = soulshale_plugin::ItemMeta::new();
+            let mut has_meta = false;
+            if let Some(ref dn) = item.display_name {
+                meta = meta.name(Text::legacy_section(dn));
+                has_meta = true;
+            }
+            if !item.lore.is_empty() {
+                meta = meta.lore(item.lore.iter().map(|line| Text::legacy(line)));
+                has_meta = true;
+            }
+            for (ench, lvl) in &item.enchants {
+                let ench_key = normalize_enchant_key(ench);
+                let level = (*lvl).clamp(1, 255) as u32;
+                meta = meta.enchant(&ench_key, level);
+                has_meta = true;
+            }
+            let final_stack = if has_meta {
+                match stack.with(&meta) {
+                    Ok(configured) => configured,
+                    Err(e) => {
+                        soulshale_plugin::warn!(
+                            "adminsuite: failed to apply metadata to kit '{}' item '{}': {e}",
+                            kit.name,
+                            item.material
+                        );
+                        continue;
+                    }
                 }
             } else {
                 stack
@@ -478,4 +500,45 @@ pub fn claim_kit_for_player(
         "&aClaimed kit &6{}&a (&e{given}&a item stack(s)).",
         kit.name
     )
+}
+
+/// Normalizes Bukkit/CMI/Minecraft enchantment names into `minecraft:<id>` keys.
+fn normalize_enchant_key(raw: &str) -> String {
+    let trimmed = raw.trim().to_ascii_lowercase();
+    if trimmed.contains(':') {
+        return trimmed;
+    }
+    let mapped = match trimmed.as_str() {
+        "damage_all" | "sharp" => "sharpness",
+        "damage_undead" => "smite",
+        "damage_arthropods" => "bane_of_arthropods",
+        "knockback" => "knockback",
+        "fire_aspect" => "fire_aspect",
+        "loot_bonus_mobs" => "looting",
+        "sweeping_edge" => "sweeping_edge",
+        "dig_speed" | "efficiency" => "efficiency",
+        "silk_touch" => "silk_touch",
+        "durability" | "unbreaking" => "unbreaking",
+        "loot_bonus_blocks" | "fortune" => "fortune",
+        "arrow_damage" | "power" => "power",
+        "arrow_knockback" | "punch" => "punch",
+        "arrow_fire" | "flame" => "flame",
+        "arrow_infinite" | "infinity" => "infinity",
+        "luck" | "luck_of_the_sea" => "luck_of_the_sea",
+        "lure" => "lure",
+        "protection_environmental" | "prot" => "protection",
+        "protection_fire" => "fire_protection",
+        "protection_fall" => "feather_falling",
+        "protection_explosions" => "blast_protection",
+        "protection_projectile" => "projectile_protection",
+        "oxygen" | "respiration" => "respiration",
+        "water_worker" | "aqua_affinity" => "aqua_affinity",
+        "depth_strider" => "depth_strider",
+        "frost_walker" => "frost_walker",
+        "mending" => "mending",
+        "vanishing_curse" => "vanishing_curse",
+        "binding_curse" => "binding_curse",
+        other => other,
+    };
+    format!("minecraft:{mapped}")
 }

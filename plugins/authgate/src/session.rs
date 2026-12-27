@@ -5,6 +5,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use dashmap::DashMap;
 use uuid::Uuid as StdUuid;
 
+use crate::bedrock::PendingBedrockForm;
 use crate::config::SparkLoginConfig;
 use crate::dialog::{PendingConfigure, PendingDialogScreen};
 use crate::storage::AccountRecord;
@@ -161,6 +162,7 @@ pub struct SessionManager {
     pending_ips: DashMap<StdUuid, String>,
     states: DashMap<StdUuid, PlayerAuthState>,
     pending_configure: DashMap<u64, PendingConfigure>,
+    pending_bedrock_forms: DashMap<u32, PendingBedrockForm>,
     post_join_notices: DashMap<StdUuid, &'static str>,
 }
 
@@ -177,6 +179,7 @@ impl SessionManager {
             pending_ips: DashMap::new(),
             states: DashMap::new(),
             pending_configure: DashMap::new(),
+            pending_bedrock_forms: DashMap::new(),
             post_join_notices: DashMap::new(),
         }
     }
@@ -362,11 +365,56 @@ impl SessionManager {
         );
     }
 
+    /// Records an active native Bedrock auth form keyed by `form_id`.
+    pub fn insert_pending_bedrock_form(&self, pending: PendingBedrockForm) {
+        // Drop any stale prior form entries belonging to the same player.
+        self.remove_pending_bedrock_forms_for_player(pending.uuid);
+        self.pending_bedrock_forms.insert(pending.form_id, pending);
+    }
+
+    /// Returns a cloned snapshot of the active Bedrock auth form for `form_id`.
+    pub fn get_pending_bedrock_form(&self, form_id: u32) -> Option<PendingBedrockForm> {
+        self.pending_bedrock_forms
+            .get(&form_id)
+            .map(|e| e.value().clone())
+    }
+
+    /// Removes and returns the tracked Bedrock auth form for `form_id`.
+    pub fn remove_pending_bedrock_form(&self, form_id: u32) -> Option<PendingBedrockForm> {
+        self.pending_bedrock_forms.remove(&form_id).map(|(_, v)| v)
+    }
+
+    /// Marks a Bedrock auth form busy while an off-thread worker verifies/hashes it.
+    pub fn try_mark_bedrock_form_busy(&self, form_id: u32) -> bool {
+        let Some(mut entry) = self.pending_bedrock_forms.get_mut(&form_id) else {
+            return false;
+        };
+        if entry.busy {
+            return false;
+        }
+        entry.busy = true;
+        true
+    }
+
+    /// Removes all tracked Bedrock auth forms belonging to `uuid`.
+    pub fn remove_pending_bedrock_forms_for_player(&self, uuid: StdUuid) {
+        let keys: Vec<u32> = self
+            .pending_bedrock_forms
+            .iter()
+            .filter(|e| e.value().uuid == uuid)
+            .map(|e| *e.key())
+            .collect();
+        for key in keys {
+            self.pending_bedrock_forms.remove(&key);
+        }
+    }
+
     /// Removes a player's runtime session state (on disconnect or timeout kick).
     pub fn remove(&self, uuid: StdUuid) {
         self.pending_ips.remove(&uuid);
         self.states.remove(&uuid);
         self.post_join_notices.remove(&uuid);
+        self.remove_pending_bedrock_forms_for_player(uuid);
     }
 
     /// Returns a cloned snapshot of `uuid`'s runtime auth state, if online/tracked.

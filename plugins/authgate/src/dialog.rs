@@ -572,16 +572,17 @@ pub fn register_packet_listener(plugin: &AuthGate) -> Result<u64> {
     })
 }
 
-/// Maximum concurrent off-thread dialog auth verifications / brute-force sleeps.
+/// Maximum concurrent off-thread dialog/form auth verifications / brute-force sleeps.
 const MAX_AUTH_WORKERS: usize = 32;
 /// Maximum simultaneous pre-join Configuration-phase auth holds retained in memory.
 const MAX_PENDING_CONFIGURE: usize = 512;
 static ACTIVE_AUTH_WORKERS: AtomicUsize = AtomicUsize::new(0);
 
-struct AuthWorkerPermit;
+/// Concurrency permit bounding off-thread password hashing/verification workers.
+pub(crate) struct AuthWorkerPermit;
 
 impl AuthWorkerPermit {
-    fn try_acquire() -> Option<Self> {
+    pub(crate) fn try_acquire() -> Option<Self> {
         ACTIVE_AUTH_WORKERS
             .try_update(Ordering::AcqRel, Ordering::Relaxed, |n| {
                 (n < MAX_AUTH_WORKERS).then_some(n + 1)

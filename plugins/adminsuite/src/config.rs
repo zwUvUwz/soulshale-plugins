@@ -388,6 +388,8 @@ impl Default for NicknameConfig {
 /// Jail and mute rules parsed from `config.yml` (`Jail`, `Mute`, `Warps` sections).
 #[derive(Clone, Debug)]
 pub struct CoreConfig {
+    /// Active locale code from `config.yml` (`Language: EN` / `VI`, normalized lowercase on load).
+    pub language: String,
     /// Whether muted players are blocked from private messages (`/msg`, `/r`).
     pub mute_deny_private_messages: bool,
     /// Whitelisted commands usable while jailed (lowercase base command names).
@@ -409,6 +411,7 @@ pub struct CoreConfig {
 impl Default for CoreConfig {
     fn default() -> Self {
         Self {
+            language: "en".to_owned(),
             mute_deny_private_messages: true,
             jail_whitelisted_cmds: ["msg", "tell", "w", "reply", "r", "rules", "mail"]
                 .into_iter()
@@ -1066,6 +1069,11 @@ fn load_core_config(path: &Path, warnings: &mut Vec<String>) -> CoreConfig {
     let Some(Value::Mapping(root)) = read_yaml(path, warnings) else {
         return cfg;
     };
+    if let Some(lang) = get_str(&root, "Language")
+        && !lang.trim().is_empty()
+    {
+        cfg.language = lang.trim().to_ascii_lowercase();
+    }
     if let Some(Value::Mapping(mute)) = root.get(Value::String("Mute".to_owned()))
         && let Some(v) = get_bool(mute, "DenyPrivateMessages")
     {

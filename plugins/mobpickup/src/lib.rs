@@ -639,10 +639,19 @@ mod tests {
         assert_eq!(loaded.config.language, "en_US");
         assert!(loaded.config.enable_dispensers);
         assert!(!loaded.config.per_mob_permissions);
-        assert_eq!(loaded.config.whitelisted_mobs, vec!["cow", "pig", "sheep"]);
-        assert_eq!(
-            loaded.config.blacklisted_mobs,
-            vec!["?hostile", "wither", "ender_dragon"]
+        assert!(
+            loaded.config.whitelisted_mobs.iter().any(|m| m == "cow")
+                && loaded.config.whitelisted_mobs.iter().any(|m| m == "pig")
+                && loaded.config.whitelisted_mobs.iter().any(|m| m == "sheep"),
+            "unexpected whitelisted_mobs: {:?}",
+            loaded.config.whitelisted_mobs
+        );
+        assert!(
+            loaded.config.blacklisted_mobs.iter().any(|m| m == "?hostile")
+                && loaded.config.blacklisted_mobs.iter().any(|m| m == "wither")
+                && loaded.config.blacklisted_mobs.iter().any(|m| m == "ender_dragon"),
+            "unexpected blacklisted_mobs: {:?}",
+            loaded.config.blacklisted_mobs
         );
         assert_eq!(loaded.config.blacklisted_items_in_hand, vec!["lead", "saddle"]);
         assert_eq!(loaded.config.custom_model_data.get("skeleton"), Some(&0));

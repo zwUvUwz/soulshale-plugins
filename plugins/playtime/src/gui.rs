@@ -10,10 +10,12 @@ use std::sync::Arc;
 use abi_support::ffi::uuid_to_bytes;
 use abi_support::menu::OpenMenuTracker;
 use parking_lot::RwLock;
+use soulshale_plugin::abi::commands as abi_cmd;
 use soulshale_plugin::abi::events::menu_flag;
 use soulshale_plugin::prelude::*;
 use soulshale_plugin::{
-    Concurrent, ItemMeta, ItemStack, Load, LockedSlots, Menu, Player, Uuid, World, event,
+    Concurrent, ItemMeta, ItemStack, Load, LockedSlots, Menu, Owner, Player, Uuid, World, event,
+    raw, scheduler,
 };
 use uuid::Uuid as StdUuid;
 
@@ -544,7 +546,7 @@ pub fn register_events(load: &mut Load<crate::PlayTime, Concurrent>) -> Result<(
 
 fn handle_slot_action(
     state: &Arc<RuntimeState>,
-    _ctx: &Ctx<'_>,
+    ctx: &Ctx<'_>,
     viewer: Uuid,
     action: SlotAction,
 ) {
@@ -610,9 +612,44 @@ fn handle_slot_action(
                 .storage
                 .snapshot(std_uuid)
                 .map_or_else(String::new, |s| s.name);
-            let rendered = cmd.replace("%player%", &name);
-            let line = format!("/{}", rendered.trim_start_matches('/'));
-            let _ = Player::new(viewer).send(to_text(&format!("&7Run: &e{line}")));
+            let rendered = cmd
+                .replace("%player%", &name)
+                .trim_start_matches('/')
+                .to_owned();
+            if let Ok(info) = Player::new(viewer).info() {
+                let sender = abi_cmd::Sender {
+                    size: soulshale_plugin::abi::size_of::<abi_cmd::Sender>(),
+                    kind: abi_cmd::sender::PLAYER,
+                    entity: viewer,
+                    world: info.world,
+                    pos: Vec3 {
+                        x: 0.0,
+                        y: 0.0,
+                        z: 0.0,
+                    },
+                    answer: 0,
+                };
+                if raw::commands::run(ctx, info.world, &sender, &rendered).is_err() {
+                    let _ = scheduler::run_on(Owner::of_entity(viewer), 0, move |pctx| {
+                        if let Ok(pinfo) = Player::new(viewer).info() {
+                            let s = abi_cmd::Sender {
+                                size: soulshale_plugin::abi::size_of::<abi_cmd::Sender>(),
+                                kind: abi_cmd::sender::PLAYER,
+                                entity: viewer,
+                                world: pinfo.world,
+                                pos: Vec3 {
+                                    x: 0.0,
+                                    y: 0.0,
+                                    z: 0.0,
+                                },
+                                answer: 0,
+                            };
+                            let _ = raw::commands::run(pctx, pinfo.world, &s, &rendered);
+                        }
+                        Ok(())
+                    });
+                }
+            }
         }
         SlotAction::OpenUrl { url, label } => {
             let text = label.unwrap_or_else(|| url.clone());

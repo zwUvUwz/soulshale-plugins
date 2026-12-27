@@ -121,6 +121,8 @@ pub struct RpgEngine {
     invites: DashMap<String, String>,
     /// Active/cooldown super abilities keyed by `(uuid_str, skill)`.
     abilities: DashMap<(String, SkillType), AbilityState>,
+    /// Readied tool skill awaiting a block break or combat hit: `(uuid_str) -> (skill, ready_until_ms)`.
+    readied_abilities: DashMap<String, (SkillType, i64)>,
     /// Players with `/party chat` mode toggled on.
     party_chat_toggled: DashMap<String, ()>,
     /// Whether in-memory state has unsaved changes.
@@ -179,6 +181,7 @@ impl RpgEngine {
             player_party,
             invites: DashMap::new(),
             abilities: DashMap::new(),
+            readied_abilities: DashMap::new(),
             party_chat_toggled: DashMap::new(),
             dirty: parking_lot::Mutex::new(false),
         }
@@ -473,6 +476,95 @@ impl RpgEngine {
     pub fn refresh_cooldowns(&self, uuid: Uuid) {
         let uid_str = uuid_to_dashed(uuid);
         self.abilities.retain(|(u, _), _| u != &uid_str);
+        self.readied_abilities.remove(&uid_str);
+    }
+
+    /// Maps a held item key to the mcMMO skill whose active super-ability it readies.
+    #[must_use]
+    pub fn skill_for_tool(item_id: &str) -> Option<SkillType> {
+        let name = item_id
+            .trim()
+            .strip_prefix("minecraft:")
+            .unwrap_or(item_id.trim())
+            .to_ascii_lowercase();
+        if name.ends_with("_pickaxe") {
+            Some(SkillType::Mining)
+        } else if name.ends_with("_shovel") {
+            Some(SkillType::Excavation)
+        } else if name.ends_with("_axe") {
+            Some(SkillType::Woodcutting)
+        } else if name.ends_with("_hoe") {
+            Some(SkillType::Herbalism)
+        } else if name.ends_with("_sword") {
+            Some(SkillType::Swords)
+        } else if name.is_empty() || name == "air" {
+            Some(SkillType::Unarmed)
+        } else {
+            None
+        }
+    }
+
+    /// Marks `skill`'s super-ability readied for `window_ms` (e.g. 4000ms after right-click).
+    /// Returns `Ok(true)` if newly readied, `Ok(false)` if already readied, or `Err(cd_secs)`.
+    pub fn ready_ability(
+        &self,
+        uuid: Uuid,
+        skill: SkillType,
+        now_ms: i64,
+        window_ms: i64,
+    ) -> Result<bool, u64> {
+        let cfg = self.config.read();
+        if !cfg.abilities_enabled || skill.ability_name().is_none() {
+            return Err(0);
+        }
+        drop(cfg);
+        let uid_str = uuid_to_dashed(uuid);
+        if let Some(existing) = self.abilities.get(&(uid_str.clone(), skill)) {
+            if existing.expires_at_ms > now_ms {
+                return Ok(false);
+            }
+            if existing.cooldown_until_ms > now_ms {
+                let rem = ((existing.cooldown_until_ms - now_ms) + 999) / 1000;
+                return Err(rem.max(1) as u64);
+            }
+        }
+        if let Some(cur) = self.readied_abilities.get(&uid_str)
+            && cur.0 == skill
+            && cur.1 > now_ms
+        {
+            return Ok(false);
+        }
+        self.readied_abilities
+            .insert(uid_str, (skill, now_ms.saturating_add(window_ms.max(1000))));
+        Ok(true)
+    }
+
+    /// Consumes a readied ability matching `skill` (or `Woodcutting` -> `Axes` for axe combat)
+    /// and activates it if valid. Returns `Ok(Some(duration_secs))` when activated,
+    /// `Ok(None)` when nothing was readied, or `Err(remaining_cd_secs)`.
+    pub fn consume_and_activate_readied(
+        &self,
+        uuid: Uuid,
+        skill: SkillType,
+        now_ms: i64,
+    ) -> Result<Option<u64>, u64> {
+        let uid_str = uuid_to_dashed(uuid);
+        let Some(entry) = self.readied_abilities.get(&uid_str) else {
+            return Ok(None);
+        };
+        let (readied_skill, until) = *entry.value();
+        drop(entry);
+        if until <= now_ms {
+            self.readied_abilities.remove(&uid_str);
+            return Ok(None);
+        }
+        let matches = readied_skill == skill
+            || (readied_skill == SkillType::Woodcutting && skill == SkillType::Axes);
+        if !matches {
+            return Ok(None);
+        }
+        self.readied_abilities.remove(&uid_str);
+        self.try_activate_ability(uuid, skill, now_ms).map(Some)
     }
 
     /// Lists remaining cooldown seconds for all active/cooling abilities of `uuid`.

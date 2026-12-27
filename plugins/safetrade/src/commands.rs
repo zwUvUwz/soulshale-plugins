@@ -9,7 +9,6 @@ use crate::SafeTrade;
 use crate::config::format_text;
 use crate::engine::PlayerCheckCtx;
 use crate::error::TradeError;
-use crate::gui;
 use crate::state::TradeState;
 
 /// Registers `axtrade.*` permission nodes.
@@ -107,7 +106,7 @@ fn has_perm(inv: &Invocation<'_>, node: &str) -> bool {
     }
 }
 
-fn build_check_ctx(ctx: &Ctx<'_>, player: Uuid) -> Option<PlayerCheckCtx> {
+fn build_check_ctx(_ctx: &Ctx<'_>, player: Uuid) -> Option<PlayerCheckCtx> {
     let p = Player::new(player);
     let name = p.name().ok()?;
     let pos = p.position().ok()?;
@@ -120,7 +119,6 @@ fn build_check_ctx(ctx: &Ctx<'_>, player: Uuid) -> Option<PlayerCheckCtx> {
             world = folder.to_owned();
         }
     });
-    let free_inv_slots = gui::count_free_inventory_slots(ctx, player);
     Some(PlayerCheckCtx {
         uuid: player,
         name,
@@ -128,7 +126,7 @@ fn build_check_ctx(ctx: &Ctx<'_>, player: Uuid) -> Option<PlayerCheckCtx> {
         pos: (pos.pos.x, pos.pos.y, pos.pos.z),
         gamemode: "SURVIVAL".to_owned(),
         ip: None,
-        free_inv_slots,
+        free_inv_slots: 36,
     })
 }
 

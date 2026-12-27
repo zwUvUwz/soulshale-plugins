@@ -848,6 +848,7 @@ pub fn cmd_sell(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args: 
     };
     let mode = args.split_whitespace().next().unwrap_or("hand").to_ascii_lowercase();
     let empty_stack = ItemStack::from_handle(item_stack::EMPTY);
+    let mut pending_slots: Vec<(String, u32, f64)> = Vec::new();
     let mut sold_count = 0u32;
     let mut earned = 0.0f64;
 
@@ -882,11 +883,10 @@ pub fn cmd_sell(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args: 
             {
                 let count = stack.count().unwrap_or(0);
                 if count > 0 {
-                    let slot_name = format!("container.{i}");
-                    if ctx.entity(uuid).set_slot(&slot_name, &empty_stack).is_ok() {
-                        sold_count += count;
-                        earned += unit * f64::from(count);
-                    }
+                    let value = unit * f64::from(count);
+                    pending_slots.push((format!("container.{i}"), count, value));
+                    sold_count += count;
+                    earned += value;
                 }
             }
         }
@@ -911,29 +911,68 @@ pub fn cmd_sell(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args: 
             reply_msg(inv, &format!("&c'{id}' cannot be sold."));
             return;
         };
+        if unit <= 0.0 {
+            reply_msg(inv, &format!("&c'{id}' cannot be sold."));
+            return;
+        }
         let count = stack.count().unwrap_or(0);
-        if count > 0 && ctx.entity(uuid).set_slot("weapon.mainhand", &empty_stack).is_ok() {
+        if count > 0 {
+            let value = unit * f64::from(count);
+            pending_slots.push(("weapon.mainhand".to_owned(), count, value));
             sold_count = count;
-            earned = unit * f64::from(count);
+            earned = value;
         }
     }
 
-    if sold_count == 0 || earned <= 0.0 {
+    if sold_count == 0 || earned <= 0.0 || pending_slots.is_empty() {
         reply_msg(inv, "&cNothing sellable found.");
         return;
     }
 
+    // Confirm deposit succeeds BEFORE removing any items so failed/unavailable economy never causes item loss.
     match Economy::deposit(uuid, "", earned) {
-        Ok(out) if out.is_done() => reply_msg(
-            inv,
-            &format!("&aSold &e{sold_count} &aitem(s) for &6{earned:.2}&a!"),
-        ),
-        Ok(_) => reply_msg(inv, "&cEconomy rejected deposit."),
-        Err(e) => reply_msg(
-            inv,
-            &format!("&eSold {sold_count} item(s) worth {earned:.2} (economy unavailable: {e})."),
-        ),
+        Ok(out) if out.is_done() => {}
+        Ok(_) => {
+            reply_msg(inv, "&cEconomy rejected deposit. Your items were not removed.");
+            return;
+        }
+        Err(e) => {
+            reply_msg(
+                inv,
+                &format!("&cEconomy unavailable ({e}). Your items were not removed."),
+            );
+            return;
+        }
     }
+
+    let mut deferred_slots: Vec<String> = Vec::new();
+    for (slot_name, _, _) in pending_slots {
+        match ctx.entity(uuid).set_slot(&slot_name, &empty_stack) {
+            Ok(()) => {}
+            Err(e) if e.code() == soulshale_plugin::ErrorCode::WrongOwner => {
+                deferred_slots.push(slot_name);
+            }
+            Err(e) => {
+                soulshale_plugin::warn!(
+                    "adminsuite: failed to clear sold slot {slot_name} for {uuid:?}: {e}"
+                );
+            }
+        }
+    }
+    if !deferred_slots.is_empty() {
+        let _ = scheduler::run_on(Owner::of_entity(uuid), 0, move |pctx| {
+            let empty = ItemStack::from_handle(item_stack::EMPTY);
+            for slot_name in deferred_slots {
+                let _ = pctx.entity(uuid).set_slot(&slot_name, &empty);
+            }
+            Ok(())
+        });
+    }
+
+    reply_msg(
+        inv,
+        &format!("&aSold &e{sold_count} &aitem(s) for &6{earned:.2}&a!"),
+    );
 }
 
 pub fn cmd_bal(_plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {

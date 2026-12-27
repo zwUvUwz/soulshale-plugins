@@ -71,12 +71,12 @@ impl HologramManager {
     }
 
     /// Reloads definitions from disk and returns count loaded.
-    pub fn reload(&self) -> usize {
+    pub fn reload(self: &std::sync::Arc<Self>) -> usize {
         self.despawn_all();
         let loaded = load_holograms_yaml(&self.file_path);
         let n = loaded.len();
         *self.defs.write() = loaded;
-        self.spawn_all();
+        self.spawn_all_tracked();
         n
     }
 
@@ -92,13 +92,13 @@ impl HologramManager {
         self.defs.read().get(&name.to_ascii_lowercase()).cloned()
     }
 
-    /// Creates or replaces a hologram, saves YAML, and spawns its `text_display`.
-    pub fn create(&self, def: HologramDef) -> AdminResult<()> {
+    /// Creates or replaces a hologram, saves YAML, and spawns its tracked `text_display`.
+    pub fn create(self: &std::sync::Arc<Self>, def: HologramDef) -> AdminResult<()> {
         let key = def.name.to_ascii_lowercase();
         self.despawn_one(&key);
         self.defs.write().insert(key.clone(), def.clone());
         self.save_yaml()?;
-        self.spawn_one(&def);
+        self.spawn_one_tracked(&def);
         Ok(())
     }
 
@@ -113,8 +113,8 @@ impl HologramManager {
         Ok(removed)
     }
 
-    /// Moves an existing hologram to `loc`.
-    pub fn move_to(&self, name: &str, loc: CmiLocation) -> AdminResult<bool> {
+    /// Moves an existing hologram to `loc` and respawns its tracked `text_display`.
+    pub fn move_to(self: &std::sync::Arc<Self>, name: &str, loc: CmiLocation) -> AdminResult<bool> {
         let key = name.to_ascii_lowercase();
         let updated = {
             let mut defs = self.defs.write();
@@ -126,7 +126,7 @@ impl HologramManager {
         };
         self.save_yaml()?;
         self.despawn_one(&key);
-        self.spawn_one(&updated);
+        self.spawn_one_tracked(&updated);
         Ok(true)
     }
 
@@ -198,12 +198,9 @@ impl HologramManager {
         save_holograms_yaml(&self.file_path, &defs)
     }
 
-    /// Spawns `minecraft:text_display` entities for all loaded holograms.
-    pub fn spawn_all(&self) {
-        let list = self.list();
-        for def in list {
-            self.spawn_one(&def);
-        }
+    /// Spawns `minecraft:text_display` entities for all loaded holograms (tracked).
+    pub fn spawn_all(self: &std::sync::Arc<Self>) {
+        self.spawn_all_tracked();
     }
 
     /// Refreshes rendered placeholder text on all active holograms.
@@ -243,38 +240,7 @@ impl HologramManager {
         }
     }
 
-    fn spawn_one(&self, def: &HologramDef) {
-        let Ok(world) = World::find(&def.location.world) else {
-            return;
-        };
-        let Ok(kind) = Key::of("minecraft:text_display") else {
-            return;
-        };
-        let pos = Vec3 {
-            x: def.location.x,
-            y: def.location.y,
-            z: def.location.z,
-        };
-        let snbt = build_text_display_snbt(&def.lines, &def.billboard);
-        let key = def.name.to_ascii_lowercase();
-        let wname = def.location.world.clone();
-        let spawned_ref = self.spawned.read().get(&key).cloned();
-        if spawned_ref.is_some() {
-            self.refresh_one(def);
-            return;
-        }
-        // Schedule spawn on world owner and store spawned UUID via callback?
-        // Since we cannot pass `&self` into `'static`, we schedule spawn directly;
-        // for tracking we pre-generate a deterministic/fresh entity via WorldMut::spawn
-        // inside a helper when called through `Arc<HologramManager>` in `spawn_all_arc`.
-        let _ = scheduler::run_on(Owner::World(world.0), 0, move |ctx| {
-            let _ = ctx.world(world.0).spawn(kind, pos, 0.0, 0.0, &snbt);
-            Ok(())
-        });
-        let _ = (key, wname);
-    }
-
-    /// Spawns all holograms tracking their entity UUIDs inside `self.spawned` (preferred).
+    /// Spawns all holograms tracking their entity UUIDs inside `self.spawned`.
     pub fn spawn_all_tracked(self: &std::sync::Arc<Self>) {
         for def in self.list() {
             self.spawn_one_tracked(&def);

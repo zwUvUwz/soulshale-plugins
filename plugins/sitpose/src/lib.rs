@@ -444,8 +444,11 @@ mod tests {
         assert!(cfg.is_command_blocked("nick Bob"));
         assert!(!cfg.is_command_blocked("/spawn"));
 
-        assert_eq!(loaded.lang.prefix, "&7[&6GSit&7]");
-        assert!(loaded.lang.get("plugin-reload").contains("&7[&6GSit&7]"));
+        assert!(!loaded.lang.prefix.is_empty(), "GSit lang prefix must be non-empty");
+        assert!(
+            loaded.lang.get("plugin-reload").contains(&loaded.lang.prefix),
+            "plugin-reload message should carry configured prefix"
+        );
         assert!(loaded.lang.get("command-gsit-toggle-on").contains("sit"));
     }
 

@@ -6,10 +6,11 @@ use soulshale_plugin::{Concurrent, Invocation, Load, Player, Sender};
 
 use crate::AdminSuite;
 use crate::commands::{has_perm, register_alias, reply_msg, require_player, resolve_online_player};
+use crate::config::FilterBlockType;
 use crate::model::{
     MuteState, format_duration_ms, format_uuid, now_ms, parse_duration_ms, parse_uuid,
 };
-use crate::runtime::{sync_vanish_visibility, teleport_with_back};
+use crate::runtime::{notify_staff, player_location, sync_vanish_visibility, teleport_with_back};
 
 /// Registers all moderation and social commands.
 pub fn register(load: &mut Load<AdminSuite, Concurrent>) -> Result<()> {
@@ -22,6 +23,9 @@ pub fn register(load: &mut Load<AdminSuite, Concurrent>) -> Result<()> {
     register_alias(load, "unmute", cmd_unmute);
     register_alias(load, "warn", cmd_warn);
     register_alias(load, "jail", cmd_jail);
+    register_alias(load, "setjail", cmd_setjail);
+    register_alias(load, "jailedit", cmd_jailedit);
+    register_alias(load, "jaillist", cmd_jaillist);
     register_alias(load, "unjail", cmd_unjail);
     register_alias(load, "vanish", cmd_vanish);
 
@@ -335,6 +339,101 @@ pub fn cmd_jail(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args:
     let _ = Player::new(uuid).send(Text::legacy(&format!("&cYou have been jailed: &f{reason}")));
 }
 
+pub fn cmd_setjail(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
+    if !has_perm(inv, "adminsuite.command.setjail") {
+        reply_msg(inv, "&cNo permission.");
+        return;
+    }
+    let Some(uuid) = require_player(inv) else {
+        return;
+    };
+    let jail_name = args
+        .split_whitespace()
+        .next()
+        .filter(|s| !s.is_empty())
+        .unwrap_or("default");
+    let Some(loc) = player_location(uuid) else {
+        reply_msg(inv, "&cCould not determine your location.");
+        return;
+    };
+    match plugin.state.set_jail_location(jail_name, loc.clone()) {
+        Ok(()) => reply_msg(
+            inv,
+            &format!(
+                "&aSet jail &6{jail_name}&a at &f{}&a.",
+                loc.format_cmi()
+            ),
+        ),
+        Err(e) => reply_msg(inv, &format!("&cFailed to save jail: {e}")),
+    }
+}
+
+pub fn cmd_jailedit(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
+    if !has_perm(inv, "adminsuite.command.jailedit") {
+        reply_msg(inv, "&cNo permission.");
+        return;
+    }
+    let mut parts = args.split_whitespace();
+    let sub = parts.next().unwrap_or("").to_ascii_lowercase();
+    let name = parts.next().filter(|s| !s.is_empty());
+    match (sub.as_str(), name) {
+        ("set" | "sethere" | "create", Some(jail_name)) => {
+            let Some(uuid) = require_player(inv) else {
+                return;
+            };
+            let Some(loc) = player_location(uuid) else {
+                reply_msg(inv, "&cCould not determine your location.");
+                return;
+            };
+            match plugin.state.set_jail_location(jail_name, loc.clone()) {
+                Ok(()) => reply_msg(
+                    inv,
+                    &format!("&aUpdated jail &6{jail_name}&a to &f{}&a.", loc.format_cmi()),
+                ),
+                Err(e) => reply_msg(inv, &format!("&cFailed to save jail: {e}")),
+            }
+        }
+        ("remove" | "delete" | "del", Some(jail_name)) => {
+            let removed = {
+                let mut guard = plugin.state.jails.write();
+                let had = guard.remove(&jail_name.to_ascii_lowercase()).is_some();
+                if had {
+                    if let Ok(yaml) = serde_yaml::to_string(&*guard) {
+                        let _ = std::fs::write(plugin.state.data_dir.join("jails.yml"), yaml);
+                    }
+                }
+                had
+            };
+            if removed {
+                reply_msg(inv, &format!("&aDeleted jail &6{jail_name}&a."));
+            } else {
+                reply_msg(inv, &format!("&cJail '&6{jail_name}&c' not found."));
+            }
+        }
+        ("list", _) => cmd_jaillist(plugin, _ctx, inv, ""),
+        _ => reply_msg(
+            inv,
+            "&cUsage: /jailedit <set <name>|remove <name>|list>",
+        ),
+    }
+}
+
+pub fn cmd_jaillist(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, _args: &str) {
+    if !has_perm(inv, "adminsuite.command.jaillist") {
+        reply_msg(inv, "&cNo permission.");
+        return;
+    }
+    let jails = plugin.state.jails.read().clone();
+    if jails.is_empty() {
+        reply_msg(inv, "&eNo jails configured. Use &6/setjail [name]&e to create one.");
+        return;
+    }
+    reply_msg(inv, &format!("&8=== &6Jails ({}) &8===", jails.len()));
+    for (name, loc) in jails {
+        reply_msg(inv, &format!("&e{name}&7: &f{}", loc.format_cmi()));
+    }
+}
+
 pub fn cmd_unjail(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
     if !has_perm(inv, "adminsuite.command.unjail") {
         reply_msg(inv, "&cNo permission.");
@@ -403,33 +502,46 @@ pub fn cmd_msg(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: 
         return;
     };
     let sender_label = sender_name(inv);
+    let mut delivered_message = message.to_owned();
+    let mut shadow_blocked = false;
     if let Sender::Player(sender_u) = inv.sender() {
+        let now = now_ms();
+        if plugin.state.config.read().core.mute_deny_private_messages {
+            let active_mute = plugin
+                .state
+                .sessions
+                .get(&sender_u.to_u128())
+                .and_then(|s| s.mute.clone())
+                .filter(|m| m.is_active(now));
+            if active_mute.is_some() {
+                reply_msg(inv, "&cYou are muted.");
+                return;
+            }
+        }
         if plugin.state.is_ignoring(target, sender_u) {
             reply_msg(inv, "&cThat player is ignoring you.");
             return;
         }
-        let now = now_ms();
-        let active_mute = plugin
-            .state
-            .sessions
-            .get(&sender_u.to_u128())
-            .and_then(|s| s.mute.clone())
-            .filter(|m| m.is_active(now));
-        if active_mute.is_some() {
-            reply_msg(inv, "&cYou are muted.");
+        let Some((filtered, blocked)) = apply_private_chat_filter(plugin, sender_u, &sender_label, message) else {
             return;
-        }
+        };
+        delivered_message = filtered;
+        shadow_blocked = blocked;
         if let Some(mut s) = plugin.state.sessions.get_mut(&sender_u.to_u128()) {
             s.last_messenger = Some((target, now));
         }
-        if let Some(mut t) = plugin.state.sessions.get_mut(&target.to_u128()) {
+        if !shadow_blocked
+            && let Some(mut t) = plugin.state.sessions.get_mut(&target.to_u128())
+        {
             t.last_messenger = Some((sender_u, now));
         }
     }
-    reply_msg(inv, &format!("&7[&6me &7-> &6{actual_target}&7] &f{message}"));
-    let _ = Player::new(target).send(Text::legacy(&format!(
-        "&7[&6{sender_label} &7-> &6me&7] &f{message}"
-    )));
+    reply_msg(inv, &format!("&7[&6me &7-> &6{actual_target}&7] &f{delivered_message}"));
+    if !shadow_blocked {
+        let _ = Player::new(target).send(Text::legacy(&format!(
+            "&7[&6{sender_label} &7-> &6me&7] &f{delivered_message}"
+        )));
+    }
 }
 
 pub fn cmd_reply(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
@@ -445,6 +557,19 @@ pub fn cmd_reply(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args
         reply_msg(inv, "&cUsage: /r <message>");
         return;
     }
+    let now = now_ms();
+    if plugin.state.config.read().core.mute_deny_private_messages {
+        let active_mute = plugin
+            .state
+            .sessions
+            .get(&sender.to_u128())
+            .and_then(|s| s.mute.clone())
+            .filter(|m| m.is_active(now));
+        if active_mute.is_some() {
+            reply_msg(inv, "&cYou are muted.");
+            return;
+        }
+    }
     let partner = plugin
         .state
         .sessions
@@ -458,9 +583,60 @@ pub fn cmd_reply(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args
         reply_msg(inv, "&cThat player is no longer online.");
         return;
     };
+    if plugin.state.is_ignoring(target, sender) {
+        reply_msg(inv, "&cThat player is ignoring you.");
+        return;
+    }
     let me = Player::new(sender).name().unwrap_or_else(|_| "Player".to_owned());
-    reply_msg(inv, &format!("&7[&6me &7-> &6{target_name}&7] &f{message}"));
-    let _ = Player::new(target).send(Text::legacy(&format!("&7[&6{me} &7-> &6me&7] &f{message}")));
+    let Some((delivered_message, shadow_blocked)) = apply_private_chat_filter(plugin, sender, &me, message) else {
+        return;
+    };
+    if let Some(mut s) = plugin.state.sessions.get_mut(&sender.to_u128()) {
+        s.last_messenger = Some((target, now));
+    }
+    if !shadow_blocked
+        && let Some(mut t) = plugin.state.sessions.get_mut(&target.to_u128())
+    {
+        t.last_messenger = Some((sender, now));
+    }
+    reply_msg(inv, &format!("&7[&6me &7-> &6{target_name}&7] &f{delivered_message}"));
+    if !shadow_blocked {
+        let _ = Player::new(target).send(Text::legacy(&format!(
+            "&7[&6{me} &7-> &6me&7] &f{delivered_message}"
+        )));
+    }
+}
+
+/// Evaluates `Settings/ChatFilter.yml` for private messages (`/msg`, `/reply`).
+/// Returns `None` if blocked for everyone (`FilterBlockType::All`), otherwise `Some((text, shadow_blocked))`.
+fn apply_private_chat_filter(
+    plugin: &AdminSuite,
+    sender: soulshale_plugin::abi::Uuid,
+    sender_name: &str,
+    message: &str,
+) -> Option<(String, bool)> {
+    let p = Player::new(sender);
+    let bypass_all = p.has_permission("adminsuite.chatfilter.bypass").unwrap_or(false)
+        || p.has_permission("adminsuite.admin").unwrap_or(false);
+    let bypass_caps = p
+        .has_permission("adminsuite.chatfilter.capbypass")
+        .unwrap_or(false)
+        || bypass_all;
+    let outcome = plugin.state.config.read().chat_filter.evaluate(
+        sender_name,
+        message,
+        true,
+        bypass_all,
+        bypass_caps,
+    );
+    for alert in &outcome.staff_alerts {
+        notify_staff("adminsuite.chatfilter.inform", alert);
+    }
+    match outcome.block_type {
+        FilterBlockType::All => None,
+        FilterBlockType::Others => Some((outcome.message, true)),
+        FilterBlockType::None => Some((outcome.message, false)),
+    }
 }
 
 pub fn cmd_ignore(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {

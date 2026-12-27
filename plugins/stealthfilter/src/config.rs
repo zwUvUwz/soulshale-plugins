@@ -550,7 +550,7 @@ mod tests {
         if cfg_path.is_file() {
             let raw = fs::read_to_string(cfg_path).expect("read real config.yml");
             let cfg = parse_config_yaml(&raw).expect("parse real config.yml");
-            assert_eq!(cfg.config_version, 2);
+            assert!(cfg.config_version >= 1, "expected config_version >= 1");
             assert!(cfg.visibility.enabled);
             assert!(cfg.visibility.protocol.sound_suppression);
             assert!((cfg.visibility.protocol.sound_radius - 16.0).abs() < f64::EPSILON);

@@ -172,6 +172,7 @@ pub struct BlueMapEngine {
     players: DashMap<u128, LivePlayer>,
     markers: DashMap<String, BTreeMap<String, MapMarker>>,
     region_cache: DashMap<String, RegionTileMeta>,
+    tile_cache: crate::tiles::TileCache,
     paused: AtomicBool,
     queued_regions: AtomicU64,
     rendered_regions: AtomicU64,
@@ -192,6 +193,7 @@ impl BlueMapEngine {
             players: DashMap::new(),
             markers: DashMap::new(),
             region_cache: DashMap::new(),
+            tile_cache: crate::tiles::TileCache::new(),
             paused: AtomicBool::new(false),
             queued_regions: AtomicU64::new(0),
             rendered_regions: AtomicU64::new(0),
@@ -221,6 +223,11 @@ impl BlueMapEngine {
     /// Returns the plugin data directory.
     pub fn data_dir(&self) -> &Path {
         &self.data_dir
+    }
+
+    /// Returns the terrain tile cache backing `/maps/:map/tiles/...`.
+    pub fn tiles(&self) -> &crate::tiles::TileCache {
+        &self.tile_cache
     }
 
     /// Stores the bound HTTP URL once the embedded Axum server is listening.

@@ -578,7 +578,8 @@ pub fn register_listeners(load: &mut Load<BlockAudit, soulshale_plugin::Concurre
             Ok(())
         })?;
 
-    // 10. Natural block events: explosions, fire burn, leaf decay, fluid flow.
+    // 10. Natural block events: explosions, fire burn, leaf decay, fluid flow, growth, form,
+    // spread, pistons, entity block form, sculk bloom, and entity block changes.
     load.on::<event::EntityExplode>()
         .priority(Priority::MONITOR)
         .ignore_cancelled()
@@ -725,6 +726,398 @@ pub fn register_listeners(load: &mut Load<BlockAudit, soulshale_plugin::Concurre
                 meta: None,
                 action: ACTION_BLOCK_PLACE,
             });
+            Ok(())
+        })?;
+
+    load.on::<event::BlockGrow>()
+        .priority(Priority::MONITOR)
+        .ignore_cancelled()
+        .handle(|plugin, _ctx, ev| {
+            let rt = plugin.runtime();
+            let new_text = BlockState(ev.new_state())
+                .text()
+                .unwrap_or_else(|_| "minecraft:wheat".to_owned());
+            if new_text.contains("mushroom") {
+                if !rt.config.mushroom_growth {
+                    return Ok(());
+                }
+            } else if new_text.contains("vine") || new_text.contains("kelp") || new_text.contains("bamboo") {
+                if !rt.config.vine_growth {
+                    return Ok(());
+                }
+            } else if !rt.config.tree_growth && !rt.config.vine_growth {
+                return Ok(());
+            }
+            let world = plugin
+                .world_name(ev.world())
+                .unwrap_or_else(|| "world".to_owned());
+            let old_text = BlockState(ev.old_state()).text().unwrap_or_default();
+            let pos = ev.pos();
+            let now = now_epoch_secs();
+            if !old_text.is_empty() && !old_text.starts_with("minecraft:air") {
+                plugin.consumer().enqueue(AuditRecord::Block {
+                    time: now,
+                    user: "#growth".to_owned(),
+                    uuid: None,
+                    world: world.clone(),
+                    x: pos.x,
+                    y: pos.y,
+                    z: pos.z,
+                    state_text: old_text,
+                    data: 0,
+                    meta: None,
+                    action: ACTION_BLOCK_BREAK,
+                });
+            }
+            plugin.consumer().enqueue(AuditRecord::Block {
+                time: now,
+                user: "#growth".to_owned(),
+                uuid: None,
+                world,
+                x: pos.x,
+                y: pos.y,
+                z: pos.z,
+                state_text: new_text,
+                data: 0,
+                meta: None,
+                action: ACTION_BLOCK_PLACE,
+            });
+            Ok(())
+        })?;
+
+    load.on::<event::BlockForm>()
+        .priority(Priority::MONITOR)
+        .ignore_cancelled()
+        .handle(|plugin, _ctx, ev| {
+            let rt = plugin.runtime();
+            if !rt.config.natural_break && !rt.config.block_place {
+                return Ok(());
+            }
+            let world = plugin
+                .world_name(ev.world())
+                .unwrap_or_else(|| "world".to_owned());
+            let new_text = BlockState(ev.new_state())
+                .text()
+                .unwrap_or_else(|_| "minecraft:stone".to_owned());
+            let old_text = BlockState(ev.old_state()).text().unwrap_or_default();
+            let pos = ev.pos();
+            let now = now_epoch_secs();
+            if !old_text.is_empty() && !old_text.starts_with("minecraft:air") {
+                plugin.consumer().enqueue(AuditRecord::Block {
+                    time: now,
+                    user: "#form".to_owned(),
+                    uuid: None,
+                    world: world.clone(),
+                    x: pos.x,
+                    y: pos.y,
+                    z: pos.z,
+                    state_text: old_text,
+                    data: 0,
+                    meta: None,
+                    action: ACTION_BLOCK_BREAK,
+                });
+            }
+            plugin.consumer().enqueue(AuditRecord::Block {
+                time: now,
+                user: "#form".to_owned(),
+                uuid: None,
+                world,
+                x: pos.x,
+                y: pos.y,
+                z: pos.z,
+                state_text: new_text,
+                data: 0,
+                meta: None,
+                action: ACTION_BLOCK_PLACE,
+            });
+            Ok(())
+        })?;
+
+    load.on::<event::BlockSpread>()
+        .priority(Priority::MONITOR)
+        .ignore_cancelled()
+        .handle(|plugin, _ctx, ev| {
+            let rt = plugin.runtime();
+            let new_text = BlockState(ev.new_state())
+                .text()
+                .unwrap_or_else(|_| "minecraft:grass_block".to_owned());
+            let cause = if new_text.contains("sculk") {
+                if !rt.config.sculk_spread {
+                    return Ok(());
+                }
+                "#sculk"
+            } else if new_text.contains("fire") {
+                if !rt.config.block_ignite {
+                    return Ok(());
+                }
+                "#fire"
+            } else if new_text.contains("mushroom") {
+                if !rt.config.mushroom_growth {
+                    return Ok(());
+                }
+                "#mushroom"
+            } else if new_text.contains("vine") {
+                if !rt.config.vine_growth {
+                    return Ok(());
+                }
+                "#vine"
+            } else if new_text.contains("amethyst") {
+                "#amethyst"
+            } else {
+                "#spread"
+            };
+            let world = plugin
+                .world_name(ev.world())
+                .unwrap_or_else(|| "world".to_owned());
+            let old_text = BlockState(ev.old_state()).text().unwrap_or_default();
+            let pos = ev.pos();
+            let now = now_epoch_secs();
+            if !old_text.is_empty() && !old_text.starts_with("minecraft:air") {
+                plugin.consumer().enqueue(AuditRecord::Block {
+                    time: now,
+                    user: cause.to_owned(),
+                    uuid: None,
+                    world: world.clone(),
+                    x: pos.x,
+                    y: pos.y,
+                    z: pos.z,
+                    state_text: old_text,
+                    data: 0,
+                    meta: None,
+                    action: ACTION_BLOCK_BREAK,
+                });
+            }
+            plugin.consumer().enqueue(AuditRecord::Block {
+                time: now,
+                user: cause.to_owned(),
+                uuid: None,
+                world,
+                x: pos.x,
+                y: pos.y,
+                z: pos.z,
+                state_text: new_text,
+                data: 0,
+                meta: None,
+                action: ACTION_BLOCK_PLACE,
+            });
+            Ok(())
+        })?;
+
+    load.on::<event::BlockPiston>()
+        .priority(Priority::MONITOR)
+        .ignore_cancelled()
+        .handle(|plugin, ctx, ev| {
+            if !plugin.runtime().config.pistons {
+                return Ok(());
+            }
+            let world_handle = ev.world();
+            let world = plugin
+                .world_name(world_handle)
+                .unwrap_or_else(|| "world".to_owned());
+            let wmut = ctx.world(world_handle);
+            let now = now_epoch_secs();
+            for &pos in ev.broken() {
+                let state_text = wmut
+                    .block(pos)
+                    .ok()
+                    .and_then(|st| st.text().ok())
+                    .unwrap_or_else(|| "minecraft:stone".to_owned());
+                if !state_text.starts_with("minecraft:air") {
+                    plugin.consumer().enqueue(AuditRecord::Block {
+                        time: now,
+                        user: "#piston".to_owned(),
+                        uuid: None,
+                        world: world.clone(),
+                        x: pos.x,
+                        y: pos.y,
+                        z: pos.z,
+                        state_text,
+                        data: 0,
+                        meta: None,
+                        action: ACTION_BLOCK_BREAK,
+                    });
+                }
+            }
+            let (dx, dy, dz) = match ev.facing() {
+                face::DOWN => (0, -1, 0),
+                face::UP => (0, 1, 0),
+                face::NORTH => (0, 0, -1),
+                face::SOUTH => (0, 0, 1),
+                face::WEST => (-1, 0, 0),
+                face::EAST => (1, 0, 0),
+                _ => (0, 0, 0),
+            };
+            let dir_sign = if ev.extending() { 1 } else { -1 };
+            for &pos in ev.moved() {
+                let state_text = wmut
+                    .block(pos)
+                    .ok()
+                    .and_then(|st| st.text().ok())
+                    .unwrap_or_else(|| "minecraft:stone".to_owned());
+                if state_text.starts_with("minecraft:air") {
+                    continue;
+                }
+                plugin.consumer().enqueue(AuditRecord::Block {
+                    time: now,
+                    user: "#piston".to_owned(),
+                    uuid: None,
+                    world: world.clone(),
+                    x: pos.x,
+                    y: pos.y,
+                    z: pos.z,
+                    state_text: state_text.clone(),
+                    data: 0,
+                    meta: None,
+                    action: ACTION_BLOCK_BREAK,
+                });
+                plugin.consumer().enqueue(AuditRecord::Block {
+                    time: now,
+                    user: "#piston".to_owned(),
+                    uuid: None,
+                    world: world.clone(),
+                    x: pos.x + dx * dir_sign,
+                    y: pos.y + dy * dir_sign,
+                    z: pos.z + dz * dir_sign,
+                    state_text,
+                    data: 0,
+                    meta: None,
+                    action: ACTION_BLOCK_PLACE,
+                });
+            }
+            Ok(())
+        })?;
+
+    load.on::<event::EntityBlockForm>()
+        .priority(Priority::MONITOR)
+        .ignore_cancelled()
+        .handle(|plugin, _ctx, ev| {
+            if !plugin.runtime().config.entity_change {
+                return Ok(());
+            }
+            let world = plugin
+                .world_name(ev.world())
+                .unwrap_or_else(|| "world".to_owned());
+            let new_text = BlockState(ev.new_state())
+                .text()
+                .unwrap_or_else(|_| "minecraft:snow".to_owned());
+            let ent = ev.entity();
+            let (user, uuid) = if is_nil_uuid(ent) {
+                ("#entity".to_owned(), None)
+            } else if let Ok(name) = Player::new(ent).name() {
+                (name, Some(to_std_uuid(ent).to_string()))
+            } else {
+                ("#entity".to_owned(), None)
+            };
+            let pos = ev.pos();
+            plugin.consumer().enqueue(AuditRecord::Block {
+                time: now_epoch_secs(),
+                user,
+                uuid,
+                world,
+                x: pos.x,
+                y: pos.y,
+                z: pos.z,
+                state_text: new_text,
+                data: 0,
+                meta: None,
+                action: ACTION_BLOCK_PLACE,
+            });
+            Ok(())
+        })?;
+
+    load.on::<event::SculkBloom>()
+        .priority(Priority::MONITOR)
+        .ignore_cancelled()
+        .handle(|plugin, _ctx, ev| {
+            if !plugin.runtime().config.sculk_spread {
+                return Ok(());
+            }
+            let world = plugin
+                .world_name(ev.world())
+                .unwrap_or_else(|| "world".to_owned());
+            let pos = ev.pos();
+            plugin.consumer().enqueue(AuditRecord::Block {
+                time: now_epoch_secs(),
+                user: "#sculk".to_owned(),
+                uuid: None,
+                world,
+                x: pos.x,
+                y: pos.y,
+                z: pos.z,
+                state_text: "minecraft:sculk_catalyst".to_owned(),
+                data: ev.charge().max(0),
+                meta: None,
+                action: ACTION_BLOCK_PLACE,
+            });
+            Ok(())
+        })?;
+
+    load.on::<event::EntityChangeBlock>()
+        .priority(Priority::MONITOR)
+        .ignore_cancelled()
+        .handle(|plugin, ctx, ev| {
+            if !plugin.runtime().config.entity_change {
+                return Ok(());
+            }
+            let world_handle = ev.world();
+            let world = plugin
+                .world_name(world_handle)
+                .unwrap_or_else(|| "world".to_owned());
+            let pos = ev.pos();
+            let old_text = ctx
+                .world(world_handle)
+                .block(pos)
+                .ok()
+                .and_then(|st| st.text().ok())
+                .unwrap_or_default();
+            let new_text = BlockState(ev.state())
+                .text()
+                .unwrap_or_else(|_| "minecraft:air".to_owned());
+            let ent = ev.entity();
+            let (user, uuid) = if is_nil_uuid(ent) {
+                ("#entity".to_owned(), None)
+            } else if let Ok(name) = Player::new(ent).name() {
+                (name, Some(to_std_uuid(ent).to_string()))
+            } else {
+                let kind_name = Key::from_raw(ev.kind()).name().unwrap_or_default();
+                let short = kind_name
+                    .rsplit(':')
+                    .next()
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("entity");
+                (format!("#{short}"), None)
+            };
+            let now = now_epoch_secs();
+            if !old_text.is_empty() && !old_text.starts_with("minecraft:air") {
+                plugin.consumer().enqueue(AuditRecord::Block {
+                    time: now,
+                    user: user.clone(),
+                    uuid: uuid.clone(),
+                    world: world.clone(),
+                    x: pos.x,
+                    y: pos.y,
+                    z: pos.z,
+                    state_text: old_text,
+                    data: 0,
+                    meta: None,
+                    action: ACTION_BLOCK_BREAK,
+                });
+            }
+            if !new_text.starts_with("minecraft:air") {
+                plugin.consumer().enqueue(AuditRecord::Block {
+                    time: now,
+                    user,
+                    uuid,
+                    world,
+                    x: pos.x,
+                    y: pos.y,
+                    z: pos.z,
+                    state_text: new_text,
+                    data: 0,
+                    meta: None,
+                    action: ACTION_BLOCK_PLACE,
+                });
+            }
             Ok(())
         })?;
 

@@ -629,23 +629,6 @@ fn send_summary(
     }
 }
 
-/// Counts empty slots in a player's main inventory (`0..36`).
-#[must_use]
-pub fn count_free_inventory_slots(ctx: &Ctx<'_>, player: Uuid) -> usize {
-    let mut free = 0usize;
-    for slot in 0..36u32 {
-        match ctx.player(player).menu_slot(slot) {
-            Ok(stack) if stack.is_empty() => free += 1,
-            Ok(_) => {}
-            Err(_) => {
-                // Fallback when no container is open: assume standard inventory capacity.
-                return 36;
-            }
-        }
-    }
-    free
-}
-
 fn snapshot_item(stack: &ItemStack) -> Option<OfferedItem> {
     let key = stack.kind().ok()?;
     let material = key.name().ok()?;

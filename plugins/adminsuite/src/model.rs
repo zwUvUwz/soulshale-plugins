@@ -154,11 +154,24 @@ pub fn parse_homes(raw: Option<&str>) -> BTreeMap<String, CmiLocation> {
 
     // CMI uses either `%%` or `;` between entries; each entry is `name:world:x:y:z:pitch:yaw`
     // or `name%%world:x:y:z:pitch:yaw;...` or JSON map fallback.
+    // Live CMI 9.8.x SQLite stores JSON maps whose values are arrays:
+    // `{"nha":["Overworld:170.94:80.0:151.43:-106.77:15.11"],"Home":["Overworld:...","b"]}`
+    // while legacy JSON exports may use plain string values: `{"Home":"world:..."}`.
     if trimmed.starts_with('{')
-        && let Ok(parsed) = serde_json::from_str::<BTreeMap<String, String>>(trimmed)
+        && let Ok(parsed) = serde_json::from_str::<BTreeMap<String, serde_json::Value>>(trimmed)
     {
-        for (name, loc_str) in parsed {
-            if let Some(loc) = CmiLocation::parse(&loc_str) {
+        for (name, val) in parsed {
+            let loc_str = match val {
+                serde_json::Value::String(s) => Some(s),
+                serde_json::Value::Array(arr) => arr.into_iter().find_map(|el| match el {
+                    serde_json::Value::String(s) => Some(s),
+                    _ => None,
+                }),
+                _ => None,
+            };
+            if let Some(loc_str) = loc_str
+                && let Some(loc) = CmiLocation::parse(&loc_str)
+            {
                 map.insert(name, loc);
             }
         }

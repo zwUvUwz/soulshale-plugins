@@ -1,7 +1,7 @@
-//! `/cmi <subcmd>` master dispatcher plus standalone `/hologram` & `/holo` aliases.
+//! `/as <subcmd>` master dispatcher plus standalone `/hologram` & `/holo` aliases.
 //!
-//! Subcommands: `tps`, `status`, `reload`, `version`, `info`, `seen`, `whois`, `homes`,
-//! `warp`, `warps`, `pw`, `kits`, `worth`, `ban`, `mute`, `jail`, `afk`, `vanish`,
+//! Subcommands: `tps`, `status`, `reload`, `version`, `info`, `seen`, `whois`, `playtime`,
+//! `homes`, `warp`, `warps`, `pw`, `kits`, `worth`, `ban`, `mute`, `jail`, `afk`, `vanish`,
 //! `hologram`, `rankinfo`, `ranklist`, `rankset`, `schedule`, `gc`, `help`.
 
 use soulshale_plugin::prelude::*;
@@ -25,87 +25,126 @@ pub fn register(load: &mut Load<AdminSuite, Concurrent>) -> Result<()> {
     Ok(())
 }
 
+fn tr(plugin: &AdminSuite, key: &str, vars: &[(&str, &str)]) -> String {
+    plugin.state.i18n.get(key, vars)
+}
+
 fn cmd_cmi(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
     let mut parts = args.splitn(2, char::is_whitespace);
     let sub = parts.next().unwrap_or("help").to_ascii_lowercase();
     let rest = parts.next().map(str::trim).unwrap_or("");
 
     match sub.as_str() {
-        "" | "help" => show_help(inv),
+        "" | "help" => show_help(plugin, inv),
         "tps" => {
             if !has_perm(inv, "adminsuite.command.tps") {
-                reply_msg(inv, "&cNo permission.");
+                reply_msg(inv, &tr(plugin, "common.no_permission", &[]));
                 return;
             }
             match soulshale_plugin::server::stats() {
-                Ok(s) => reply_msg(
-                    inv,
-                    &format!(
-                        "&6TPS: &a{:.2}&7/{:.1} &7| &6MSPT: &e{:.2}ms &7| &6Online: &f{}/{}",
-                        s.tps, s.tick_rate, s.mspt, s.online, s.max_players
-                    ),
-                ),
-                Err(e) => reply_msg(inv, &format!("&cFailed to read server stats: {e}")),
+                Ok(s) => {
+                    let tps = format!("{:.2}", s.tps);
+                    let tick_rate = format!("{:.1}", s.tick_rate);
+                    let mspt = format!("{:.2}", s.mspt);
+                    let online = s.online.to_string();
+                    let max = s.max_players.to_string();
+                    reply_msg(
+                        inv,
+                        &tr(
+                            plugin,
+                            "suite.tps.line",
+                            &[
+                                ("tps", &tps),
+                                ("tick_rate", &tick_rate),
+                                ("mspt", &mspt),
+                                ("online", &online),
+                                ("max", &max),
+                            ],
+                        ),
+                    );
+                }
+                Err(e) => {
+                    let err = e.to_string();
+                    reply_msg(inv, &tr(plugin, "suite.tps.err", &[("err", &err)]));
+                }
             }
         }
         "status" | "info" => {
             if !has_perm(inv, "adminsuite.command.status") {
-                reply_msg(inv, "&cNo permission.");
+                reply_msg(inv, &tr(plugin, "common.no_permission", &[]));
                 return;
             }
-            let users = plugin.state.storage.count_users().unwrap_or(0);
-            let online = plugin.state.sessions.len();
-            let kits = plugin.state.config.read().kits.len();
-            let worth = plugin.state.config.read().worth.len();
-            let warps = plugin.state.playerwarps.storage.total_warp_count().unwrap_or(0);
-            let holos = plugin.state.holograms.list().len();
-            let ranks = plugin.state.ranks.read().order.len();
-            let scheds = plugin.state.schedules.list().len();
-            let source = plugin.state.source_dir.display();
-            reply_msg(inv, "&8=== &6AdminSuite Unified Status (CMI + PlayerWarps) &8===");
-            reply_msg(inv, &format!("&eDB Source: &f{source}"));
+            let users = plugin.state.storage.count_users().unwrap_or(0).to_string();
+            let online = plugin.state.sessions.len().to_string();
+            let kits = plugin.state.config.read().kits.len().to_string();
+            let worth = plugin.state.config.read().worth.len().to_string();
+            let warps = plugin.state.playerwarps.storage.total_warp_count().unwrap_or(0).to_string();
+            let holos = plugin.state.holograms.list().len().to_string();
+            let ranks = plugin.state.ranks.read().order.len().to_string();
+            let scheds = plugin.state.schedules.list().len().to_string();
+            let source = plugin.state.source_dir.display().to_string();
+            reply_msg(inv, &tr(plugin, "suite.status.header", &[]));
+            reply_msg(inv, &tr(plugin, "suite.status.source", &[("source", &source)]));
             reply_msg(
                 inv,
-                &format!("&eUsers: &f{users} &7| &eOnline: &f{online} &7| &eUnified Warps: &f{warps}"),
+                &tr(
+                    plugin,
+                    "suite.status.users",
+                    &[("users", &users), ("online", &online), ("warps", &warps)],
+                ),
             );
             reply_msg(
                 inv,
-                &format!(
-                    "&eKits: &f{kits} &7| &eWorth: &f{worth} &7| &eHolos: &f{holos} &7| &eRanks: &f{ranks} &7| &eSchedules: &f{scheds}"
+                &tr(
+                    plugin,
+                    "suite.status.modules",
+                    &[
+                        ("kits", &kits),
+                        ("worth", &worth),
+                        ("holos", &holos),
+                        ("ranks", &ranks),
+                        ("schedules", &scheds),
+                    ],
                 ),
             );
         }
         "reload" => {
             if !has_perm(inv, "adminsuite.command.reload") {
-                reply_msg(inv, "&cNo permission.");
+                reply_msg(inv, &tr(plugin, "common.no_permission", &[]));
                 return;
             }
             let warnings = plugin.state.reload_configs();
             let cfg = plugin.state.config.read();
-            let warps = plugin.state.playerwarps.storage.total_warp_count().unwrap_or(0);
+            let kits = cfg.kits.len().to_string();
+            let worth = cfg.worth.len().to_string();
+            let warps = plugin.state.playerwarps.storage.total_warp_count().unwrap_or(0).to_string();
+            let holos = plugin.state.holograms.list().len().to_string();
+            let ranks = plugin.state.ranks.read().order.len().to_string();
+            let schedules = plugin.state.schedules.list().len().to_string();
+            let warns = warnings.len().to_string();
             reply_msg(
                 inv,
-                &format!(
-                    "&aAdminSuite reloaded! (&e{} kits, {} worth, {} warps, {} holos, {} ranks, {} schedules, {} warning(s)&a)",
-                    cfg.kits.len(),
-                    cfg.worth.len(),
-                    warps,
-                    plugin.state.holograms.list().len(),
-                    plugin.state.ranks.read().order.len(),
-                    plugin.state.schedules.list().len(),
-                    warnings.len()
+                &tr(
+                    plugin,
+                    "suite.reload.ok",
+                    &[
+                        ("kits", &kits),
+                        ("worth", &worth),
+                        ("warps", &warps),
+                        ("holos", &holos),
+                        ("ranks", &ranks),
+                        ("schedules", &schedules),
+                        ("warnings", &warns),
+                    ],
                 ),
             );
         }
         "version" => {
-            reply_msg(
-                inv,
-                "&6AdminSuite &fv0.1.0 &7(native Rust unified CMI + AxPlayerWarps, ABI 1.3)",
-            );
+            reply_msg(inv, &tr(plugin, "suite.version", &[]));
         }
         "gc" => {
             if !has_perm(inv, "adminsuite.command.gc") {
-                reply_msg(inv, "&cNo permission.");
+                reply_msg(inv, &tr(plugin, "common.no_permission", &[]));
                 return;
             }
             let expired_tpa = {
@@ -122,13 +161,12 @@ fn cmd_cmi(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str)
                     plugin.state.pending_tpa.remove(&k);
                 }
                 n
-            };
+            }
+            .to_string();
+            let sessions = plugin.state.sessions.len().to_string();
             reply_msg(
                 inv,
-                &format!(
-                    "&aPruned &e{expired_tpa} &aexpired TPA request(s). Active sessions: &e{}.",
-                    plugin.state.sessions.len()
-                ),
+                &tr(plugin, "suite.gc.ok", &[("expired", &expired_tpa), ("sessions", &sessions)]),
             );
         }
         "seen" => player_admin::cmd_seen(plugin, ctx, inv, rest),
@@ -152,13 +190,13 @@ fn cmd_cmi(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str)
         "ranklist" => essentials::cmd_ranks(plugin, ctx, inv, rest),
         "rankset" => cmd_rankset(plugin, ctx, inv, rest),
         "schedule" | "schedules" => cmd_schedule(plugin, ctx, inv, rest),
-        _ => show_help(inv),
+        _ => show_help(plugin, inv),
     }
 }
 
 fn cmd_hologram(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
     if !has_perm(inv, "adminsuite.command.hologram") {
-        reply_msg(inv, "&cNo permission.");
+        reply_msg(inv, &tr(plugin, "common.no_permission", &[]));
         return;
     }
     let mut parts = args.splitn(3, char::is_whitespace);
@@ -170,29 +208,29 @@ fn cmd_hologram(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args:
         "list" => {
             let list = plugin.state.holograms.list();
             if list.is_empty() {
-                reply_msg(inv, "&eNo holograms defined.");
+                reply_msg(inv, &tr(plugin, "suite.holo.empty", &[]));
                 return;
             }
             let names: Vec<String> = list
                 .iter()
                 .map(|h| format!("{} ({} lines)", h.name, h.lines.len()))
                 .collect();
-            reply_msg(
-                inv,
-                &format!("&6Holograms (&e{}&6): &f{}", list.len(), names.join(", ")),
-            );
+            let count = list.len().to_string();
+            let joined = names.join(", ");
+            reply_msg(inv, &tr(plugin, "suite.holo.list", &[("count", &count), ("list", &joined)]));
         }
         "info" => {
             let Some(name) = arg1.filter(|s| !s.is_empty()) else {
-                reply_msg(inv, "&cUsage: /hologram info <name>");
+                reply_msg(inv, &tr(plugin, "suite.holo.usage_info", &[]));
                 return;
             };
             let Some(h) = plugin.state.holograms.get(name) else {
-                reply_msg(inv, &format!("&cHologram '&6{name}&c' not found."));
+                reply_msg(inv, &tr(plugin, "suite.holo.not_found", &[("name", name)]));
                 return;
             };
-            reply_msg(inv, &format!("&8=== &6Hologram: &f{} &8===", h.name));
-            reply_msg(inv, &format!("&eLoc: &f{}", h.location.format_cmi()));
+            let loc = h.location.format_cmi();
+            reply_msg(inv, &tr(plugin, "suite.holo.info_header", &[("name", &h.name)]));
+            reply_msg(inv, &tr(plugin, "suite.holo.info_loc", &[("loc", &loc)]));
             for (i, line) in h.lines.iter().enumerate() {
                 reply_msg(inv, &format!("&7{}. &r{line}", i + 1));
             }
@@ -202,11 +240,11 @@ fn cmd_hologram(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args:
                 return;
             };
             let Some(name) = arg1.filter(|s| !s.is_empty()) else {
-                reply_msg(inv, "&cUsage: /hologram create <name> [text]");
+                reply_msg(inv, &tr(plugin, "suite.holo.usage_create", &[]));
                 return;
             };
             let Some(loc) = player_location(uuid) else {
-                reply_msg(inv, "&cCould not determine your location.");
+                reply_msg(inv, &tr(plugin, "common.location_unknown", &[]));
                 return;
             };
             let first_line = arg2
@@ -214,23 +252,28 @@ fn cmd_hologram(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args:
                 .unwrap_or("&6New Hologram")
                 .to_owned();
             let def = HologramDef::new(name, loc, vec![first_line]);
-            match plugin.state.holograms.create(def.clone()) {
+            match plugin.state.holograms.create(def) {
                 Ok(()) => {
-                    plugin.state.holograms.spawn_one_tracked(&def);
-                    reply_msg(inv, &format!("&aCreated hologram &6{name}&a."));
+                    reply_msg(inv, &tr(plugin, "suite.holo.created", &[("name", name)]));
                 }
-                Err(e) => reply_msg(inv, &format!("&cFailed to create hologram: {e}")),
+                Err(e) => {
+                    let err = e.to_string();
+                    reply_msg(inv, &tr(plugin, "suite.holo.create_err", &[("err", &err)]));
+                }
             }
         }
         "delete" | "remove" => {
             let Some(name) = arg1.filter(|s| !s.is_empty()) else {
-                reply_msg(inv, "&cUsage: /hologram delete <name>");
+                reply_msg(inv, &tr(plugin, "suite.holo.usage_delete", &[]));
                 return;
             };
             match plugin.state.holograms.delete(name) {
-                Ok(true) => reply_msg(inv, &format!("&aDeleted hologram &6{name}&a.")),
-                Ok(false) => reply_msg(inv, &format!("&cHologram '&6{name}&c' not found.")),
-                Err(e) => reply_msg(inv, &format!("&cDelete failed: {e}")),
+                Ok(true) => reply_msg(inv, &tr(plugin, "suite.holo.deleted", &[("name", name)])),
+                Ok(false) => reply_msg(inv, &tr(plugin, "suite.holo.not_found", &[("name", name)])),
+                Err(e) => {
+                    let err = e.to_string();
+                    reply_msg(inv, &tr(plugin, "suite.holo.delete_err", &[("err", &err)]));
+                }
             }
         }
         "movehere" => {
@@ -238,79 +281,106 @@ fn cmd_hologram(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args:
                 return;
             };
             let Some(name) = arg1.filter(|s| !s.is_empty()) else {
-                reply_msg(inv, "&cUsage: /hologram movehere <name>");
+                reply_msg(inv, &tr(plugin, "suite.holo.usage_movehere", &[]));
                 return;
             };
             let Some(loc) = player_location(uuid) else {
-                reply_msg(inv, "&cCould not determine your location.");
+                reply_msg(inv, &tr(plugin, "common.location_unknown", &[]));
                 return;
             };
             match plugin.state.holograms.move_to(name, loc) {
-                Ok(true) => reply_msg(inv, &format!("&aMoved hologram &6{name}&a here.")),
-                Ok(false) => reply_msg(inv, &format!("&cHologram '&6{name}&c' not found.")),
-                Err(e) => reply_msg(inv, &format!("&cMove failed: {e}")),
+                Ok(true) => reply_msg(inv, &tr(plugin, "suite.holo.moved", &[("name", name)])),
+                Ok(false) => reply_msg(inv, &tr(plugin, "suite.holo.not_found", &[("name", name)])),
+                Err(e) => {
+                    let err = e.to_string();
+                    reply_msg(inv, &tr(plugin, "suite.holo.move_err", &[("err", &err)]));
+                }
             }
         }
         "addline" => {
             let (Some(name), Some(text)) = (arg1, arg2.filter(|s| !s.is_empty())) else {
-                reply_msg(inv, "&cUsage: /hologram addline <name> <text>");
+                reply_msg(inv, &tr(plugin, "suite.holo.usage_addline", &[]));
                 return;
             };
             match plugin.state.holograms.add_line(name, text.to_owned()) {
-                Ok(Some(n)) => reply_msg(inv, &format!("&aAdded line #{n} to &6{name}&a.")),
-                Ok(None) => reply_msg(inv, &format!("&cHologram '&6{name}&c' not found.")),
-                Err(e) => reply_msg(inv, &format!("&cFailed: {e}")),
+                Ok(Some(n)) => {
+                    let line_s = n.to_string();
+                    reply_msg(
+                        inv,
+                        &tr(plugin, "suite.holo.addline_ok", &[("line", &line_s), ("name", name)]),
+                    );
+                }
+                Ok(None) => reply_msg(inv, &tr(plugin, "suite.holo.not_found", &[("name", name)])),
+                Err(e) => {
+                    let err = e.to_string();
+                    reply_msg(inv, &tr(plugin, "suite.holo.op_err", &[("err", &err)]));
+                }
             }
         }
         "setline" => {
             let (Some(name), Some(rest_text)) = (arg1, arg2) else {
-                reply_msg(inv, "&cUsage: /hologram setline <name> <idx> <text>");
+                reply_msg(inv, &tr(plugin, "suite.holo.usage_setline", &[]));
                 return;
             };
             let mut subp = rest_text.splitn(2, char::is_whitespace);
             let (Some(idx_s), Some(text)) = (subp.next(), subp.next()) else {
-                reply_msg(inv, "&cUsage: /hologram setline <name> <idx> <text>");
+                reply_msg(inv, &tr(plugin, "suite.holo.usage_setline", &[]));
                 return;
             };
             let Ok(idx) = idx_s.parse::<usize>() else {
-                reply_msg(inv, "&cLine index must be a positive integer.");
+                reply_msg(inv, &tr(plugin, "suite.holo.idx_invalid", &[]));
                 return;
             };
             match plugin.state.holograms.set_line(name, idx, text.trim().to_owned()) {
-                Ok(true) => reply_msg(inv, &format!("&aUpdated line #{idx} of &6{name}&a.")),
-                Ok(false) => reply_msg(inv, "&cHologram or line index not found."),
-                Err(e) => reply_msg(inv, &format!("&cFailed: {e}")),
+                Ok(true) => {
+                    let line_s = idx.to_string();
+                    reply_msg(
+                        inv,
+                        &tr(plugin, "suite.holo.setline_ok", &[("line", &line_s), ("name", name)]),
+                    );
+                }
+                Ok(false) => reply_msg(inv, &tr(plugin, "suite.holo.line_not_found", &[])),
+                Err(e) => {
+                    let err = e.to_string();
+                    reply_msg(inv, &tr(plugin, "suite.holo.op_err", &[("err", &err)]));
+                }
             }
         }
         "delline" => {
             let (Some(name), Some(idx_s)) = (arg1, arg2) else {
-                reply_msg(inv, "&cUsage: /hologram delline <name> <idx>");
+                reply_msg(inv, &tr(plugin, "suite.holo.usage_delline", &[]));
                 return;
             };
             let Ok(idx) = idx_s.parse::<usize>() else {
-                reply_msg(inv, "&cLine index must be a positive integer.");
+                reply_msg(inv, &tr(plugin, "suite.holo.idx_invalid", &[]));
                 return;
             };
             match plugin.state.holograms.del_line(name, idx) {
-                Ok(true) => reply_msg(inv, &format!("&aDeleted line #{idx} of &6{name}&a.")),
-                Ok(false) => reply_msg(inv, "&cHologram or line index not found."),
-                Err(e) => reply_msg(inv, &format!("&cFailed: {e}")),
+                Ok(true) => {
+                    let line_s = idx.to_string();
+                    reply_msg(
+                        inv,
+                        &tr(plugin, "suite.holo.delline_ok", &[("line", &line_s), ("name", name)]),
+                    );
+                }
+                Ok(false) => reply_msg(inv, &tr(plugin, "suite.holo.line_not_found", &[])),
+                Err(e) => {
+                    let err = e.to_string();
+                    reply_msg(inv, &tr(plugin, "suite.holo.op_err", &[("err", &err)]));
+                }
             }
         }
         "reload" => {
-            let n = plugin.state.holograms.reload();
-            reply_msg(inv, &format!("&aReloaded &e{n} &ahologram(s)."));
+            let n = plugin.state.holograms.reload().to_string();
+            reply_msg(inv, &tr(plugin, "suite.holo.reloaded", &[("count", &n)]));
         }
-        _ => reply_msg(
-            inv,
-            "&cUsage: /hologram <create|delete|list|info|movehere|addline|setline|delline|reload>",
-        ),
+        _ => reply_msg(inv, &tr(plugin, "suite.holo.usage", &[])),
     }
 }
 
 fn cmd_rankinfo(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
     if !has_perm(inv, "adminsuite.command.rankinfo") {
-        reply_msg(inv, "&cNo permission.");
+        reply_msg(inv, &tr(plugin, "common.no_permission", &[]));
         return;
     }
     let rec = if let Some(target) = args.split_whitespace().next() {
@@ -321,7 +391,7 @@ fn cmd_rankinfo(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args:
         None
     };
     let Some(user) = rec else {
-        reply_msg(inv, "&cPlayer record not found.");
+        reply_msg(inv, &tr(plugin, "suite.rank.record_missing", &[]));
         return;
     };
     let reg = plugin.state.ranks.read();
@@ -335,28 +405,29 @@ fn cmd_rankinfo(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args:
         .into_iter()
         .map(|r| r.name.as_str())
         .collect();
+    let next_s = if nexts.is_empty() {
+        "Max".to_owned()
+    } else {
+        nexts.join(", ")
+    };
     reply_msg(
         inv,
-        &format!(
-            "&6{} &7| &eRank: &a{cur} &7| &eNext: &f{}",
-            user.username,
-            if nexts.is_empty() {
-                "Max".to_owned()
-            } else {
-                nexts.join(", ")
-            }
+        &tr(
+            plugin,
+            "suite.rank.info",
+            &[("player", &user.username), ("rank", cur), ("next", &next_s)],
         ),
     );
 }
 
 fn cmd_rankset(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
     if !has_perm(inv, "adminsuite.command.rankset") {
-        reply_msg(inv, "&cNo permission.");
+        reply_msg(inv, &tr(plugin, "common.no_permission", &[]));
         return;
     }
     let mut parts = args.split_whitespace();
     let (Some(target), Some(rank_name)) = (parts.next(), parts.next()) else {
-        reply_msg(inv, "&cUsage: /cmi rankset <player> <rank>");
+        reply_msg(inv, &tr(plugin, "suite.rank.set_usage", &[]));
         return;
     };
     let (uuid, uname) = if let Some((u, n)) = resolve_online_player(&plugin.state, target) {
@@ -366,7 +437,7 @@ fn cmd_rankset(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: 
     {
         (u, rec.username)
     } else {
-        reply_msg(inv, &format!("&cPlayer '&6{target}&c' not found."));
+        reply_msg(inv, &tr(plugin, "common.player_not_found", &[("player", target)]));
         return;
     };
     let resolved_name = plugin
@@ -378,17 +449,23 @@ fn cmd_rankset(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: 
         .unwrap_or_else(|| rank_name.to_owned());
     match plugin.state.set_rank(uuid, &uname, &resolved_name) {
         Ok(()) => {
-            reply_msg(inv, &format!("&aSet &6{uname}&a's rank to &e{resolved_name}&a."));
-            let _ = Player::new(uuid)
-                .send(Text::legacy(&format!("&aYour rank has been set to &e{resolved_name}&a.")));
+            reply_msg(
+                inv,
+                &tr(plugin, "suite.rank.set_ok", &[("player", &uname), ("rank", &resolved_name)]),
+            );
+            let notify = tr(plugin, "suite.rank.set_notify", &[("rank", &resolved_name)]);
+            let _ = Player::new(uuid).send(Text::legacy(&notify));
         }
-        Err(e) => reply_msg(inv, &format!("&cFailed to set rank: {e}")),
+        Err(e) => {
+            let err = e.to_string();
+            reply_msg(inv, &tr(plugin, "suite.rank.set_err", &[("err", &err)]));
+        }
     }
 }
 
 fn cmd_schedule(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
     if !has_perm(inv, "adminsuite.command.schedule") {
-        reply_msg(inv, "&cNo permission.");
+        reply_msg(inv, &tr(plugin, "common.no_permission", &[]));
         return;
     }
     let mut parts = args.split_whitespace();
@@ -399,7 +476,7 @@ fn cmd_schedule(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args:
         "list" => {
             let list = plugin.state.schedules.list();
             if list.is_empty() {
-                reply_msg(inv, "&eNo schedules configured in Settings/Schedules.yml.");
+                reply_msg(inv, &tr(plugin, "suite.schedule.empty", &[]));
                 return;
             }
             let summary: Vec<String> = list
@@ -409,81 +486,88 @@ fn cmd_schedule(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args:
                     format!("{}&7[{st}&7]", s.name)
                 })
                 .collect();
+            let count = list.len().to_string();
+            let joined = summary.join(", ");
             reply_msg(
                 inv,
-                &format!("&6Schedules (&e{}&6): &f{}", list.len(), summary.join(", ")),
+                &tr(plugin, "suite.schedule.list", &[("count", &count), ("list", &joined)]),
             );
         }
         "info" => {
             let Some(name) = target else {
-                reply_msg(inv, "&cUsage: /cmi schedule info <name>");
+                reply_msg(inv, &tr(plugin, "suite.schedule.usage_info", &[]));
                 return;
             };
             let Some(s) = plugin.state.schedules.get(name) else {
-                reply_msg(inv, &format!("&cSchedule '&6{name}&c' not found."));
+                reply_msg(inv, &tr(plugin, "suite.schedule.not_found", &[("name", name)]));
                 return;
             };
+            let enabled = s.enabled.to_string();
+            let delay = s.delay_secs.to_string();
+            let repeat = s.repeat.to_string();
+            let perform_on = s.perform_on.len().to_string();
+            let cmds = s.commands.len().to_string();
             reply_msg(
                 inv,
-                &format!(
-                    "&6{} &7| Enabled: &f{} &7| Delay: &e{}s &7| Repeat: &f{} &7| PerformOn: &e{} &7| Cmds: &e{}",
-                    s.name,
-                    s.enabled,
-                    s.delay_secs,
-                    s.repeat,
-                    s.perform_on.len(),
-                    s.commands.len()
+                &tr(
+                    plugin,
+                    "suite.schedule.info",
+                    &[
+                        ("name", &s.name),
+                        ("enabled", &enabled),
+                        ("delay", &delay),
+                        ("repeat", &repeat),
+                        ("perform_on", &perform_on),
+                        ("cmds", &cmds),
+                    ],
                 ),
             );
         }
         "run" => {
             let Some(name) = target else {
-                reply_msg(inv, "&cUsage: /cmi schedule run <name>");
+                reply_msg(inv, &tr(plugin, "suite.schedule.usage_run", &[]));
                 return;
             };
             let Some(s) = plugin.state.schedules.get(name) else {
-                reply_msg(inv, &format!("&cSchedule '&6{name}&c' not found."));
+                reply_msg(inv, &tr(plugin, "suite.schedule.not_found", &[("name", name)]));
                 return;
             };
             plugin.state.schedules.execute_schedule(&s);
-            reply_msg(inv, &format!("&aTriggered schedule &6{}&a.", s.name));
+            reply_msg(inv, &tr(plugin, "suite.schedule.triggered", &[("name", &s.name)]));
         }
         "enable" => {
             let Some(name) = target else {
-                reply_msg(inv, "&cUsage: /cmi schedule enable <name>");
+                reply_msg(inv, &tr(plugin, "suite.schedule.usage_enable", &[]));
                 return;
             };
             if plugin.state.schedules.set_enabled(name, true) {
-                reply_msg(inv, &format!("&aEnabled schedule &6{name}&a."));
+                reply_msg(inv, &tr(plugin, "suite.schedule.enabled", &[("name", name)]));
             } else {
-                reply_msg(inv, &format!("&cSchedule '&6{name}&c' not found."));
+                reply_msg(inv, &tr(plugin, "suite.schedule.not_found", &[("name", name)]));
             }
         }
         "disable" => {
             let Some(name) = target else {
-                reply_msg(inv, "&cUsage: /cmi schedule disable <name>");
+                reply_msg(inv, &tr(plugin, "suite.schedule.usage_disable", &[]));
                 return;
             };
             if plugin.state.schedules.set_enabled(name, false) {
-                reply_msg(inv, &format!("&eDisabled schedule &6{name}&e."));
+                reply_msg(inv, &tr(plugin, "suite.schedule.disabled", &[("name", name)]));
             } else {
-                reply_msg(inv, &format!("&cSchedule '&6{name}&c' not found."));
+                reply_msg(inv, &tr(plugin, "suite.schedule.not_found", &[("name", name)]));
             }
         }
         "reload" => {
-            let n = plugin.state.schedules.reload();
-            reply_msg(inv, &format!("&aReloaded &e{n} &aschedule(s)."));
+            let n = plugin.state.schedules.reload().to_string();
+            reply_msg(inv, &tr(plugin, "suite.schedule.reloaded", &[("count", &n)]));
         }
-        _ => reply_msg(
-            inv,
-            "&cUsage: /cmi schedule <list|info <name>|run <name>|enable <name>|disable <name>|reload>",
-        ),
+        _ => reply_msg(inv, &tr(plugin, "suite.schedule.usage", &[])),
     }
 }
 
-fn show_help(inv: &Invocation<'_>) {
-    reply_msg(inv, "&8=== &6AdminSuite (/cmi) &8===");
-    reply_msg(inv, "&e/cmi tps|status|reload|version|gc|info");
-    reply_msg(inv, "&e/cmi seen|whois|homes|warp|warps|pw|kits|worth");
-    reply_msg(inv, "&e/cmi ban|mute|jail|afk|vanish|hologram|rankinfo|ranklist|rankset|schedule");
+fn show_help(plugin: &AdminSuite, inv: &Invocation<'_>) {
+    reply_msg(inv, &tr(plugin, "suite.help.header", &[]));
+    reply_msg(inv, &tr(plugin, "suite.help.line1", &[]));
+    reply_msg(inv, &tr(plugin, "suite.help.line2", &[]));
+    reply_msg(inv, &tr(plugin, "suite.help.line3", &[]));
 }

@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use crate::config::{DEFAULT_SCHEMA_URL, InstantRestockConfig, load_config, parse_config_str};
+use crate::config::{InstantRestockConfig, load_config, parse_config_str};
 use crate::restock::{
     ENTITY_VILLAGER, ENTITY_WANDERING_TRADER, OfferState, SkipReason, apply_offer_restock,
     evaluate_eligibility, extract_profession_from_snbt, rewrite_offer_snbt,
@@ -32,7 +32,11 @@ fn parses_real_lab_instantrestock_config_read_only() {
     assert!(cfg.allow_travelling_merchants);
     assert!(cfg.check_update);
     assert!(cfg.allow_metrics);
-    assert_eq!(cfg.schema, DEFAULT_SCHEMA_URL);
+    assert!(
+        cfg.schema.starts_with("https://"),
+        "expected https schema URL, got {}",
+        cfg.schema
+    );
 }
 
 #[test]

@@ -243,6 +243,125 @@ fn session_auto_relogin_respects_ip_ttl_and_persistence() {
 }
 
 #[test]
+fn bedrock_forms_build_valid_json_and_parse_responses() {
+    use crate::bedrock::{
+        BedrockFormKind, ParsedBedrockResponse, PendingBedrockForm, build_login_form_json,
+        build_register_form_json, build_reset_form_json, format_bedrock_text,
+        parse_bedrock_form_response,
+    };
+
+    let locale = LocaleRegistry::from_yaml_str("en_US", "").expect("default locale");
+    let cfg = fast_config();
+
+    // MiniMessage tags stripped cleanly and legacy `&` converted to `§`.
+    assert_eq!(format_bedrock_text("<gold><bold>Hello</bold></gold> &aWorld"), "Hello §aWorld");
+
+    // 1. Login custom_form JSON
+    let login_raw = build_login_form_json(&locale, "Steve", Some("<red>Wrong password</red>"));
+    assert!(login_raw.len() < soulshale_plugin::abi::bedrock::form_limits::MAX_FORM_JSON as usize);
+    let login_json: serde_json::Value = serde_json::from_str(&login_raw).expect("valid login JSON");
+    assert_eq!(login_json["type"], "custom_form");
+    let login_content = login_json["content"].as_array().expect("login content array");
+    assert_eq!(login_content.len(), 3);
+    assert_eq!(login_content[0]["type"], "label");
+    assert_eq!(login_content[1]["type"], "label");
+    assert_eq!(login_content[2]["type"], "input");
+
+    // 2. Register custom_form JSON with confirm field
+    let reg_raw = build_register_form_json(&locale, "Alex", &cfg, None);
+    let reg_json: serde_json::Value = serde_json::from_str(&reg_raw).expect("valid register JSON");
+    assert_eq!(reg_json["type"], "custom_form");
+    let reg_content = reg_json["content"].as_array().expect("reg content array");
+    assert_eq!(reg_content.len(), 3);
+    assert_eq!(reg_content[0]["type"], "label");
+    assert_eq!(reg_content[1]["type"], "input");
+    assert_eq!(reg_content[2]["type"], "input");
+
+    // 3. Reset notice modal JSON
+    let reset_raw = build_reset_form_json(&locale, "Alex");
+    let reset_json: serde_json::Value = serde_json::from_str(&reset_raw).expect("valid reset JSON");
+    assert_eq!(reset_json["type"], "modal");
+    assert!(reset_json["button1"].as_str().is_some_and(|s| !s.is_empty()));
+    assert!(reset_json["button2"].as_str().is_some_and(|s| !s.is_empty()));
+
+    // 4. Response parsing (custom_form label slots yield null)
+    assert_eq!(
+        parse_bedrock_form_response(BedrockFormKind::Login, true, true, ""),
+        Some(ParsedBedrockResponse::Closed)
+    );
+    assert_eq!(
+        parse_bedrock_form_response(BedrockFormKind::Login, true, false, "null"),
+        Some(ParsedBedrockResponse::Closed)
+    );
+    assert_eq!(
+        parse_bedrock_form_response(BedrockFormKind::Login, true, false, r#"[null,"Secret123"]"#),
+        Some(ParsedBedrockResponse::Login {
+            password: "Secret123".to_owned(),
+        })
+    );
+    assert_eq!(
+        parse_bedrock_form_response(
+            BedrockFormKind::Register,
+            true,
+            false,
+            r#"[null,"Pass1!","Pass1!"]"#,
+        ),
+        Some(ParsedBedrockResponse::Register {
+            password: "Pass1!".to_owned(),
+            confirm: Some("Pass1!".to_owned()),
+        })
+    );
+    assert_eq!(
+        parse_bedrock_form_response(BedrockFormKind::Register, false, false, r#"[null,"Pass1!"]"#),
+        Some(ParsedBedrockResponse::Register {
+            password: "Pass1!".to_owned(),
+            confirm: None,
+        })
+    );
+    assert_eq!(
+        parse_bedrock_form_response(BedrockFormKind::ResetNotice, true, false, "true"),
+        Some(ParsedBedrockResponse::ResetChoice { accepted: true })
+    );
+    assert_eq!(
+        parse_bedrock_form_response(BedrockFormKind::ResetNotice, true, false, "false"),
+        Some(ParsedBedrockResponse::ResetChoice { accepted: false })
+    );
+    assert_eq!(
+        parse_bedrock_form_response(BedrockFormKind::ResetNotice, true, false, "not-json"),
+        None
+    );
+
+    // 5. SessionManager pending Bedrock form tracking & cleanup
+    let sessions = SessionManager::new();
+    let uid = StdUuid::new_v4();
+    sessions.insert_pending_bedrock_form(PendingBedrockForm {
+        form_id: 7,
+        uuid: uid,
+        username: "BedrockUser".to_owned(),
+        ip: "127.0.0.1".to_owned(),
+        kind: BedrockFormKind::Login,
+        require_confirm: true,
+        busy: false,
+    });
+    assert!(sessions.get_pending_bedrock_form(7).is_some());
+    // Replacing form for same player drops prior form id cleanly.
+    sessions.insert_pending_bedrock_form(PendingBedrockForm {
+        form_id: 8,
+        uuid: uid,
+        username: "BedrockUser".to_owned(),
+        ip: "127.0.0.1".to_owned(),
+        kind: BedrockFormKind::Register,
+        require_confirm: true,
+        busy: false,
+    });
+    assert!(sessions.get_pending_bedrock_form(7).is_none());
+    assert!(sessions.try_mark_bedrock_form_busy(8));
+    assert!(!sessions.try_mark_bedrock_form_busy(8));
+    sessions.remove(uid);
+    assert!(sessions.get_pending_bedrock_form(8).is_none());
+}
+
+#[test]
 fn ip_account_limit_enforces_kick_and_warn_modes() {
     let dir = temp_dir("iplimit");
     let storage = AuthStorage::open(&dir.join("database.db"), CacheConfig::default())

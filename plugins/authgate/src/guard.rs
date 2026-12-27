@@ -37,6 +37,14 @@ pub fn register_handlers(load: &mut Load<AuthGate, soulshale_plugin::Concurrent>
             Ok(())
         })?;
 
+    // Native Bedrock Login/Register/Reset forms answered via `soulshale.bedrock`.
+    load.on::<event::BedrockFormResponse>()
+        .priority(Priority::NORMAL)
+        .handle(|plugin, _ctx, ev| {
+            crate::bedrock::handle_form_response(plugin, ev);
+            Ok(())
+        })?;
+
     // Capture client IP on login before the player enters the world.
     load.on::<event::PlayerLogin>()
         .priority(Priority::MONITOR)
@@ -129,11 +137,35 @@ pub fn register_handlers(load: &mut Load<AuthGate, soulshale_plugin::Concurrent>
             plugin.sessions().mark_unauthenticated(
                 uuid,
                 username.clone(),
-                ip,
+                ip.clone(),
                 registered,
                 requires_reset,
                 now_ms,
             );
+
+            // Present native Bedrock Login/Register/Reset form if client joined via Bedrock frontend.
+            if crate::bedrock::is_bedrock_player(raw_uuid) {
+                let kind = if requires_reset {
+                    crate::bedrock::BedrockFormKind::ResetNotice
+                } else if registered {
+                    crate::bedrock::BedrockFormKind::Login
+                } else {
+                    crate::bedrock::BedrockFormKind::Register
+                };
+                if let Err(e) = crate::bedrock::send_bedrock_auth_form(
+                    plugin.sessions(),
+                    &rt,
+                    uuid,
+                    &username,
+                    &ip,
+                    kind,
+                    None,
+                ) {
+                    soulshale_plugin::warn!(
+                        "authgate: failed to send native Bedrock auth form to {username}: {e}"
+                    );
+                }
+            }
 
             send_auth_prompt(
                 player,

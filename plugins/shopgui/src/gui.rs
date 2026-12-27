@@ -39,6 +39,11 @@ pub enum MenuKind {
         /// 0-based page index.
         page: usize,
     },
+    /// Cross-section search results menu.
+    Search {
+        /// Query text shown in the title.
+        query: String,
+    },
     /// Quantity adjustment screen for buying or selling a single item.
     Quantity {
         /// Section id.
@@ -490,9 +495,8 @@ pub fn open_search_menu(
         "shopgui_search",
         "minecraft:generic_9x6",
         ShopSession {
-            kind: MenuKind::Section {
-                section_id: "Blocks".to_owned(),
-                page: 0,
+            kind: MenuKind::Search {
+                query: query.trim().to_owned(),
             },
             menu_size,
             slot_actions,
@@ -1059,9 +1063,14 @@ fn process_sell_gui_close(
         let _ = Player::new(viewer).send(to_text(&msg));
     }
     if returned > 0 {
-        let _ = Player::new(viewer).send(to_text(&format!(
-            "&eReturned &f{returned} &eunsellable item(s) to your inventory."
-        )));
+        let msg = bundle
+            .config
+            .msg(
+                "sellgui-returned-unsellable",
+                "&eReturned &f%amount% &eunsellable item(s) to your inventory.",
+            )
+            .replace("%amount%", &returned.to_string());
+        let _ = Player::new(viewer).send(to_text(&msg));
     }
 }
 

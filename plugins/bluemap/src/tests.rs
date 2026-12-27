@@ -27,7 +27,7 @@ fn temp_dir(label: &str) -> std::path::PathBuf {
 
 #[test]
 fn parse_real_bluemap_reference_configs_read_only() {
-    let root = Path::new(r"test_fixtures/plugins\BlueMap");
+    let root = Path::new(r"test_fixtures/plugins/BlueMap");
     if !root.is_dir() {
         return;
     }
@@ -229,10 +229,76 @@ fn embedded_webserver_integration_endpoints() {
         let (status, body) = http_get(&format!("{base}/maps/overworld/live/markers.json")).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(body.trim(), "{}");
+
+        // GET /maps/overworld/tiles/index.json (empty before tiles added)
+        let (status, body) = http_get(&format!("{base}/maps/overworld/tiles/index.json")).await;
+        assert_eq!(status, StatusCode::OK);
+        let idx: Value = serde_json::from_str(&body).expect("tiles index json");
+        assert_eq!(idx["count"], 0);
+
+        // Populate a synthetic terrain tile and verify both .json and .bin endpoints
+        let tile = crate::tiles::TerrainTile {
+            cx: 0,
+            cz: 0,
+            heights: vec![64; crate::tiles::TILE_PIXELS],
+            rgb: vec![0x34a853; crate::tiles::TILE_PIXELS],
+            rendered_ms: 1_700_000_000_000,
+        };
+        engine.tiles().put("overworld", tile);
+
+        let (status, body) = http_get(&format!("{base}/maps/overworld/tiles/index.json")).await;
+        assert_eq!(status, StatusCode::OK);
+        let idx: Value = serde_json::from_str(&body).expect("tiles index json");
+        assert_eq!(idx["count"], 1);
+        assert_eq!(idx["chunks"][0], serde_json::json!([0, 0]));
+
+        let (status, body) = http_get(&format!("{base}/maps/overworld/tiles/0/0.json")).await;
+        assert_eq!(status, StatusCode::OK);
+        let tj: Value = serde_json::from_str(&body).expect("tile json");
+        assert_eq!(tj["cx"], 0);
+        assert_eq!(tj["cz"], 0);
+        assert_eq!(tj["colors"][0], "#34a853");
+
+        let (status, raw_bytes) = http_get_bytes(&format!("{base}/maps/overworld/tiles/0/0.bin")).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(raw_bytes.len(), crate::tiles::TILE_RGBA_LEN);
+        assert_eq!(&raw_bytes[0..4], &[0x34, 0xa8, 0x53, 0xff]);
+
+        let (status, _) = http_get(&format!("{base}/maps/overworld/tiles/9/9.bin")).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
     });
 
     handle.shutdown();
     let _ = fs::remove_dir_all(&dir);
+}
+
+async fn http_get_bytes(url: &str) -> (StatusCode, Vec<u8>) {
+    let rest = url.strip_prefix("http://").expect("http prefix");
+    let (host, path) = rest.split_once('/').expect("slash");
+    let mut stream = tokio::net::TcpStream::connect(host).await.expect("connect");
+    let req = format!("GET /{path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n");
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    stream.write_all(req.as_bytes()).await.expect("write");
+    let mut resp = Vec::new();
+    stream.read_to_end(&mut resp).await.expect("read");
+    let split = resp
+        .windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .expect("split http bytes");
+    let head = String::from_utf8_lossy(&resp[..split]);
+    let code: u16 = head
+        .lines()
+        .next()
+        .expect("status line")
+        .split_whitespace()
+        .nth(1)
+        .expect("status code")
+        .parse()
+        .expect("parse code");
+    (
+        StatusCode::from_u16(code).expect("valid code"),
+        resp[split + 4..].to_vec(),
+    )
 }
 
 async fn http_get(url: &str) -> (StatusCode, String) {
