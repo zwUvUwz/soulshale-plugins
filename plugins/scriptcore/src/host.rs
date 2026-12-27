@@ -484,13 +484,31 @@ impl SoulshaleHostBridge {
 pub fn refresh_player_cache(cache: &ScriptRuntimeCache, ctx: &Ctx<'_>, uuid: Uuid) {
     let uuid_str = format_uuid(uuid);
     let ent = ctx.entity(uuid);
-    let held = ent.slot("mainhand").ok().and_then(|s| ItemSnapshot::from_stack(&s));
-    let offhand = ent.slot("offhand").ok().and_then(|s| ItemSnapshot::from_stack(&s));
+    let held = ent
+        .slot("weapon.mainhand")
+        .ok()
+        .and_then(|s| ItemSnapshot::from_stack(&s));
+    let offhand = ent
+        .slot("weapon.offhand")
+        .ok()
+        .and_then(|s| ItemSnapshot::from_stack(&s));
     let armor = ArmorSnapshot {
-        helmet: ent.slot("head").ok().and_then(|s| ItemSnapshot::from_stack(&s)),
-        chestplate: ent.slot("chest").ok().and_then(|s| ItemSnapshot::from_stack(&s)),
-        leggings: ent.slot("legs").ok().and_then(|s| ItemSnapshot::from_stack(&s)),
-        boots: ent.slot("feet").ok().and_then(|s| ItemSnapshot::from_stack(&s)),
+        helmet: ent
+            .slot("armor.head")
+            .ok()
+            .and_then(|s| ItemSnapshot::from_stack(&s)),
+        chestplate: ent
+            .slot("armor.chest")
+            .ok()
+            .and_then(|s| ItemSnapshot::from_stack(&s)),
+        leggings: ent
+            .slot("armor.legs")
+            .ok()
+            .and_then(|s| ItemSnapshot::from_stack(&s)),
+        boots: ent
+            .slot("armor.feet")
+            .ok()
+            .and_then(|s| ItemSnapshot::from_stack(&s)),
     };
     let health = ent.health().unwrap_or(20.0);
     let max_health = ent.max_health().unwrap_or(20.0);
@@ -956,14 +974,14 @@ impl HostBridge for SoulshaleHostBridge {
         let cache = Arc::clone(&self.cache);
         with_entity_ctx(u, move |ctx, player_id| {
             let ent = ctx.entity(player_id);
-            let Ok(stack) = ent.slot("mainhand") else {
+            let Ok(stack) = ent.slot("weapon.mainhand") else {
                 return;
             };
             if stack.is_empty() {
                 return;
             }
             let _ = stack.put_data(&k, v);
-            let _ = ent.set_slot("mainhand", &stack);
+            let _ = ent.set_slot("weapon.mainhand", &stack);
             refresh_player_cache(&cache, ctx, player_id);
         });
     }
@@ -975,7 +993,7 @@ impl HostBridge for SoulshaleHostBridge {
         let take = u32::try_from(amount.max(1)).unwrap_or(1);
         with_entity_ctx(u, move |ctx, player_id| {
             let ent = ctx.entity(player_id);
-            let Ok(stack) = ent.slot("mainhand") else {
+            let Ok(stack) = ent.slot("weapon.mainhand") else {
                 return;
             };
             if stack.is_empty() {
@@ -984,10 +1002,10 @@ impl HostBridge for SoulshaleHostBridge {
             let cur = stack.count().unwrap_or(0);
             if cur <= take {
                 let _ = stack.set_count(0);
-                let _ = ent.set_slot("mainhand", &stack);
+                let _ = ent.set_slot("weapon.mainhand", &stack);
             } else {
                 let _ = stack.set_count(cur - take);
-                let _ = ent.set_slot("mainhand", &stack);
+                let _ = ent.set_slot("weapon.mainhand", &stack);
             }
         });
     }

@@ -319,10 +319,27 @@ pub fn resolve_host_placeholders(player: Option<Uuid>, text: &str) -> String {
 
 /// Converts a subset of Java `SimpleDateFormat` patterns (used by TAB's `date-format` /
 /// `time-format`) into `chrono` strftime output with optional hour offset.
+///
+/// Caches compiled strftime format strings in a small thread-safe map so recurring
+/// `%server_time_<fmt>%` placeholders on every refresh tick never re-parse patterns.
 pub fn format_java_time(java_pattern: &str, offset_hours: i64) -> String {
+    use std::sync::{Mutex, OnceLock};
+    static CACHE: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
     let now = Local::now() + Duration::hours(offset_hours);
+    if let Ok(guard) = cache.lock()
+        && let Some(cached) = guard.get(java_pattern)
+    {
+        return now.format(cached).to_string();
+    }
     let strftime = java_pattern_to_strftime(java_pattern);
-    now.format(&strftime).to_string()
+    let rendered = now.format(&strftime).to_string();
+    if let Ok(mut guard) = cache.lock()
+        && guard.len() < 128
+    {
+        guard.insert(java_pattern.to_owned(), strftime);
+    }
+    rendered
 }
 
 /// Translates common Java `SimpleDateFormat` tokens (`yyyy`, `yy`, `YY`, `MMMM`, `MMM`,

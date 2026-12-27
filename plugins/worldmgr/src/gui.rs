@@ -924,7 +924,9 @@ pub fn register_gui_events(load: &mut Load<WorldMgr, Concurrent>) -> Result<()> 
         Ok(())
     })?;
 
-    load.on::<event::InventoryClose>().handle(|plugin, _ctx, e| {
+    load.on::<event::InventoryClose>()
+        .skip_own()
+        .handle(|plugin, _ctx, e| {
         plugin
             .state
             .gui_menus

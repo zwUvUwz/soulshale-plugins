@@ -151,6 +151,7 @@ pub fn register_events(load: &mut Load<StealthFilter, soulshale_plugin::Concurre
     })?;
 
     load.on::<event::InventoryClose>()
+        .skip_own()
         .handle(|plugin, _ctx, e| {
             plugin
                 .gui_menus

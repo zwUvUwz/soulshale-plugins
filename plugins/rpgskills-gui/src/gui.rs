@@ -966,7 +966,9 @@ pub fn register_events(load: &mut Load<crate::RpgSkillsGui, Concurrent>) -> Resu
         Ok(())
     })?;
 
-    load.on::<event::InventoryClose>().handle(|plugin, _ctx, e| {
+    load.on::<event::InventoryClose>()
+        .skip_own()
+        .handle(|plugin, _ctx, e| {
         let _ = plugin
             .state
             .sessions

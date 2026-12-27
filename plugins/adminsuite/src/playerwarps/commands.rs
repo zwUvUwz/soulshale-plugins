@@ -979,7 +979,7 @@ fn cmd_seticon(
             mat.to_ascii_uppercase()
         }
     } else if let Sender::Player(uuid) = inv.sender() {
-        match ctx.player(uuid).entity().slot("mainhand") {
+        match ctx.player(uuid).entity().slot("weapon.mainhand") {
             Ok(stack) if !stack.is_empty() => stack
                 .kind()
                 .ok()

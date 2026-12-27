@@ -9,8 +9,8 @@
 //! - `/mmoedit <player> <skill> <lvl>`
 //! - `/party <create|join|leave|invite|kick|info|chat|list>`
 //! - Individual skill commands: `/mining`, `/woodcutting`, `/herbalism`, `/excavation`,
-//!   `/fishing`, `/swords`, `/axes`, `/archery`, `/unarmed`, `/acrobatics`, `/repair`,
-//!   `/alchemy`, `/taming`
+//!   `/fishing`, `/swords`, `/axes`, `/archery`, `/unarmed`, `/acrobatics`, `/mcrepair`
+//!   (plus `/rpg repair` to avoid colliding with `adminsuite`'s `/repair`), `/alchemy`, `/taming`
 
 use abi_support::i18n::I18n;
 use soulshale_plugin::prelude::*;
@@ -69,7 +69,6 @@ pub fn register_commands(load: &mut Load<RpgSkills, soulshale_plugin::Concurrent
         ("archery", cmd_skill_info),
         ("unarmed", cmd_skill_info),
         ("acrobatics", cmd_skill_info),
-        ("repair", cmd_skill_info),
         ("mcrepair", cmd_skill_info),
         ("alchemy", cmd_skill_info),
         ("taming", cmd_skill_info),
@@ -234,6 +233,16 @@ fn cmd_mcmmo(plugin: &RpgSkills, _ctx: &Ctx<'_>, inv: &Invocation<'_>) -> Result
                     &[("version", env!("CARGO_PKG_VERSION")), ("users", &users), ("retro", &retro)],
                 ),
             );
+        }
+        other if SkillType::parse(other).is_some() => {
+            if let Some(uuid) = sender_uuid(inv)
+                && let Some(skill) = SkillType::parse(other)
+            {
+                send_skill_info(plugin, inv, uuid, skill);
+            } else {
+                reply(inv, &i18n.raw("errors.players_only"));
+                return Ok(0);
+            }
         }
         _ => {
             for key in [
@@ -752,18 +761,8 @@ fn party_err_msg(i18n: &I18n, err: PartyError) -> String {
     i18n.raw(key)
 }
 
-fn cmd_skill_info(plugin: &RpgSkills, _ctx: &Ctx<'_>, inv: &Invocation<'_>) -> Result<i32> {
+fn send_skill_info(plugin: &RpgSkills, inv: &Invocation<'_>, uuid: Uuid, skill: SkillType) {
     let i18n = &plugin.i18n;
-    let Some(uuid) = sender_uuid(inv) else {
-        reply(inv, &i18n.raw("errors.players_only"));
-        return Ok(0);
-    };
-    let raw_cmd = inv.line().trim().trim_start_matches('/');
-    let cmd_name = raw_cmd.split_whitespace().next().unwrap_or("mining");
-    let Some(skill) = SkillType::parse(cmd_name) else {
-        reply(inv, &i18n.get("errors.unknown_skill", &[("skill", cmd_name)]));
-        return Ok(0);
-    };
     let cfg = plugin.engine.config();
     let lvl = plugin.engine.get_skill_level(uuid, skill);
     let xp = plugin.engine.get_skill_xp(uuid, skill);
@@ -793,6 +792,26 @@ fn cmd_skill_info(plugin: &RpgSkills, _ctx: &Ctx<'_>, inv: &Invocation<'_>) -> R
         let chance = format!("{:.1}", cfg.bonus_drop_chance(skill, lvl, "stone"));
         reply(inv, &i18n.get("cmd.skill.double_drop", &[("chance", &chance)]));
     }
+}
+
+fn cmd_skill_info(plugin: &RpgSkills, _ctx: &Ctx<'_>, inv: &Invocation<'_>) -> Result<i32> {
+    let i18n = &plugin.i18n;
+    let Some(uuid) = sender_uuid(inv) else {
+        reply(inv, &i18n.raw("errors.players_only"));
+        return Ok(0);
+    };
+    let raw_cmd = inv.line().trim().trim_start_matches('/');
+    let cmd_name = raw_cmd.split_whitespace().next().unwrap_or("mining");
+    let normalized = if cmd_name.eq_ignore_ascii_case("mcrepair") {
+        "repair"
+    } else {
+        cmd_name
+    };
+    let Some(skill) = SkillType::parse(normalized) else {
+        reply(inv, &i18n.get("errors.unknown_skill", &[("skill", cmd_name)]));
+        return Ok(0);
+    };
+    send_skill_info(plugin, inv, uuid, skill);
     Ok(1)
 }
 

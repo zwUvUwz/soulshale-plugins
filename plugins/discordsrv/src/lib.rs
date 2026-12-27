@@ -39,6 +39,26 @@ fn std_uuid_str(raw: Uuid) -> String {
         .to_string()
 }
 
+fn player_world_name(raw: Uuid) -> String {
+    let Ok(pos) = Player::new(raw).position() else {
+        return "world".to_owned();
+    };
+    let mut name = String::new();
+    let _ = World(pos.world).info(|info| {
+        // SAFETY: `info.folder` is valid for the duration of `World::info`.
+        if let Ok(folder) = unsafe { abi_support::ffi::read_str(info.folder) }
+            && !folder.is_empty()
+        {
+            name = folder.to_owned();
+        }
+    });
+    if name.is_empty() {
+        "world".to_owned()
+    } else {
+        name
+    }
+}
+
 /// Main concurrent plugin state for `discordsrv`.
 #[derive(Debug)]
 pub struct DiscordSrv {
@@ -157,6 +177,7 @@ fn register_event_handlers(load: &mut Load<DiscordSrv, soulshale_plugin::Concurr
             let username = player.name().unwrap_or_else(|_| "Player".to_owned());
             let uuid = std_uuid_str(ev.player());
             let avatar = cfg.player_avatar_url(&username, &uuid);
+            let world = player_world_name(ev.player());
             let raw_msg = extract_plain_text(ev.message());
             let death_msg = if raw_msg.is_empty() {
                 format!("{username} died")
@@ -170,7 +191,7 @@ fn register_event_handlers(load: &mut Load<DiscordSrv, soulshale_plugin::Concurr
                     ("%username%", &username),
                     ("%displayname%", &username),
                     ("%deathmessage%", &death_msg),
-                    ("%world%", "world"),
+                    ("%world%", &world),
                     ("%embedavatarurl%", &avatar),
                 ],
             );
@@ -190,6 +211,7 @@ fn register_event_handlers(load: &mut Load<DiscordSrv, soulshale_plugin::Concurr
             let username = player.name().unwrap_or_else(|_| "Player".to_owned());
             let uuid = std_uuid_str(ev.player());
             let avatar = cfg.player_avatar_url(&username, &uuid);
+            let world = player_world_name(ev.player());
             let ann = extract_plain_text(ev.message());
             let title = if ann.is_empty() { adv_key } else { &ann };
             plugin.send_template_event(
@@ -199,7 +221,7 @@ fn register_event_handlers(load: &mut Load<DiscordSrv, soulshale_plugin::Concurr
                     ("%username%", &username),
                     ("%displayname%", &username),
                     ("%achievement%", title),
-                    ("%world%", "world"),
+                    ("%world%", &world),
                     ("%embedavatarurl%", &avatar),
                 ],
             );
@@ -217,7 +239,8 @@ fn register_event_handlers(load: &mut Load<DiscordSrv, soulshale_plugin::Concurr
                 return Ok(());
             };
             let username = ev.name();
-            let formatted = cfg.format_mc_to_discord(username, username, None, "world", ev.text());
+            let world = player_world_name(ev.player());
+            let formatted = cfg.format_mc_to_discord(username, username, None, &world, ev.text());
             let _ = plugin.bridge.send_plain(channel_id.to_owned(), formatted);
             Ok(())
         })?;

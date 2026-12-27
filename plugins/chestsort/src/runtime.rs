@@ -641,7 +641,9 @@ fn maybe_send_hint(state: &RuntimeState, bundle: &LoadedBundle, player: Uuid, en
 /// Registers all event handlers for `chestsort`.
 pub fn register_events(load: &mut Load<crate::ChestSort, Concurrent>) -> Result<()> {
     // 1. Auto-sort on container open (when sort-time is open or both) + first-use hint.
-    load.on::<event::InventoryOpen>().handle(|plugin, ctx, e| {
+    load.on::<event::InventoryOpen>()
+        .skip_own()
+        .handle(|plugin, ctx, e| {
         if e.flags() & menu_flag::PLUGIN != 0 {
             return Ok(());
         }
@@ -766,7 +768,9 @@ pub fn register_events(load: &mut Load<crate::ChestSort, Concurrent>) -> Result<
     })?;
 
     // 3. Auto-sort on close + Settings GUI cleanup.
-    load.on::<event::InventoryClose>().handle(|plugin, ctx, e| {
+    load.on::<event::InventoryClose>()
+        .skip_own()
+        .handle(|plugin, ctx, e| {
         let player = e.player();
         if e.flags() & menu_flag::PLUGIN != 0 {
             let _ = plugin.state.sessions.close_if_container(player, e.container());

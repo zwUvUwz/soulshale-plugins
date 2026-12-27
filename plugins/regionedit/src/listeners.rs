@@ -210,7 +210,7 @@ pub fn register_listeners(load: &mut Load<RegionEdit, soulshale_plugin::Concurre
             if !has_any_perm(player, &[PERM_WAND, PERM_WILDCARD]) {
                 return Ok(());
             }
-            if let Ok(held) = ctx.player(p).slot("mainhand")
+            if let Ok(held) = ctx.player(p).slot("weapon.mainhand")
                 && matches_item_stack(&held, &rt.config.wand_item)
             {
                 ev.cancel();

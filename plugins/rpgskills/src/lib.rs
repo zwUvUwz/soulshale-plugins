@@ -259,7 +259,7 @@ mod tests {
 
     #[test]
     fn real_lab_mcmmo_configs_and_users_readonly() {
-        let lab_dir = Path::new(r"test_fixtures/plugins\mcMMO");
+        let lab_dir = Path::new(r"test_fixtures/plugins/mcMMO");
         if !lab_dir.join("flatfile").join("mcmmo.users").is_file() {
             return;
         }

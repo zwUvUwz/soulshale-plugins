@@ -178,7 +178,7 @@ fn message_formatting_and_embed_rendering() {
     assert!(dc_msg.contains("reply Alex"));
     assert!(dc_msg.contains("hello"));
 
-    // Verify Server Vietnamese defaults & lifecycle embeds (no HTTP 400 empty/invalid fields).
+    // Verify ExampleServer Vietnamese defaults & lifecycle embeds (no HTTP 400 empty/invalid fields).
     assert!(cfg.messages.server_startup_message.contains("Máy chủ đã khởi động"));
     assert!(cfg.messages.server_shutdown_message.contains("Máy chủ đã dừng"));
     assert!(cfg.messages.join_message.author_name.contains("đã tham gia máy chủ"));
@@ -229,7 +229,7 @@ fn gateway_payload_parsing() {
                 "bot": false
             },
             "member": {
-                "nick": "DemoMC"
+                "nick": "AlexMC"
             },
             "referenced_message": {
                 "author": {
@@ -246,7 +246,7 @@ fn gateway_payload_parsing() {
 
     let msg = parse_message_create(&payload.d).expect("valid message create");
     assert_eq!(msg.channel_id, "111111111111111111");
-    assert_eq!(msg.author_display_name, "DemoMC");
+    assert_eq!(msg.author_display_name, "AlexMC");
     assert_eq!(msg.author_username, "alex");
     assert!(!msg.author_is_bot);
     assert_eq!(msg.content, "hello server");

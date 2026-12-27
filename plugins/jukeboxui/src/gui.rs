@@ -497,7 +497,9 @@ pub fn register_events(load: &mut Load<crate::JukeBoxUi, Concurrent>) -> Result<
         Ok(())
     })?;
 
-    load.on::<event::InventoryClose>().handle(|plugin, _ctx, e| {
+    load.on::<event::InventoryClose>()
+        .skip_own()
+        .handle(|plugin, _ctx, e| {
         let player = e.player();
         let _ = plugin.state.sessions.close_if_container(player, e.container());
         Ok(())

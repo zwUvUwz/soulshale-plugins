@@ -382,10 +382,19 @@ async fn handle_ws(mut socket: WebSocket, engine: Arc<PermEngine>, actor_name: S
         "revision": engine.revision(),
         "actor": actor_name
     });
-    let _ = socket.send(Message::Text(hello.to_string())).await;
+    if socket.send(Message::Text(hello.to_string())).await.is_err() {
+        return;
+    }
+    let mut ping_interval = tokio::time::interval(std::time::Duration::from_secs(30));
+    ping_interval.tick().await;
 
     loop {
         tokio::select! {
+            _ = ping_interval.tick() => {
+                if socket.send(Message::Ping(Vec::new())).await.is_err() {
+                    break;
+                }
+            }
             evt = rx.recv() => {
                 match evt {
                     Ok(ev) => {

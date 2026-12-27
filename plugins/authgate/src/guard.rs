@@ -154,6 +154,18 @@ pub fn register_handlers(load: &mut Load<AuthGate, soulshale_plugin::Concurrent>
             Ok(())
         })?;
 
+    // Clean up any dangling pre-join Configuration hold if a socket drops before finishing login.
+    load.on::<event::PlayerConnectionClose>()
+        .priority(Priority::MONITOR)
+        .handle(|plugin, _ctx, ev| {
+            let uuid = std_uuid(ev.player());
+            for pending in plugin.sessions().take_pending_configure_by_uuid(uuid) {
+                let _ = soulshale_plugin::raw::network::release_configuration(pending.connection);
+            }
+            plugin.sessions().remove(uuid);
+            Ok(())
+        })?;
+
     // Freeze movement (allow looking around, block XYZ translation).
     load.on::<event::PlayerMove>()
         .priority(Priority::LOWEST)

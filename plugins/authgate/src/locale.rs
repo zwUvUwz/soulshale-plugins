@@ -163,12 +163,52 @@ const DEFAULT_MESSAGES: &[(&str, &str)] = &[
         "<green>Reset password for <yellow>{target}</yellow> successfully (algorithm: {algorithm}).</green>",
     ),
     (
+        "admin.resetpassword-flag-success",
+        "<green>Reset account <yellow>{target}</yellow>. Player must create a new password via dialog on reconnect.</green>",
+    ),
+    (
         "admin.resetpassword-kicked",
         "<yellow>Your password was reset by an administrator. Please log in with your new password.</yellow>",
     ),
     (
         "admin.unregistered-kicked",
         "<red>Your account was unregistered by an administrator. Please reconnect to register again.</red>",
+    ),
+    (
+        "dialog.error.db-connect",
+        "A database connection error occurred. Please try reconnecting.",
+    ),
+    (
+        "dialog.error.too-many-pending",
+        "Too many players are currently logging in. Please retry shortly.",
+    ),
+    (
+        "dialog.error.server-busy",
+        "<red>Server is busy authenticating. Please try again.</red>",
+    ),
+    (
+        "dialog.error.empty-login-password",
+        "<red>Password input cannot be empty.</red>",
+    ),
+    (
+        "dialog.error.empty-register-password",
+        "<red>Password must not be blank.</red>",
+    ),
+    (
+        "dialog.error.login-data-failed",
+        "Data loading failed. Try connecting again.",
+    ),
+    (
+        "dialog.error.register-internal",
+        "Registration failed due to internal error. Try again.",
+    ),
+    (
+        "dialog.error.register-db-failed",
+        "Registration failed due to database load issues. Try again.",
+    ),
+    (
+        "general.shutdown-reload",
+        "Server is performing a reload or restarting. Please reconnect shortly.",
     ),
 ];
 

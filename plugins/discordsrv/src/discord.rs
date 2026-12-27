@@ -668,15 +668,19 @@ async fn handle_incoming_message(
     {
         match store.redeem_pending_code(trimmed, &msg.author_id) {
             Ok(Some(pending)) => {
-                let reply = format!(
-                    "Linked Discord account to Minecraft player `{}`!",
-                    pending.player_name
-                );
+                let reply = cfg
+                    .messages
+                    .discord_account_linked
+                    .replace("%name%", &pending.player_name)
+                    .replace("%displayname%", &pending.player_name)
+                    .replace("%uuid%", &pending.mc_uuid)
+                    .replace("%mention%", &format!("<@{}>", msg.author_id));
                 let payload = json!({ "content": reply });
                 post_channel_message(client, token, &msg.channel_id, &payload).await;
             }
             Ok(None) => {
-                let payload = json!({ "content": "Invalid or expired linking code." });
+                let reply = cfg.messages.unknown_code.replace("%code%", trimmed);
+                let payload = json!({ "content": reply });
                 post_channel_message(client, token, &msg.channel_id, &payload).await;
             }
             Err(e) => {
@@ -694,8 +698,12 @@ async fn handle_incoming_message(
         }
         let base_cmd = cmd.split_whitespace().next().unwrap_or("").to_lowercase();
         if cfg.console_command_blacklist.iter().any(|b| b == &base_cmd) {
+            let reply_text = cfg
+                .messages
+                .console_command_blacklisted
+                .replace("%command%", &base_cmd);
             let reply = json!({
-                "content": format!("Command `{base_cmd}` is blacklisted from Discord console.")
+                "content": reply_text
             });
             post_channel_message(client, token, &msg.channel_id, &reply).await;
             return;

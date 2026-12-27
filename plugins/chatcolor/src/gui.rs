@@ -127,7 +127,8 @@ pub fn open_gui(
     let perms = HostPermissionChecker::new(viewer);
     let active_mods = extract_modifiers(&player_data.color);
 
-    let mut menu = Menu::chest(rows, to_text(&inv_def.title));
+    let title_str = resolve_custom_color_prefix(&bundle, &inv_def.title);
+    let mut menu = Menu::chest(rows, to_text(&title_str));
     let mut slot_actions: HashMap<u32, SlotAction> = HashMap::new();
 
     // 1. Pre-fill empty slots if configured.
@@ -213,6 +214,30 @@ pub fn open_gui(
         },
     );
     Ok(())
+}
+
+/// Expands a leading ChatColor2 `%<custom-color>` prefix (with or without a closing `%`),
+/// e.g. `%iceColor Picker GUI`, `%hotHex Colors`, or `%vibrant-rainbow-gradientCustom Colors`.
+pub fn resolve_custom_color_prefix(bundle: &LoadedBundle, raw: &str) -> String {
+    if !raw.starts_with('%') {
+        return raw.to_owned();
+    }
+    let rest = &raw[1..];
+    let mut best: Option<(&str, &str)> = None;
+    for (name, color_val) in &bundle.custom_colors {
+        if rest.len() >= name.len()
+            && rest[..name.len()].eq_ignore_ascii_case(name)
+            && best.is_none_or(|(prev, _)| name.len() > prev.len())
+        {
+            best = Some((name.as_str(), color_val.as_str()));
+        }
+    }
+    if let Some((name, color_val)) = best {
+        let after = &rest[name.len()..];
+        let body = after.strip_prefix('%').unwrap_or(after);
+        return apply_color_string(body, color_val);
+    }
+    raw.to_owned()
 }
 
 fn build_gui_item(
@@ -455,13 +480,15 @@ pub fn register_events(load: &mut Load<crate::ChatColor, Concurrent>) -> Result<
         Ok(())
     })?;
 
-    load.on::<event::InventoryClose>().handle(|plugin, _ctx, e| {
-        let _ = plugin
-            .state
-            .sessions
-            .close_if_container(e.player(), e.container());
-        Ok(())
-    })?;
+    load.on::<event::InventoryClose>()
+        .skip_own()
+        .handle(|plugin, _ctx, e| {
+            let _ = plugin
+                .state
+                .sessions
+                .close_if_container(e.player(), e.container());
+            Ok(())
+        })?;
 
     load.on::<event::PlayerChat>().handle(|plugin, _ctx, e| {
         let msg = e.text();

@@ -203,7 +203,7 @@ fn handle_sellall(
 
     let bundle = state.bundle();
     if is_hand {
-        let Ok(held) = ctx.player(uuid).slot("mainhand") else {
+        let Ok(held) = ctx.player(uuid).slot("weapon.mainhand") else {
             return "&cHold an item to sell.".to_owned();
         };
         if held.is_empty() {

@@ -358,7 +358,9 @@ pub fn register_menu_events(load: &mut Load<TreeFeller, Concurrent>) -> Result<(
         Ok(())
     })?;
 
-    load.on::<event::InventoryClose>().handle(|plugin, _ctx, e| {
+    load.on::<event::InventoryClose>()
+        .skip_own()
+        .handle(|plugin, _ctx, e| {
         let _ = plugin
             .menus
             .close_if_container(e.player(), e.container());

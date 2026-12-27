@@ -933,6 +933,9 @@ fn process_sell_gui_close(
     let mut returned = 0u32;
     let mut to_return: Vec<ItemStack> = Vec::new();
     let mut read_failed = false;
+    let mut slot_totals: HashMap<&str, (u32, f64, &ShopItem)> = HashMap::new();
+    let mut sold_slots: Vec<u32> = Vec::new();
+    let air_stack = ItemStack::of("minecraft:air", 1).ok();
 
     for slot in 0..menu_size {
         if slot == info_slot {
@@ -972,26 +975,12 @@ fn process_sell_gui_close(
             TxOutcome::Ok => {
                 total_earned += payout;
                 total_sold += qty;
-                if shop_item.uses_dynamic_pricing(bundle.config.dynamic_pricing.enabled) {
-                    let _ = state.storage.adjust_dynamic_stock(
-                        &shop_item.db_key,
-                        i64::from(qty),
-                        &bundle.config.dynamic_pricing,
-                    );
-                }
-                if bundle.config.transaction_log {
-                    append_transaction_log(
-                        &bundle.transaction_log_path,
-                        &player_name,
-                        "SOLD",
-                        &shop_item.db_key,
-                        qty,
-                        payout,
-                    );
-                }
-                if let Ok(air) = ItemStack::of("minecraft:air", 1) {
-                    let _ = p_mut.set_menu_slot(slot, &air);
-                }
+                sold_slots.push(slot);
+                let agg = slot_totals
+                    .entry(shop_item.db_key.as_str())
+                    .or_insert((0, 0.0, shop_item));
+                agg.0 = agg.0.saturating_add(qty);
+                agg.1 += payout;
             }
             _ => {
                 to_return.push(stack);
@@ -999,9 +988,35 @@ fn process_sell_gui_close(
         }
     }
 
+    if let Some(ref air) = air_stack {
+        for slot in sold_slots {
+            let _ = p_mut.set_menu_slot(slot, air);
+        }
+    }
+    for (qty, payout, shop_item) in slot_totals.values() {
+        if shop_item.uses_dynamic_pricing(bundle.config.dynamic_pricing.enabled) {
+            let _ = state.storage.adjust_dynamic_stock(
+                &shop_item.db_key,
+                i64::from(*qty),
+                &bundle.config.dynamic_pricing,
+            );
+        }
+        if bundle.config.transaction_log {
+            append_transaction_log(
+                &bundle.transaction_log_path,
+                &player_name,
+                "SOLD",
+                &shop_item.db_key,
+                *qty,
+                *payout,
+            );
+        }
+    }
+
     if !to_return.is_empty() {
         // Preserve full NBT/components via SNBT when deferring returns across the tick boundary.
-        let mut return_items: Vec<(String, Option<(String, u32)>)> = Vec::new();
+        let mut return_items: Vec<(String, Option<(String, u32)>)> =
+            Vec::with_capacity(to_return.len());
         for stack in &to_return {
             let count = stack.count().unwrap_or(1).max(1);
             returned = returned.saturating_add(count);
@@ -1100,7 +1115,17 @@ pub fn register_events(load: &mut Load<crate::ShopGui, Concurrent>) -> Result<()
             let info_slot = session.data.menu_size.saturating_sub(5);
             if e.slot() >= 0 && (e.slot() as u32) == info_slot {
                 e.cancel();
-                abi_support::menu::defer_close_menu(viewer);
+                let st = Arc::clone(&plugin.state);
+                let menu_size = session.data.menu_size;
+                let cid = session.container_id;
+                abi_support::menu::defer_on_player(viewer, move |pctx| {
+                    // Process SellGUI explicitly before close_menu() because InventoryClose uses `.skip_own()`.
+                    if st.sessions.close_if_container(viewer, cid).is_some() {
+                        process_sell_gui_close(&st, pctx, viewer, menu_size);
+                    }
+                    let _ = pctx.player(viewer).close_menu();
+                    Ok(())
+                });
             }
             return Ok(());
         }
@@ -1240,7 +1265,9 @@ pub fn register_events(load: &mut Load<crate::ShopGui, Concurrent>) -> Result<()
         Ok(())
     })?;
 
-    load.on::<event::InventoryClose>().handle(|plugin, ctx, e| {
+    load.on::<event::InventoryClose>()
+        .skip_own()
+        .handle(|plugin, ctx, e| {
         let viewer = e.player();
         let Some(closed) = plugin.state.sessions.close_if_container(viewer, e.container()) else {
             return Ok(());

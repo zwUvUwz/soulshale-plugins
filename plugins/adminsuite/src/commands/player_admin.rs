@@ -1,6 +1,7 @@
 //! Player admin commands: fly, god, heal, feed, speed, gm/gamemode, nick, invsee,
-//! ender, clear, repair, hat, workbench, anvil, trash, seen, whois, playtime, afk,
-//! suicide, ptime, pweather.
+//! ender, clear, repair, hat, workbench, anvil, trash, seen, whois, afk,
+//! suicide, ptime, pweather (`/as playtime` lives in `suite.rs` so the dedicated
+//! `playtime` plugin owns `/playtime` cleanly without collision).
 
 use soulshale_plugin::abi::game_mode;
 use soulshale_plugin::abi::inventories::{Holder, holder};
@@ -32,7 +33,6 @@ pub fn register(load: &mut Load<AdminSuite, Concurrent>) -> Result<()> {
     register_alias(load, "trash", cmd_trash);
     register_alias(load, "seen", cmd_seen);
     register_alias(load, "whois", cmd_whois);
-    register_alias(load, "playtime", cmd_playtime);
     register_alias(load, "afk", cmd_afk);
     register_alias(load, "suicide", cmd_suicide);
     register_alias(load, "ptime", cmd_ptime);
@@ -67,19 +67,34 @@ pub fn cmd_fly(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &
         return;
     };
     let pm = ctx.player(target);
-    let next = !pm.may_fly().unwrap_or(false);
-    let _ = pm.set_may_fly(next);
-    if !next {
-        let _ = pm.set_flying(false);
+    if let Ok(cur) = pm.may_fly() {
+        let next = !cur;
+        let _ = pm.set_may_fly(next);
+        if !next {
+            let _ = pm.set_flying(false);
+        }
+        plugin.state.set_flying(target, next);
+        reply_msg(
+            inv,
+            &format!(
+                "&aFly mode {} for &6{name}&a.",
+                if next { "&2enabled" } else { "&cdisabled" }
+            ),
+        );
+        return;
     }
-    plugin.state.set_flying(target, next);
-    reply_msg(
-        inv,
-        &format!(
-            "&aFly mode {} for &6{name}&a.",
-            if next { "&2enabled" } else { "&cdisabled" }
-        ),
-    );
+    let st = std::sync::Arc::clone(&plugin.state);
+    let _ = scheduler::run_on(Owner::of_entity(target), 0, move |pctx| {
+        let pm = pctx.player(target);
+        let next = !pm.may_fly().unwrap_or(false);
+        let _ = pm.set_may_fly(next);
+        if !next {
+            let _ = pm.set_flying(false);
+        }
+        st.set_flying(target, next);
+        Ok(())
+    });
+    reply_msg(inv, &format!("&aToggled fly mode for &6{name}&a."));
 }
 
 pub fn cmd_god(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
@@ -110,11 +125,22 @@ pub fn cmd_heal(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args: 
         return;
     };
     let pm = ctx.player(target);
-    let max_hp = pm.max_health().unwrap_or(20.0);
-    let _ = pm.set_health(max_hp);
-    let _ = pm.set_food(20);
-    let _ = pm.set_saturation(20.0);
-    let _ = pm.set_fire_ticks(0);
+    if let Ok(max_hp) = pm.max_health() {
+        let _ = pm.set_health(max_hp);
+        let _ = pm.set_food(20);
+        let _ = pm.set_saturation(20.0);
+        let _ = pm.set_fire_ticks(0);
+    } else {
+        let _ = scheduler::run_on(Owner::of_entity(target), 0, move |pctx| {
+            let pm = pctx.player(target);
+            let max_hp = pm.max_health().unwrap_or(20.0);
+            let _ = pm.set_health(max_hp);
+            let _ = pm.set_food(20);
+            let _ = pm.set_saturation(20.0);
+            let _ = pm.set_fire_ticks(0);
+            Ok(())
+        });
+    }
     reply_msg(inv, &format!("&aHealed &6{name}&a."));
 }
 
@@ -127,9 +153,18 @@ pub fn cmd_feed(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args: 
         return;
     };
     let pm = ctx.player(target);
-    let _ = pm.set_food(20);
-    let _ = pm.set_saturation(20.0);
-    let _ = pm.set_exhaustion(0.0);
+    if pm.set_food(20).is_ok() {
+        let _ = pm.set_saturation(20.0);
+        let _ = pm.set_exhaustion(0.0);
+    } else {
+        let _ = scheduler::run_on(Owner::of_entity(target), 0, move |pctx| {
+            let pm = pctx.player(target);
+            let _ = pm.set_food(20);
+            let _ = pm.set_saturation(20.0);
+            let _ = pm.set_exhaustion(0.0);
+            Ok(())
+        });
+    }
     reply_msg(inv, &format!("&aFed &6{name}&a."));
 }
 
@@ -161,14 +196,26 @@ pub fn cmd_speed(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args:
         uuid
     };
     let pm = ctx.player(target);
-    let is_flying = pm.flying().unwrap_or(false);
-    if is_flying {
-        let _ = pm.set_fly_speed((0.05 * (clamped / 1.0)).clamp(0.0, 1.0));
-        reply_msg(inv, &format!("&aFly speed set to &6{clamped:.1}&a."));
-    } else {
-        let _ = pm.set_walk_speed((0.1 * (clamped / 1.0)).clamp(0.0, 1.0));
-        reply_msg(inv, &format!("&aWalk speed set to &6{clamped:.1}&a."));
+    if let Ok(is_flying) = pm.flying() {
+        if is_flying {
+            let _ = pm.set_fly_speed((0.05 * (clamped / 1.0)).clamp(0.0, 1.0));
+            reply_msg(inv, &format!("&aFly speed set to &6{clamped:.1}&a."));
+        } else {
+            let _ = pm.set_walk_speed((0.1 * (clamped / 1.0)).clamp(0.0, 1.0));
+            reply_msg(inv, &format!("&aWalk speed set to &6{clamped:.1}&a."));
+        }
+        return;
     }
+    let _ = scheduler::run_on(Owner::of_entity(target), 0, move |pctx| {
+        let pm = pctx.player(target);
+        if pm.flying().unwrap_or(false) {
+            let _ = pm.set_fly_speed((0.05 * (clamped / 1.0)).clamp(0.0, 1.0));
+        } else {
+            let _ = pm.set_walk_speed((0.1 * (clamped / 1.0)).clamp(0.0, 1.0));
+        }
+        Ok(())
+    });
+    reply_msg(inv, &format!("&aSpeed set to &6{clamped:.1}&a."));
 }
 
 pub fn cmd_gamemode(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
@@ -204,7 +251,13 @@ pub fn cmd_gamemode(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, ar
         let n = Player::new(u).name().unwrap_or_else(|_| "Player".to_owned());
         (u, n)
     };
-    let _ = ctx.player(target.0).set_game_mode(i64::from(mode));
+    if ctx.player(target.0).set_game_mode(i64::from(mode)).is_err() {
+        let t_uuid = target.0;
+        let _ = scheduler::run_on(Owner::of_entity(t_uuid), 0, move |pctx| {
+            let _ = pctx.player(t_uuid).set_game_mode(i64::from(mode));
+            Ok(())
+        });
+    }
     reply_msg(
         inv,
         &format!("&aSet &6{}&a's gamemode to &e{label}&a.", target.1),
@@ -317,11 +370,28 @@ pub fn cmd_clear(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args:
     };
     let empty = ItemStack::from_handle(item_stack::EMPTY);
     let mut cleared = 0u32;
+    let mut wrong_owner = false;
     for i in 0..36 {
         let slot = format!("container.{i}");
-        if ctx.entity(target).set_slot(&slot, &empty).is_ok() {
-            cleared += 1;
+        match ctx.entity(target).set_slot(&slot, &empty) {
+            Ok(()) => cleared += 1,
+            Err(e) if e.code() == soulshale_plugin::ErrorCode::WrongOwner => {
+                wrong_owner = true;
+                break;
+            }
+            Err(_) => {}
         }
+    }
+    if wrong_owner {
+        let _ = scheduler::run_on(Owner::of_entity(target), 0, move |pctx| {
+            let empty = ItemStack::from_handle(item_stack::EMPTY);
+            for i in 0..36 {
+                let _ = pctx.entity(target).set_slot(&format!("container.{i}"), &empty);
+            }
+            Ok(())
+        });
+        reply_msg(inv, &format!("&aQueued inventory clear for &6{name}&a."));
+        return;
     }
     reply_msg(inv, &format!("&aCleared &6{name}&a's inventory ({cleared} slots)."));
 }

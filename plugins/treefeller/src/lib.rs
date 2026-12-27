@@ -481,7 +481,7 @@ fn register_events(load: &mut Load<TreeFeller, Concurrent>) -> Result<()> {
             }
 
             // Held tool lookup
-            let held = match ctx.entity(player_uuid).slot("mainhand") {
+            let held = match ctx.entity(player_uuid).slot("weapon.mainhand") {
                 Ok(h) if !h.is_empty() => h,
                 _ => return Ok(()),
             };
@@ -885,11 +885,11 @@ fn apply_tool_damage(
     {
         let _ = ctx
             .entity(player_uuid)
-            .set_slot("mainhand", &ItemStack::from_handle(abi::item_stack::EMPTY));
+            .set_slot("weapon.mainhand", &ItemStack::from_handle(abi::item_stack::EMPTY));
         return;
     }
     let _ = held.set_component("minecraft:damage", &new_damage.to_string());
-    let _ = ctx.entity(player_uuid).set_slot("mainhand", &held);
+    let _ = ctx.entity(player_uuid).set_slot("weapon.mainhand", &held);
 }
 
 soulshale_plugin::export_plugin!(concurrent TreeFeller);

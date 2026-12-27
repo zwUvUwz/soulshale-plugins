@@ -112,7 +112,9 @@ pub fn resolve_single(
         params.to_owned()
     };
     let lower_id = id.to_ascii_lowercase();
-    let val = registry.resolve_one(&lower_id, env, cfg, player, &resolved_params)?;
+    let val = registry
+        .resolve_one(&lower_id, env, cfg, player, &resolved_params)
+        .or_else(|| env.external_placeholder(&lower_id, &resolved_params, player))?;
     if !guard.no_recursion && val.contains('%') && guard.depth < guard.max_depth {
         let key = format!("{lower_id}:{resolved_params}");
         guard.active.insert(key.clone());
@@ -357,7 +359,9 @@ fn eval_token(
         return None;
     }
 
-    let value = registry.resolve_one(&lower_id, env, guard.cfg, player, params)?;
+    let value = registry
+        .resolve_one(&lower_id, env, guard.cfg, player, params)
+        .or_else(|| env.external_placeholder(&lower_id, params, player))?;
     if !guard.no_recursion && value.contains('%') {
         guard.active.insert(cycle_key.clone());
         guard.depth += 1;

@@ -543,13 +543,29 @@ pub fn start_rtp_detached(
         return false;
     }
 
-    // Verify target world exists/is loaded.
-    let Ok(target_world) = find_world_by_name(&params.world) else {
-        let _ = player.send(rt.locale.prefixed_text(
-            "Messages.NotExist",
-            &[("world", &params.world)],
-        ));
-        return false;
+    // Verify target world exists/is loaded (fall back to origin world name if an Override alias
+    // such as `world -> Overworld` points to a missing folder while `origin_world_name` exists).
+    let target_world = match find_world_by_name(&params.world) {
+        Ok(w) => w,
+        Err(_) if !params.world.eq_ignore_ascii_case(&requested_world) => {
+            match find_world_by_name(&requested_world) {
+                Ok(w) => w,
+                Err(_) => {
+                    let _ = player.send(rt.locale.prefixed_text(
+                        "Messages.NotExist",
+                        &[("world", &params.world)],
+                    ));
+                    return false;
+                }
+            }
+        }
+        Err(_) => {
+            let _ = player.send(rt.locale.prefixed_text(
+                "Messages.NotExist",
+                &[("world", &params.world)],
+            ));
+            return false;
+        }
     };
 
     // Enforce cooldown & lock-after.
@@ -697,14 +713,42 @@ pub fn start_rtp_detached(
 }
 
 /// Resolves a loaded Soulshale world by BetterRTP/folder/dimension name.
+///
+/// Supports direct `World::find`, case-insensitive `world_name` match, and fallback
+/// from common override names (`Overworld` -> `minecraft:overworld`,
+/// `Overworld_nether` -> `minecraft:the_nether`, `Overworld_the_end` -> `minecraft:the_end`)
+/// when a server's `BetterRTP/config.yml` `Overrides` points at a renamed world folder.
 pub fn find_world_by_name(name: &str) -> Result<World> {
     if let Ok(w) = World::find(name) {
         return Ok(w);
     }
     let target_lower = name.to_ascii_lowercase();
-    for w in World::all()? {
+    let loaded = World::all()?;
+    for &w in &loaded {
         if world_name(w).eq_ignore_ascii_case(&target_lower) {
             return Ok(w);
+        }
+    }
+    // Check world folder/dimension aliases (e.g. `Overworld` override when actual folder is `world`).
+    let want_dim = match target_lower.as_str() {
+        "overworld" | "world" => Some("minecraft:overworld"),
+        "overworld_nether" | "world_nether" | "nether" => Some("minecraft:the_nether"),
+        "overworld_the_end" | "world_the_end" | "the_end" | "end" => Some("minecraft:the_end"),
+        _ => None,
+    };
+    if let Some(target_dim) = want_dim {
+        for &w in &loaded {
+            let mut matched = false;
+            let _ = w.info(|info: &WorldInfo| {
+                // SAFETY: `info` is borrowed from the host for the duration of this closure.
+                let dim = unsafe { info.dimension.to_str().unwrap_or_default() };
+                if dim == target_dim {
+                    matched = true;
+                }
+            });
+            if matched {
+                return Ok(w);
+            }
         }
     }
     Err(Error::msg(format!("world not found: {name}")))

@@ -183,6 +183,7 @@ pub fn register_events(load: &mut Load<SkinBridge, soulshale_plugin::Concurrent>
     })?;
 
     load.on::<event::InventoryClose>()
+        .skip_own()
         .handle(|plugin, _ctx, e| {
             plugin
                 .gui_menus

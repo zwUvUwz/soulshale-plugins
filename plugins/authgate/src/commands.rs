@@ -67,6 +67,12 @@ pub fn register_commands(load: &mut Load<AuthGate, soulshale_plugin::Concurrent>
             Cmd::literal(alias)
                 .executes(|plugin, _ctx, inv| {
                     let rt = plugin.runtime();
+                    if let Sender::Player(raw_uuid) = inv.sender()
+                        && plugin.sessions().is_authenticated(std_uuid(raw_uuid))
+                    {
+                        inv.reply(&rt.locale.text("login.status.already-authenticated", &[]))?;
+                        return Ok(0);
+                    }
                     inv.reply(&rt.locale.text("login.reminder.chat", &[]))?;
                     Ok(0)
                 })
@@ -82,6 +88,12 @@ pub fn register_commands(load: &mut Load<AuthGate, soulshale_plugin::Concurrent>
             Cmd::literal(alias)
                 .executes(|plugin, _ctx, inv| {
                     let rt = plugin.runtime();
+                    if let Sender::Player(raw_uuid) = inv.sender()
+                        && plugin.sessions().is_authenticated(std_uuid(raw_uuid))
+                    {
+                        inv.reply(&rt.locale.text("login.status.already-authenticated", &[]))?;
+                        return Ok(0);
+                    }
                     inv.reply(&rt.locale.text("register.reminder.chat", &[]))?;
                     Ok(0)
                 })
@@ -813,10 +825,10 @@ fn handle_admin_resetpassword_flag(plugin: &AuthGate, inv: &Invocation<'_>) -> R
                 plugin.sessions().remove(online_uuid);
                 let _ = Player::new(abi_uuid(online_uuid)).kick(kick_msg);
             }
-            inv.reply(&render_text(&format!(
-                "<green>Reset account <yellow>{}</yellow>. Player must create a new password via dialog on reconnect.</green>",
-                account.username
-            )))?;
+            inv.reply(
+                &rt.locale
+                    .text("admin.resetpassword-flag-success", &[("target", &account.username)]),
+            )?;
             Ok(1)
         }
         Ok(None) => {

@@ -133,6 +133,7 @@ fn cmd_cmi(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str)
         }
         "seen" => player_admin::cmd_seen(plugin, ctx, inv, rest),
         "whois" => player_admin::cmd_whois(plugin, ctx, inv, rest),
+        "playtime" => player_admin::cmd_playtime(plugin, ctx, inv, rest),
         "homes" => essentials::cmd_homes(plugin, ctx, inv, rest),
         "warp" => essentials::cmd_warp(plugin, ctx, inv, rest),
         "warps" => essentials::cmd_warps(plugin, ctx, inv, rest),

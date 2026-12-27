@@ -257,11 +257,17 @@ pub struct MessagesConfig {
     pub server_startup_message: String,
     /// Message sent to Discord when the server stops (`DiscordChatChannelServerShutdownMessage`).
     pub server_shutdown_message: String,
+    /// DM reply when an account linking code is redeemed (`DiscordAccountLinked`).
+    pub discord_account_linked: String,
+    /// DM reply when a 4-digit linking code is invalid or expired (`UnknownCode`).
+    pub unknown_code: String,
+    /// Console channel reply when a command is blacklisted.
+    pub console_command_blacklisted: String,
     /// Embed color for server startup message (defaults to green `#00ff00`).
     pub server_startup_color: u32,
     /// Embed color for server shutdown message (defaults to red `#ff0000`).
     pub server_shutdown_color: u32,
-    /// Whether to wrap server startup/shutdown messages in embeds (matches Server DiscordSRV UX).
+    /// Whether to wrap server startup/shutdown messages in embeds (matches ExampleServer DiscordSRV UX).
     pub server_lifecycle_as_embed: bool,
 }
 
@@ -281,6 +287,9 @@ impl Default for MessagesConfig {
             discord_command_format: "&bJoin us on Discord at {INVITE}&b.".to_owned(),
             server_startup_message: ":white_check_mark: **Máy chủ đã khởi động**".to_owned(),
             server_shutdown_message: ":octagonal_sign: **Máy chủ đã dừng**".to_owned(),
+            discord_account_linked: "Tài khoản Discord của bạn đã được liên kết với %name% (%uuid%)".to_owned(),
+            unknown_code: "Mã liên kết không hợp lệ hoặc đã hết hạn, vui lòng thử lại.".to_owned(),
+            console_command_blacklisted: "Lệnh `%command%` nằm trong danh sách cấm từ Discord console.".to_owned(),
             server_startup_color: 0x00FF00,
             server_shutdown_color: 0xFF0000,
             server_lifecycle_as_embed: true,
@@ -715,6 +724,15 @@ impl DiscordSrvConfig {
         set_str(
             &mut self.messages.server_shutdown_message,
             "DiscordChatChannelServerShutdownMessage",
+        );
+        set_str(
+            &mut self.messages.discord_account_linked,
+            "DiscordAccountLinked",
+        );
+        set_str(&mut self.messages.unknown_code, "UnknownCode");
+        set_str(
+            &mut self.messages.console_command_blacklisted,
+            "ConsoleCommandBlacklisted",
         );
 
         self.messages.join_message = EmbedTemplate::from_yaml(

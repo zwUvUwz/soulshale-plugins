@@ -186,6 +186,11 @@ impl SessionManager {
         self.pending_configure.insert(pending.connection, pending);
     }
 
+    /// Number of active pre-join Configuration-phase dialog sessions.
+    pub fn pending_configure_len(&self) -> usize {
+        self.pending_configure.len()
+    }
+
     /// Returns a cloned snapshot of the active Configuration-phase session for `connection`.
     pub fn get_pending_configure(&self, connection: u64) -> Option<PendingConfigure> {
         self.pending_configure.get(&connection).map(|e| e.value().clone())

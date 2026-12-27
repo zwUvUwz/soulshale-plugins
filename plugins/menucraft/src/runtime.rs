@@ -311,7 +311,7 @@ impl RequirementContext for LiveReqCtx<'_, '_> {
     }
 
     fn location(&self) -> Option<(String, f64, f64, f64)> {
-        let loc = self.ctx.player(self.player).location().ok()?;
+        let loc = Player::new(self.player).position().ok()?;
         let world = world_folder_name(loc.world).unwrap_or_default();
         Some((world, loc.pos.x, loc.pos.y, loc.pos.z))
     }
@@ -915,7 +915,8 @@ pub fn register_events(load: &mut Load<crate::MenuCraft, Concurrent>) -> Result<
 }
 
 /// Rewrites legacy Java plugin command prefixes inside `[player]`/`[console]` actions
-/// to their standardized Soulshale equivalents (preserving `<delay=...>` / `<chance=...>`).
+/// to their standardized Soulshale equivalents, preserving leading/inline `<delay=...>` and
+/// `<chance=...>` modifiers cleanly.
 #[must_use]
 pub fn rewrite_legacy_action_command(raw: &str) -> String {
     let trimmed = raw.trim();
@@ -926,31 +927,164 @@ pub fn rewrite_legacy_action_command(raw: &str) -> String {
             .map(|_| &trimmed[tag.len()..])
         {
             let body = rest.trim_start();
-            let body_no_slash = body.strip_prefix('/').unwrap_or(body);
-            let mapped = if let Some(after) = body_no_slash
-                .strip_prefix("chatcolor2:")
-                .or_else(|| body_no_slash.strip_prefix("CHATCOLOR2:"))
-            {
-                after.to_owned()
-            } else if let Some(after) = body_no_slash.strip_prefix("cmi ") {
-                format!("as {after}")
-            } else if body_no_slash.eq_ignore_ascii_case("cmi") {
-                "as".to_owned()
-            } else if let Some(after) = body_no_slash.strip_prefix("lp ") {
-                format!("pc {after}")
-            } else if let Some(after) = body_no_slash.strip_prefix("luckperms ") {
-                format!("pc {after}")
-            } else if let Some(after) = body_no_slash.strip_prefix("glow_color") {
-                format!("gfx color{after}")
-            } else if let Some(after) = body_no_slash.strip_prefix("glow_custom") {
-                format!("gfx gui{after}")
-            } else {
-                return raw.to_owned();
-            };
-            return format!("{tag} {mapped}");
+            let (body_no_slash, suffixes) = split_command_and_modifiers(body);
+            let mapped = rewrite_command_body(tag, body_no_slash);
+            if let Some(new_body) = mapped {
+                if suffixes.is_empty() {
+                    return format!("{tag} {new_body}");
+                }
+                return format!("{tag} {new_body}{suffixes}");
+            }
+            return raw.to_owned();
         }
     }
     raw.to_owned()
+}
+
+fn split_command_and_modifiers(body: &str) -> (&str, String) {
+    let mut base = body.strip_prefix('/').unwrap_or(body);
+    let mut mods = String::new();
+    while let Some(idx) = base.rfind('<') {
+        let tail = base[idx..].trim();
+        let lower = tail.to_ascii_lowercase();
+        if (lower.starts_with("<delay=") || lower.starts_with("<chance=")) && lower.ends_with('>') {
+            mods.insert_str(0, tail);
+            base = base[..idx].trim_end();
+        } else {
+            break;
+        }
+    }
+    (base.trim(), mods)
+}
+
+fn rewrite_command_body(tag: &str, body: &str) -> Option<String> {
+    let lower = body.to_ascii_lowercase();
+    let is_console = tag.eq_ignore_ascii_case("[console]");
+
+    // Strip legacy `chatcolor2:` namespace prefix first.
+    if lower.starts_with("chatcolor2:") {
+        let after = &body["chatcolor2:".len()..];
+        let after_l = after.to_ascii_lowercase();
+        if after_l == "chatcolor" || after_l == "chatcolor gui" || after_l == "chatcolor menu" {
+            return Some("chatcolor gui".to_owned());
+        }
+        if let Some(rest) = after.strip_prefix("chatcolor ").or_else(|| after.strip_prefix("CHATCOLOR ")) {
+            let trimmed = rest.trim();
+            if trimmed.eq_ignore_ascii_case("clear")
+                || trimmed.eq_ignore_ascii_case("gui")
+                || trimmed.eq_ignore_ascii_case("menu")
+            {
+                return Some(format!("chatcolor {trimmed}"));
+            }
+            // Legacy `chatcolor2:chatcolor %player_name% %preset-name` -> `chatcolor custom <preset-name>`
+            let parts: Vec<&str> = trimmed.split_whitespace().collect();
+            if parts.len() == 2 && let Some(preset) = parts[1].strip_prefix('%') {
+                return Some(format!("chatcolor custom {preset}"));
+            }
+        }
+        return Some(after.to_owned());
+    }
+
+    // Legacy CMI & LuckPerms prefixes.
+    if let Some(after) = strip_prefix_ci(body, "cmi ") {
+        if let Some(money_rest) = strip_prefix_ci(after, "money ") {
+            return Some(format!("eco {money_rest}"));
+        }
+        return Some(format!("as {after}"));
+    }
+    if lower == "cmi" {
+        return Some("as".to_owned());
+    }
+    if let Some(after) = strip_prefix_ci(body, "lp ") {
+        return Some(format!("pc {after}"));
+    }
+    if let Some(after) = strip_prefix_ci(body, "luckperms ") {
+        return Some(format!("pc {after}"));
+    }
+
+    // Legacy TAB namespaced command -> `/sb` (scoreboard toggle) or `/tlp`.
+    if let Some(after) = strip_prefix_ci(body, "tab:tab ") {
+        if after.eq_ignore_ascii_case("scoreboard") || strip_prefix_ci(after, "scoreboard ").is_some() {
+            return Some("sb toggle".to_owned());
+        }
+        return Some(format!("tlp {after}"));
+    }
+    if lower == "tab:tab" {
+        return Some("tlp".to_owned());
+    }
+
+    // Dedicated Soulshale menu/plugin commands referenced by live DeluxeMenus YAML.
+    if let Some(after) = strip_prefix_ci(body, "fancyglow") {
+        if after.is_empty() || after.starts_with(' ') {
+            return Some(format!("gfx{after}"));
+        }
+    }
+    if let Some(after) = strip_prefix_ci(body, "glow_color") {
+        if after.is_empty() || after.starts_with(' ') {
+            return Some(format!("gfx color{after}"));
+        }
+    }
+    if let Some(after) = strip_prefix_ci(body, "glow_custom") {
+        if after.is_empty() || after.starts_with(' ') {
+            return Some(format!("gfx gui{after}"));
+        }
+    }
+    if let Some(after) = strip_prefix_ci(body, "chatcolor_custom_aesthetic") {
+        if after.is_empty() || after.starts_with(' ') {
+            return Some(format!("mc open ChatColor-Aesthetic{after}"));
+        }
+    }
+    if let Some(after) = strip_prefix_ci(body, "chatcolor_custom_environmental") {
+        if after.is_empty() || after.starts_with(' ') {
+            return Some(format!("mc open ChatColor-Environmental{after}"));
+        }
+    }
+    if let Some(after) = strip_prefix_ci(body, "chatcolor_custom_glitch") {
+        if after.is_empty() || after.starts_with(' ') {
+            return Some(format!("mc open ChatColor-Glitch{after}"));
+        }
+    }
+    if let Some(after) = strip_prefix_ci(body, "chatcolor_custom") {
+        if after.is_empty() || after.starts_with(' ') {
+            return Some(format!("mc open ChatColor-CustomMenu{after}"));
+        }
+    }
+    if let Some(after) = strip_prefix_ci(body, "chatcolor_color") {
+        if after.is_empty() || after.starts_with(' ') {
+            return Some(format!("mc open ChatColor-Minecraft{after}"));
+        }
+    }
+    if let Some(after) = strip_prefix_ci(body, "axplayerwarps") {
+        if after.is_empty() || after.starts_with(' ') {
+            return Some(format!("pw{after}"));
+        }
+    }
+    if let Some(after) = strip_prefix_ci(body, "mcmmogui") {
+        if after.is_empty() || after.starts_with(' ') {
+            return Some(format!("skills{after}"));
+        }
+    }
+    if let Some(after) = strip_prefix_ci(body, "money ") {
+        return Some(format!("eco {after}"));
+    }
+    if is_console {
+        if let Some(after) = strip_prefix_ci(body, "exp give ") {
+            return Some(format!("xp add {after} points"));
+        }
+        if let Some(after) = strip_prefix_ci(body, "tokens ") {
+            return Some(format!("points {after}"));
+        }
+    }
+
+    None
+}
+
+fn strip_prefix_ci<'a>(s: &'a str, prefix: &str) -> Option<&'a str> {
+    if s.len() >= prefix.len() && s[..prefix.len()].eq_ignore_ascii_case(prefix) {
+        Some(&s[prefix.len()..])
+    } else {
+        None
+    }
 }
 
 fn world_folder_name(handle: WorldHandle) -> Option<String> {
@@ -1073,5 +1207,65 @@ items:
         assert_eq!(map_click_kind(click::QUICK_MOVE, 0), ClickKind::ShiftLeft);
         assert_eq!(map_click_kind(click::QUICK_MOVE, 1), ClickKind::ShiftRight);
         assert_eq!(map_click_kind(click::CLONE, 2), ClickKind::Middle);
+    }
+
+    #[test]
+    fn rewrites_legacy_deluxemenus_commands_and_preserves_modifiers() {
+        assert_eq!(
+            rewrite_legacy_action_command("[player] chatcolor_custom_aesthetic<delay=20>"),
+            "[player] mc open ChatColor-Aesthetic<delay=20>"
+        );
+        assert_eq!(
+            rewrite_legacy_action_command("[player] chatcolor_color<delay=20>"),
+            "[player] mc open ChatColor-Minecraft<delay=20>"
+        );
+        assert_eq!(
+            rewrite_legacy_action_command("[player] chatcolor_custom"),
+            "[player] mc open ChatColor-CustomMenu"
+        );
+        assert_eq!(
+            rewrite_legacy_action_command("[player] chatcolor2:chatcolor %player_name% %vaporwave-aesthetic"),
+            "[player] chatcolor custom vaporwave-aesthetic"
+        );
+        assert_eq!(
+            rewrite_legacy_action_command("[player] chatcolor2:chatcolor gui"),
+            "[player] chatcolor gui"
+        );
+        assert_eq!(
+            rewrite_legacy_action_command("[console] cmi money give Steve 3000"),
+            "[console] eco give Steve 3000"
+        );
+        assert_eq!(
+            rewrite_legacy_action_command("[console] lp user Steve permission set foo true"),
+            "[console] pc user Steve permission set foo true"
+        );
+        assert_eq!(
+            rewrite_legacy_action_command("[player] tab:tab scoreboard"),
+            "[player] sb toggle"
+        );
+        assert_eq!(
+            rewrite_legacy_action_command("[player] fancyglow disable"),
+            "[player] gfx disable"
+        );
+        assert_eq!(
+            rewrite_legacy_action_command("[player] axplayerwarps"),
+            "[player] pw"
+        );
+        assert_eq!(
+            rewrite_legacy_action_command("[player] mcmmogui"),
+            "[player] skills"
+        );
+        assert_eq!(
+            rewrite_legacy_action_command("[console] exp give Steve 100"),
+            "[console] xp add Steve 100 points"
+        );
+        assert_eq!(
+            rewrite_legacy_action_command("[console] tokens give Steve 1"),
+            "[console] points give Steve 1"
+        );
+        assert_eq!(
+            rewrite_legacy_action_command("[console] money give Steve 500"),
+            "[console] eco give Steve 500"
+        );
     }
 }

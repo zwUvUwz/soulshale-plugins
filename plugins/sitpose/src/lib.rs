@@ -266,6 +266,7 @@ fn register_events(load: &mut Load<SitPose, soulshale_plugin::Concurrent>) -> Re
     // Dismount cleanup.
     load.on::<event::VehicleExit>()
         .priority(Priority::MONITOR)
+        .skip_own()
         .handle(|plugin, ctx, e| {
             let passenger = e.passenger();
             if plugin.engine.get_session(passenger).is_some() {

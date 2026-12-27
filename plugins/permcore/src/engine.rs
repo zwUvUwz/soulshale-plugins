@@ -203,6 +203,25 @@ pub enum EngineEvent {
     },
     /// New action entry written to `luckperms_actions`.
     ActionLogged(ActionEntry),
+    /// Live permission check event streamed to Web Editor Verbose subscribers.
+    Verbose {
+        /// Check timestamp in Unix epoch milliseconds.
+        ts: i64,
+        /// Subject username or UUID.
+        target: String,
+        /// Subject type (`"user"` or `"group"`).
+        target_type: String,
+        /// Permission node queried.
+        node: String,
+        /// Result (`"TRUE"`, `"FALSE"`, or `"UNDEFINED"`).
+        result: String,
+        /// Matched source holder (e.g. `"group:admin"` or `"user:..."`).
+        origin: String,
+        /// Matching processor label.
+        processor: String,
+        /// Multi-line inheritance trace text.
+        trace: String,
+    },
 }
 
 /// Callback invoked when groups/meta change so `soulshale.services::groups_changed` fires.
@@ -597,6 +616,45 @@ impl PermEngine {
     }
 
     fn dispatch_verbose(&self, subject_uuid: &str, trace: &CheckTrace) {
+        if self.events_tx.receiver_count() > 0 {
+            let target_name = self
+                .online_players
+                .get(&subject_uuid.to_ascii_lowercase())
+                .map(|r| r.value().clone())
+                .unwrap_or_else(|| short_uuid(subject_uuid).to_owned());
+            let result = match trace.result {
+                Tristate::True => "TRUE",
+                Tristate::False => "FALSE",
+                Tristate::Undefined => "UNDEFINED",
+            }
+            .to_owned();
+            let origin = if trace.source.is_empty() {
+                "server".to_owned()
+            } else {
+                trace.source.clone()
+            };
+            let processor = trace.matched_node.clone().unwrap_or_else(|| "check".to_owned());
+            let trace_text = match &trace.matched_node {
+                Some(m) => format!(
+                    "{target_name} ({}) -> {m} = {result} [{origin}] ({}us)",
+                    trace.queried_node, trace.duration_us
+                ),
+                None => format!(
+                    "{target_name} ({}) -> {result} ({}us)",
+                    trace.queried_node, trace.duration_us
+                ),
+            };
+            let _ = self.events_tx.send(EngineEvent::Verbose {
+                ts: now_epoch_secs() * 1000,
+                target: target_name,
+                target_type: "user".to_owned(),
+                node: trace.queried_node.clone(),
+                result,
+                origin,
+                processor,
+                trace: trace_text,
+            });
+        }
         for watcher in &self.verbose_watchers {
             if let Some(filter) = watcher.value() {
                 let f = filter.to_ascii_lowercase();

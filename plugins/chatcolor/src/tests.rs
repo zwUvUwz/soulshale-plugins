@@ -238,3 +238,25 @@ fn player_store_roundtrip_preserves_unknown_yaml_fields() {
 
     let _ = fs::remove_dir_all(&temp_dir);
 }
+
+#[test]
+fn resolves_custom_color_prefixes_in_gui_titles() {
+    let lab = std::path::Path::new(r"test_fixtures/plugins/ChatColor2");
+    if !lab.is_dir() {
+        return;
+    }
+    let bundle = LoadedBundle::load_from_dir(lab).expect("load ChatColor2");
+    let main_rendered = crate::gui::resolve_custom_color_prefix(&bundle, "%iceColor Picker GUI");
+    assert!(!main_rendered.contains("%ice"), "leaked %ice: {main_rendered}");
+    assert!(main_rendered.contains("&#00ffffC"), "missing ice color: {main_rendered}");
+    assert!(main_rendered.contains("&#add8e6G") && main_rendered.contains("&#00ffffU") && main_rendered.contains("&#e0ffffI"));
+
+    let hex_rendered = crate::gui::resolve_custom_color_prefix(&bundle, "%hotHex Colors");
+    assert!(!hex_rendered.contains("%hot"), "leaked %hot: {hex_rendered}");
+    assert!(hex_rendered.contains("&#ff0000H") && hex_rendered.contains("s"));
+
+    let custom_rendered =
+        crate::gui::resolve_custom_color_prefix(&bundle, "%vibrant-rainbow-gradientCustom Colors");
+    assert!(!custom_rendered.contains("%vibrant-rainbow-gradient"));
+    assert!(custom_rendered.contains("&#ff0000C") && custom_rendered.contains("s"));
+}

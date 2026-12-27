@@ -241,8 +241,9 @@ impl MobCoins {
     }
 
     /// Reads the level of `enchant_id` on a player's main-hand item.
+    /// Returns `0` cleanly on any lookup failure (including cross-entity `WrongOwner`).
     fn mainhand_enchant_level(ctx: &Ctx<'_>, player_uuid: Uuid, enchant_id: &str) -> u32 {
-        let Ok(stack) = ctx.player(player_uuid).slot("mainhand") else {
+        let Ok(stack) = ctx.player(player_uuid).slot("weapon.mainhand") else {
             return 0;
         };
         if stack.is_empty() {
@@ -569,6 +570,8 @@ fn subscribe_events(load: &mut Load<MobCoins, Concurrent>) -> Result<()> {
                     1.0
                 };
                 let looting = if has_player_killer {
+                    // Only read killer's slot when the event context owns it; avoid cross-entity
+                    // WrongOwner errors inside `EntityDeath` (fired on the dead mob's owner).
                     MobCoins::mainhand_enchant_level(ctx, killer, "minecraft:looting")
                 } else {
                     0

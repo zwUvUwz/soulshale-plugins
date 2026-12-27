@@ -17,6 +17,7 @@ use soulshale_plugin::network;
 use soulshale_plugin::prelude::*;
 use soulshale_plugin::raw;
 use soulshale_plugin::scheduler::TaskId;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use uuid::Uuid as StdUuid;
 
 use crate::AuthGate;
@@ -132,7 +133,7 @@ fn build_action_button(label: &Text, action_id: &str) -> Nbt {
 pub fn build_login_dialog(
     locale: &LocaleRegistry,
     username: &str,
-    config: &SparkLoginConfig,
+    _config: &SparkLoginConfig,
     status_message: Option<&Text>,
 ) -> Compound {
     let title = locale.text("login.dialog.title", &[("player", username)]);
@@ -140,7 +141,7 @@ pub fn build_login_dialog(
     let password_label = locale.text("login.dialog.password-label", &[("player", username)]);
     let submit_label = locale.text("login.dialog.submit-button", &[("player", username)]);
     let cancel_label = locale.text("login.dialog.cancel-button", &[("player", username)]);
-    let max_len = i32::try_from(config.registration.max_password_length.max(64)).unwrap_or(64);
+    let max_len = 64i32;
 
     let dialog = Compound::new()
         .with("type", "minecraft:multi_action")
@@ -341,7 +342,7 @@ pub fn handle_player_configure(plugin: &AuthGate, ev: &event::PlayerConfigureEve
             soulshale_plugin::error!("authgate: DB error while configuring {username}: {e}");
             let _ = send_config_disconnect(
                 connection,
-                &Text::plain("A database connection error occurred. Please try reconnecting."),
+                &rt.locale.text("dialog.error.db-connect", &[]),
             );
             return;
         }
@@ -404,6 +405,15 @@ pub fn handle_player_configure(plugin: &AuthGate, ev: &event::PlayerConfigureEve
             (PendingDialogScreen::Register, warn)
         }
     };
+
+    // Reject excess concurrent configuring sessions cleanly BEFORE holding configuration.
+    if plugin.sessions().pending_configure_len() >= MAX_PENDING_CONFIGURE {
+        let _ = send_config_disconnect(
+            connection,
+            &rt.locale.text("dialog.error.too-many-pending", &[]),
+        );
+        return;
+    }
 
     // Hold configuration BEFORE sending show_dialog so the server never finishes configuration early.
     if let Err(e) = raw::network::hold_configuration(connection) {
@@ -491,6 +501,13 @@ pub fn register_packet_listener(plugin: &AuthGate) -> Result<u64> {
                 if !sessions.try_mark_pending_busy(connection) {
                     return Ok(());
                 }
+                let Some(_permit_check) = AuthWorkerPermit::try_acquire() else {
+                    sessions.clear_pending_busy(connection);
+                    let note = rt.locale.text("dialog.error.server-busy", &[]);
+                    let dlg = build_login_dialog(&rt.locale, &pending.username, &rt.config, Some(&note));
+                    let _ = send_config_dialog(connection, &dlg);
+                    return Ok(());
+                };
                 let password = payload_text(click.payload.as_ref(), "password")
                     .unwrap_or("")
                     .to_owned();
@@ -500,6 +517,7 @@ pub fn register_packet_listener(plugin: &AuthGate) -> Result<u64> {
                 let spawned = std::thread::Builder::new()
                     .name("authgate-dialog-login".to_owned())
                     .spawn(move || {
+                        let _permit = _permit_check;
                         process_login_submit(
                             &storage_clone,
                             &sessions_clone,
@@ -516,6 +534,13 @@ pub fn register_packet_listener(plugin: &AuthGate) -> Result<u64> {
                 if !sessions.try_mark_pending_busy(connection) {
                     return Ok(());
                 }
+                let Some(_permit_check) = AuthWorkerPermit::try_acquire() else {
+                    sessions.clear_pending_busy(connection);
+                    let note = rt.locale.text("dialog.error.server-busy", &[]);
+                    let dlg = build_register_dialog(&rt.locale, &pending.username, &rt.config, Some(&note));
+                    let _ = send_config_dialog(connection, &dlg);
+                    return Ok(());
+                };
                 let password = payload_text(click.payload.as_ref(), "password")
                     .unwrap_or("")
                     .to_owned();
@@ -527,6 +552,7 @@ pub fn register_packet_listener(plugin: &AuthGate) -> Result<u64> {
                 let spawned = std::thread::Builder::new()
                     .name("authgate-dialog-register".to_owned())
                     .spawn(move || {
+                        let _permit = _permit_check;
                         process_register_submit(
                             &storage_clone,
                             &sessions_clone,
@@ -546,6 +572,33 @@ pub fn register_packet_listener(plugin: &AuthGate) -> Result<u64> {
     })
 }
 
+/// Maximum concurrent off-thread dialog auth verifications / brute-force sleeps.
+const MAX_AUTH_WORKERS: usize = 32;
+/// Maximum simultaneous pre-join Configuration-phase auth holds retained in memory.
+const MAX_PENDING_CONFIGURE: usize = 512;
+static ACTIVE_AUTH_WORKERS: AtomicUsize = AtomicUsize::new(0);
+
+struct AuthWorkerPermit;
+
+impl AuthWorkerPermit {
+    fn try_acquire() -> Option<Self> {
+        ACTIVE_AUTH_WORKERS
+            .try_update(Ordering::AcqRel, Ordering::Relaxed, |n| {
+                (n < MAX_AUTH_WORKERS).then_some(n + 1)
+            })
+            .ok()
+            .map(|_| Self)
+    }
+}
+
+impl Drop for AuthWorkerPermit {
+    fn drop(&mut self) {
+        let _ = ACTIVE_AUTH_WORKERS.try_update(Ordering::AcqRel, Ordering::Relaxed, |n| {
+            Some(n.saturating_sub(1))
+        });
+    }
+}
+
 /// Processes a Login dialog submission off the network thread (BCrypt/Argon2id + brute-force delay).
 fn process_login_submit(
     storage: &AuthStorage,
@@ -557,7 +610,7 @@ fn process_login_submit(
     let conn = pending.connection;
     if password.is_empty() {
         sessions.clear_pending_busy(conn);
-        let note = Text::mini("<red>Password input cannot be empty.</red>");
+        let note = rt.locale.text("dialog.error.empty-login-password", &[]);
         let dlg = build_login_dialog(&rt.locale, &pending.username, &rt.config, Some(&note));
         let _ = send_config_dialog(conn, &dlg);
         return;
@@ -574,7 +627,7 @@ fn process_login_submit(
             sessions.remove_pending_configure(conn);
             let _ = send_config_disconnect(
                 conn,
-                &Text::plain("Data loading failed. Try connecting again."),
+                &rt.locale.text("dialog.error.login-data-failed", &[]),
             );
             let _ = raw::network::release_configuration(conn);
             return;
@@ -668,12 +721,13 @@ fn process_login_submit(
         return;
     }
 
+    // Wait before re-showing dialog without re-acquiring a thread if connection vanished.
     let delay_ms = rt.config.security.brute_force_delay_ms;
     if delay_ms > 0 {
         std::thread::sleep(Duration::from_millis(delay_ms));
     }
 
-    // Ensure connection wasn't disconnected or timed out while sleeping.
+    // Only consume & re-show dialog if the connection is still tracked (not timed out / cancelled).
     if sessions.get_pending_configure(conn).is_none() {
         return;
     }
@@ -700,7 +754,7 @@ fn process_register_submit(
     let conn = pending.connection;
     if password.is_empty() {
         sessions.clear_pending_busy(conn);
-        let note = Text::mini("<red>Password must not be blank.</red>");
+        let note = rt.locale.text("dialog.error.empty-register-password", &[]);
         let dlg = build_register_dialog(&rt.locale, &pending.username, &rt.config, Some(&note));
         let _ = send_config_dialog(conn, &dlg);
         return;
@@ -776,7 +830,7 @@ fn process_register_submit(
             sessions.remove_pending_configure(conn);
             let _ = send_config_disconnect(
                 conn,
-                &Text::plain("Registration failed due to internal error. Try again."),
+                &rt.locale.text("dialog.error.register-internal", &[]),
             );
             let _ = raw::network::release_configuration(conn);
             return;
@@ -806,7 +860,7 @@ fn process_register_submit(
         sessions.remove_pending_configure(conn);
         let _ = send_config_disconnect(
             conn,
-            &Text::plain("Registration failed due to database load issues. Try again."),
+            &rt.locale.text("dialog.error.register-db-failed", &[]),
         );
         let _ = raw::network::release_configuration(conn);
         return;
@@ -820,13 +874,16 @@ fn process_register_submit(
         now_ms,
     );
     sessions.queue_post_join_notice(pending.uuid, "register.status.success");
-    sessions.remove_pending_configure(conn);
-    let _ = raw::network::release_configuration(conn);
+    // Release hold only if pending state still belongs to this connection (avoid double-release).
+    if sessions.remove_pending_configure(conn).is_some() {
+        let _ = raw::network::release_configuration(conn);
+    }
 }
 
 /// Disconnects all active configuring connections cleanly on plugin shutdown.
 pub fn disconnect_all_pending(plugin: &AuthGate) {
-    let reason = Text::plain("Server is performing a reload or restarting. Please reconnect shortly.");
+    let rt = plugin.runtime();
+    let reason = rt.locale.text("general.shutdown-reload", &[]);
     for pending in plugin.sessions().drain_pending_configure() {
         let _ = send_config_disconnect(pending.connection, &reason);
         let _ = raw::network::release_configuration(pending.connection);
@@ -834,21 +891,25 @@ pub fn disconnect_all_pending(plugin: &AuthGate) {
 }
 
 /// Starts a cleanup sweep that drops stale `PendingConfigure` entries whose sockets vanished
-/// or exceeded `login_timeout_seconds`.
+/// or exceeded `login_timeout_seconds` (when `login_timeout_seconds > 0`).
 pub fn start_pending_watchdog(
     sessions: Arc<crate::session::SessionManager>,
     runtime_lock: Arc<parking_lot::RwLock<Arc<crate::RuntimeSnapshot>>>,
 ) -> Result<TaskId> {
     scheduler::every(Owner::Global, 40, 40, move |_ctx| {
         let rt = Arc::clone(&*runtime_lock.read());
-        let timeout_ms = i64::try_from(rt.config.security.login_timeout_seconds.max(60))
+        let timeout_secs = rt.config.security.login_timeout_seconds;
+        if timeout_secs == 0 {
+            return Ok(());
+        }
+        let timeout_ms = i64::try_from(timeout_secs.max(60))
             .unwrap_or(60)
             .saturating_mul(1000)
             .saturating_add(5000);
         let now_ms = now_epoch_ms();
         let expired = sessions.drain_expired_pending_configure(now_ms, timeout_ms);
         for pending in expired {
-            let secs = rt.config.security.login_timeout_seconds.max(60).to_string();
+            let secs = timeout_secs.max(60).to_string();
             let _ = send_config_disconnect(
                 pending.connection,
                 &rt.locale.text("login.status.timeout", &[("seconds", &secs)]),

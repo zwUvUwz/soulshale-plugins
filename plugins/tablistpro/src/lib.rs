@@ -239,7 +239,7 @@ mod tests {
 
     #[test]
     fn parse_real_lab_tab_configs_read_only() {
-        let lab_dir = Path::new(r"test_fixtures/plugins\TAB");
+        let lab_dir = Path::new(r"test_fixtures/plugins/TAB");
         if !lab_dir.is_dir() {
             return;
         }
@@ -255,7 +255,7 @@ mod tests {
         assert!(!state.config.header_footer.designs[0].1.header.is_empty());
         assert!(!state.config.header_footer.designs[0].1.footer.is_empty());
 
-        // Note: lab run/plugins/TAB now mirrors prod server TAB config (15 groups, 7 anims,
+        // Note: lab run/plugins/TAB now mirrors prod ExampleServer TAB config (15 groups, 7 anims,
         // 1 scoreboard `environment`, 0 bossbars). Validate loaded state generically.
         assert!(
             state.groups.get_property("_DEFAULT_", "", "tabprefix").is_some()
@@ -268,7 +268,7 @@ mod tests {
 
     #[test]
     fn parse_real_prod_tab_configs_read_only() {
-        let prod_dir = Path::new(r"test_fixtures/MC server\plugins\TAB");
+        let prod_dir = Path::new(r"test_fixtures/plugins/TAB");
         if !prod_dir.is_dir() {
             return;
         }
