@@ -15,7 +15,7 @@ use crate::state::{
 };
 
 /// Root command label and aliases for `radarnav`.
-pub const ROOT_COMMANDS: &[&str] = &["rn", "radarnav", "radar", "rd"];
+pub const ROOT_COMMANDS: &[&str] = &["rn", "radarnav", "radar", "rd", "rad", "radars"];
 
 /// Registers `/rn`, `/radarnav`, `/radar`, and `/rd`.
 pub fn register_commands(load: &mut Load<RadarNavPlugin, Concurrent>) -> Result<()> {

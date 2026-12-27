@@ -103,7 +103,8 @@ pub fn register_permissions(load: &mut Load<WildRtp, soulshale_plugin::Concurren
 pub fn register_commands(load: &mut Load<WildRtp, soulshale_plugin::Concurrent>) -> Result<()> {
     type Cmd = Command<WildRtp, soulshale_plugin::Concurrent>;
 
-    for root_alias in ["wrtp", "wildrtp", "rtp", "wild"] {
+    // Register /wrtp, /wildrtp, /rtp, /wild, /betterrtp, /brtp, /randomtp, /wildtp (menucraft now reserves rtp/wild per #21).
+    for root_alias in ["wrtp", "wildrtp", "rtp", "wild", "betterrtp", "brtp", "randomtp", "wildtp"] {
         let tree = Cmd::literal(root_alias)
             .executes(|plugin, _ctx, inv| handle_self_rtp(plugin, inv, None, Vec::new(), None))
             .then(

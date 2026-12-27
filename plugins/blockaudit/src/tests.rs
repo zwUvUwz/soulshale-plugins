@@ -55,7 +55,7 @@ impl Drop for TempDirGuard {
 
 #[test]
 fn test_real_coreprotect_database_readonly() {
-    let real_db = Path::new(r"test_fixtures/plugins/CoreProtect\database.db");
+    let real_db = Path::new(r"test_fixtures/plugins\CoreProtect\database.db");
     if !real_db.is_file() {
         // Gracefully skip if running in an environment without the lab CoreProtect DB.
         return;
@@ -154,7 +154,7 @@ fn test_real_coreprotect_database_readonly() {
 
 #[test]
 fn test_real_coreprotect_config_and_language_parsing() {
-    let cp_dir = Path::new(r"test_fixtures/plugins/CoreProtect");
+    let cp_dir = Path::new(r"test_fixtures/plugins\CoreProtect");
     if !cp_dir.is_dir() {
         return;
     }

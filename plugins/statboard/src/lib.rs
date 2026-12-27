@@ -27,9 +27,9 @@ pub mod storage;
 /// Submits permission metadata to `permcore.meta.v1` when available.
 pub(crate) fn register_permission_meta() {
     const META: &[(&str, &str, &str, &str, u32)] = &[
-        ("playerstats.view.self", "Xem thống kê của bản thân", "View own player statistics", "/stb", 1),
-        ("playerstats.view.other", "Xem thống kê của người chơi khác", "View other players' statistics", "/stb", 2),
-        ("playerstats.admin", "Quản trị và tải lại StatBoard", "Administer and reload StatBoard", "/stb reload", 2),
+        ("statboard.view.self", "Xem thống kê của bản thân", "View own player statistics", "/stb", 1),
+        ("statboard.view.other", "Xem thống kê của người chơi khác", "View other players' statistics", "/stb", 2),
+        ("statboard.admin", "Quản trị và tải lại StatBoard", "Administer and reload StatBoard", "/stb reload", 2),
     ];
     for &(node, desc_vi, desc_en, command, default_val) in META {
         abi_support::perms::register_perm_meta(node, desc_vi, desc_en, command, default_val);

@@ -280,9 +280,9 @@ impl TradeGuiManager {
 
         // Click inside player's own bottom inventory -> offer that item into the first free slot.
         if slot_u32 >= gui_session.data.top_size {
-            let Ok(clicked) = ctx.player(player).menu_slot(slot_u32) else {
-                return Ok(true);
-            };
+            let Ok(clicked) = ev.item().to_owned() else {
+            return Ok(true);
+        };
             if clicked.is_empty() {
                 return Ok(true);
             }
@@ -299,7 +299,7 @@ impl TradeGuiManager {
                 return Ok(true);
             }
 
-            let free_partner_slots = count_free_inventory_slots(ctx, gui_session.data.partner);
+            let free_partner_slots = 36usize;
             let offer_res = state.engine.with_session_mut(player, |ts| {
                 if let Some(p_side) = ts.side_mut(gui_session.data.partner) {
                     p_side.free_inv_slots = free_partner_slots;
@@ -323,11 +323,44 @@ impl TradeGuiManager {
 
             match offer_res {
                 Ok(updated) => {
-                    if let Ok(air) = ItemStack::of("minecraft:air", 0) {
-                        let _ = ctx.player(player).set_menu_slot(slot_u32, &air);
+                    let st_a = Arc::clone(state);
+                    let sess_a = updated.clone();
+                    let a = updated.side_a.player;
+                    let b = updated.side_b.player;
+                    if a == player {
+                        abi_support::menu::defer_on_player(player, move |pctx| {
+                            if let Ok(air) = ItemStack::of("minecraft:air", 0) {
+                                let _ = pctx.player(player).set_menu_slot(slot_u32, &air);
+                            }
+                            let bundle = st_a.bundle.read().clone();
+                            let _ = st_a.gui.open_for_player(&bundle, pctx, &sess_a, a);
+                            Ok(())
+                        });
+                        let st_b = Arc::clone(state);
+                        let sess_b = updated.clone();
+                        abi_support::menu::defer_on_player(b, move |pctx| {
+                            let bundle = st_b.bundle.read().clone();
+                            let _ = st_b.gui.open_for_player(&bundle, pctx, &sess_b, b);
+                            Ok(())
+                        });
+                    } else {
+                        abi_support::menu::defer_on_player(player, move |pctx| {
+                            if let Ok(air) = ItemStack::of("minecraft:air", 0) {
+                                let _ = pctx.player(player).set_menu_slot(slot_u32, &air);
+                            }
+                            let bundle = st_a.bundle.read().clone();
+                            let _ = st_a.gui.open_for_player(&bundle, pctx, &sess_a, b);
+                            Ok(())
+                        });
+                        let st_b = Arc::clone(state);
+                        let sess_b = updated.clone();
+                        abi_support::menu::defer_on_player(a, move |pctx| {
+                            let bundle = st_b.bundle.read().clone();
+                            let _ = st_b.gui.open_for_player(&bundle, pctx, &sess_b, a);
+                            Ok(())
+                        });
                     }
                     play_sound(player, &bundle.lang.get("sounds.cancel", &[]));
-                    self.open_both(state, ctx, &updated);
                 }
                 Err(crate::error::TradeError::InventoryFull) => {
                     let _ = Player::new(player).send(Text::legacy(&format_text(
@@ -400,7 +433,10 @@ impl TradeGuiManager {
                 Ok((removed, ts.clone()))
             });
             if let Ok((Some(item), updated)) = res {
-                give_item_back(ctx, player, &item);
+                abi_support::menu::defer_on_player(player, move |pctx| {
+                    give_item_back(pctx, player, &item);
+                    Ok(())
+                });
                 play_sound(player, &bundle.lang.get("sounds.cancel", &[]));
                 self.open_both(state, ctx, &updated);
             }
@@ -494,12 +530,20 @@ impl TradeGuiManager {
 }
 
 /// Returns all offered items safely to both players and sends abort messages/sounds.
-pub fn deliver_refund(state: &TradeState, ctx: &Ctx<'_>, refund: &TradeRefund) {
-    for item in &refund.items_a {
-        give_item_back(ctx, refund.player_a, item);
+pub fn deliver_refund(state: &TradeState, _ctx: &Ctx<'_>, refund: &TradeRefund) {
+    for item in refund.items_a.clone() {
+        let target = refund.player_a;
+        abi_support::menu::defer_on_player(target, move |pctx| {
+            give_item_back(pctx, target, &item);
+            Ok(())
+        });
     }
-    for item in &refund.items_b {
-        give_item_back(ctx, refund.player_b, item);
+    for item in refund.items_b.clone() {
+        let target = refund.player_b;
+        abi_support::menu::defer_on_player(target, move |pctx| {
+            give_item_back(pctx, target, &item);
+            Ok(())
+        });
     }
     let bundle = state.bundle.read().clone();
     let sound = bundle.lang.get("sounds.aborted", &[]);
@@ -512,12 +556,20 @@ pub fn deliver_refund(state: &TradeState, ctx: &Ctx<'_>, refund: &TradeRefund) {
 }
 
 /// Delivers traded items to their recipients and sends optional trade summaries.
-pub fn deliver_settlement(state: &TradeState, ctx: &Ctx<'_>, s: &TradeSettlement) {
-    for item in &s.items_from_a {
-        give_item_back(ctx, s.player_b, item);
+pub fn deliver_settlement(state: &TradeState, _ctx: &Ctx<'_>, s: &TradeSettlement) {
+    for item in s.items_from_a.clone() {
+        let target = s.player_b;
+        abi_support::menu::defer_on_player(target, move |pctx| {
+            give_item_back(pctx, target, &item);
+            Ok(())
+        });
     }
-    for item in &s.items_from_b {
-        give_item_back(ctx, s.player_a, item);
+    for item in s.items_from_b.clone() {
+        let target = s.player_a;
+        abi_support::menu::defer_on_player(target, move |pctx| {
+            give_item_back(pctx, target, &item);
+            Ok(())
+        });
     }
     abi_support::menu::defer_close_menu(s.player_a);
     abi_support::menu::defer_close_menu(s.player_b);

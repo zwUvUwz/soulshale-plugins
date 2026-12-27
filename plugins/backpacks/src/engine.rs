@@ -365,7 +365,7 @@ pub fn register_events(load: &mut Load<Backpacks, Concurrent>) -> soulshale_plug
         Ok(())
     })?;
 
-    load.on::<event::PlayerInteract>().handle(|plugin, ctx, ev| {
+    load.on::<event::PlayerInteract>().handle(|plugin, _ctx, ev| {
         let item_ref = ev.item();
         let Ok(stack) = item_ref.to_owned() else {
             return Ok(());
@@ -374,13 +374,15 @@ pub fn register_events(load: &mut Load<Backpacks, Concurrent>) -> soulshale_plug
             return Ok(());
         };
         let viewer = ev.player();
-        let bundle = plugin.state.bundle();
-        if let Err(msg) = open_backpack(&plugin.state, ctx, viewer, &tag.backpack_uuid, false, 0) {
-            let _ = Player::new(viewer).send(to_text(&msg));
-        } else {
-            ev.cancel();
-            let _ = bundle;
-        }
+        ev.cancel();
+        let st = Arc::clone(&plugin.state);
+        let bp_uuid = tag.backpack_uuid;
+        abi_support::menu::defer_on_player(viewer, move |pctx| {
+            if let Err(msg) = open_backpack(&st, pctx, viewer, &bp_uuid, false, 0) {
+                let _ = Player::new(viewer).send(to_text(&msg));
+            }
+            Ok(())
+        });
         Ok(())
     })?;
 
@@ -431,20 +433,24 @@ pub fn register_events(load: &mut Load<Backpacks, Concurrent>) -> soulshale_plug
                 }
             };
             if let Some(updated) = maybe_switch {
-                let bundle = plugin.state.bundle();
-                if let Some(tier) = bundle.tier(updated.tier_id)
-                    && let Ok(container_id) =
-                        display_backpack_page(ctx, viewer, &bundle, tier, &updated)
-                {
-                    let rows = (tier.chest_page_size() / 9).clamp(1, 6);
-                    plugin.state.menus.open(
-                        viewer,
-                        container_id,
-                        "backpack",
-                        format!("minecraft:generic_9x{rows}"),
-                        (),
-                    );
-                }
+                let st = Arc::clone(&plugin.state);
+                abi_support::menu::defer_on_player(viewer, move |pctx| {
+                    let bundle = st.bundle();
+                    if let Some(tier) = bundle.tier(updated.tier_id)
+                        && let Ok(container_id) =
+                            display_backpack_page(pctx, viewer, &bundle, tier, &updated)
+                    {
+                        let rows = (tier.chest_page_size() / 9).clamp(1, 6);
+                        st.menus.open(
+                            viewer,
+                            container_id,
+                            "backpack",
+                            format!("minecraft:generic_9x{rows}"),
+                            (),
+                        );
+                    }
+                    Ok(())
+                });
             }
             return Ok(());
         }

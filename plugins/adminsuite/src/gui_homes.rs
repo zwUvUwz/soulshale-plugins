@@ -372,7 +372,7 @@ impl HomesGuiManager {
     pub fn on_click(
         &self,
         state: &Arc<AdminState>,
-        ctx: &Ctx<'_>,
+        _ctx: &Ctx<'_>,
         ev: &mut ClickEvent<'_>,
     ) -> Result<bool> {
         if ev.flags() & menu_flag::PLUGIN == 0 {
@@ -486,13 +486,12 @@ impl HomesGuiManager {
                 confirm_delete,
             } => {
                 let uuid_str = format_uuid(player);
-                if slot_u32 >= session.data.top_size {
-                    // Bottom inventory click: change home icon from clicked item!
-                    if let Ok(clicked) = ctx.player(player).menu_slot(slot_u32)
-                        && !clicked.is_empty()
-                        && let Ok(key) = clicked.kind()
-                        && let Ok(mat_id) = key.name()
-                    {
+                    if slot_u32 >= session.data.top_size {
+                        // Bottom inventory click: change home icon from clicked item!
+                        if let Ok(key) = ev.item().kind()
+                            && let Ok(mat_id) = key.name()
+                            && mat_id != "minecraft:air"
+                        {
                         let mat = mat_id
                             .strip_prefix("minecraft:")
                             .unwrap_or(&mat_id)

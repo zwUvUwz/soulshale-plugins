@@ -27,10 +27,20 @@ pub const CORE_PERMISSIONS: &[(&str, PermissionDefault)] = &[
     (PERM_ADMIN, PermissionDefault::Op),
     (PERM_RELOAD, PermissionDefault::Op),
     (PERM_OTHERS, PermissionDefault::Op),
+    ("music.random", PermissionDefault::True),
+    ("music.radio", PermissionDefault::True),
+    ("music.favorites", PermissionDefault::True),
+    ("music.particles", PermissionDefault::True),
+    ("music.play-on-join", PermissionDefault::True),
+    ("music.shuffle", PermissionDefault::True),
+    ("music.loop", PermissionDefault::True),
+    ("music.save-datas", PermissionDefault::True),
+    ("music.command.admin", PermissionDefault::Op),
+    ("music.adminItem", PermissionDefault::Op),
 ];
 
-/// Root command label and aliases.
-pub const ROOT_COMMANDS: &[&str] = &["jui", "jukeboxui", "music"];
+/// Root command label and aliases (matches JukeBox `plugin.yml`).
+pub const ROOT_COMMANDS: &[&str] = &["jui", "jukeboxui", "music", "jukebox", "adminmusic", "amusic"];
 
 /// Registers all `jukeboxui` permissions.
 pub fn register_permissions(load: &mut Load<JukeBoxUi, Concurrent>) -> Result<()> {
@@ -326,13 +336,94 @@ fn dispatch_command(state: &Arc<RuntimeState>, inv: &Invocation<'_>, raw_args: &
                 fresh.messages.len()
             )
         }
+        "favorites" | "fav" => {
+            let Sender::Player(player) = inv.sender() else {
+                return bundle
+                    .messages
+                    .get("PLAYER", "§cYou must be a player to do this command.")
+                    .to_owned();
+            };
+            if !has_perm(inv, PERM_COMMAND) {
+                return "§cYou don't have permission.".to_owned();
+            }
+            let st = Arc::clone(state);
+            if let Err(e) = scheduler::run_on(Owner::of_entity(player), 0, move |pctx| {
+                let _ = open_music_gui(&st, pctx, player, 0, true);
+                Ok(())
+            }) {
+                return format!("§cFailed to open favorites GUI: {e}");
+            }
+            String::new()
+        }
+        "random" => {
+            let Sender::Player(player) = inv.sender() else {
+                return bundle
+                    .messages
+                    .get("PLAYER", "§cYou must be a player to do this command.")
+                    .to_owned();
+            };
+            if !has_perm(inv, PERM_COMMAND) {
+                return "§cYou don't have permission.".to_owned();
+            }
+            let Some((song, res)) = state.play_random(player) else {
+                return "§cNo songs found in songs/.".to_owned();
+            };
+            match res {
+                AudioResult::Ok(()) => {
+                    let display = bundle.config.format_song_name(
+                        &song.index.to_string(),
+                        &song.title,
+                        song.author.as_deref(),
+                    );
+                    let prefix = bundle.messages.get("MUSIC_PLAYING", "§aMusic while playing:");
+                    format!("{prefix} §b{display}")
+                }
+                AudioResult::Unavailable => {
+                    "§cNoteBlockLib audio service (noteblocklib.v1) is not loaded.".to_owned()
+                }
+                AudioResult::Failed(code) => {
+                    format!("§cFailed to play {} (status {code}).", song.title)
+                }
+            }
+        }
+        "prev" | "previous" => {
+            let Sender::Player(player) = inv.sender() else {
+                return bundle
+                    .messages
+                    .get("PLAYER", "§cYou must be a player to do this command.")
+                    .to_owned();
+            };
+            if !has_perm(inv, PERM_COMMAND) {
+                return "§cYou don't have permission.".to_owned();
+            }
+            let Some((song, res)) = state.play_prev(player, false) else {
+                return "§cNo songs found in songs/.".to_owned();
+            };
+            match res {
+                AudioResult::Ok(()) => {
+                    let display = bundle.config.format_song_name(
+                        &song.index.to_string(),
+                        &song.title,
+                        song.author.as_deref(),
+                    );
+                    let prefix = bundle.messages.get("MUSIC_PLAYING", "§aMusic while playing:");
+                    format!("{prefix} §b{display}")
+                }
+                AudioResult::Unavailable => {
+                    "§cNoteBlockLib audio service (noteblocklib.v1) is not loaded.".to_owned()
+                }
+                AudioResult::Failed(code) => {
+                    format!("§cFailed to play {} (status {code}).", song.title)
+                }
+            }
+        }
         "status" => format_status(state),
         "version" | "ver" => format!(
             "§dJukeBoxUI §7(native Rust) v§f{} §7| API §f1.3 §7| Consumer: §f{}",
             env!("CARGO_PKG_VERSION"),
             noteblock::SERVICE_NOTEBLOCKLIB_V1
         ),
-        _ => "§eUsage: /music [play <song|index>|stop|pause|next|volume <0-100>|loop|shuffle|list|reload|status|version]".to_owned(),
+        _ => "§eUsage: /music [play <song|index>|stop|pause|prev|next|random|favorites|volume <0-100>|loop|shuffle|list|reload|status|version]".to_owned(),
     }
 }
 
@@ -356,8 +447,8 @@ fn format_status(state: &Arc<RuntimeState>) -> String {
 
 fn suggest_args(state: &Arc<RuntimeState>, remaining: &str) -> Vec<String> {
     let subcommands = [
-        "play", "stop", "pause", "next", "volume", "loop", "shuffle", "list", "reload", "status",
-        "version",
+        "play", "stop", "pause", "prev", "next", "random", "favorites", "volume", "loop",
+        "shuffle", "list", "reload", "status", "version",
     ];
     let parts: Vec<&str> = remaining.split_whitespace().collect();
     if parts.is_empty() || (parts.len() == 1 && !remaining.ends_with(' ')) {

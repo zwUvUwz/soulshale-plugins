@@ -92,24 +92,52 @@ impl SkinEngine {
         let fetcher = SkinFetcher::new(cfg.api_timeout_secs)?;
 
         let sr_dir = sibling_skinsrestorer_dir(data_dir);
-        let (report, recs) =
-            migrate::import_from_skinsrestorer_dir(&sr_dir, &storage, cfg.max_history_length)
+        let recs = if sr_dir.is_dir() {
+            let fp = migrate::compute_sr_dir_fingerprint(&sr_dir);
+            let stored_fp = storage
+                .get_meta("sr_import_fingerprint")
+                .ok()
+                .flatten();
+            let stats = storage.stats().unwrap_or_default();
+            let needs_import =
+                stored_fp.as_deref() != Some(fp.as_str()) || (stats.players == 0 && stats.skins == 0);
+            if needs_import {
+                let (report, recs) = migrate::import_from_skinsrestorer_dir(
+                    &sr_dir,
+                    &storage,
+                    cfg.max_history_length,
+                )
                 .unwrap_or_default();
-
-        if report.players_imported > 0
-            || report.skins_imported > 0
-            || report.uuid_cache_imported > 0
-            || report.recommendations_loaded > 0
-        {
-            soulshale_plugin::info!(
-                "skinbridge: imported from {} ({} players, {} skins, {} uuid_cache, {} recommendations)",
-                sr_dir.display(),
-                report.players_imported,
-                report.skins_imported,
-                report.uuid_cache_imported,
-                report.recommendations_loaded,
-            );
-        }
+                let _ = storage.set_meta("sr_import_fingerprint", &fp);
+                if report.players_imported > 0
+                    || report.skins_imported > 0
+                    || report.uuid_cache_imported > 0
+                    || report.recommendations_loaded > 0
+                {
+                    soulshale_plugin::info!(
+                        "skinbridge: imported from {} ({} players, {} skins, {} uuid_cache, {} recommendations)",
+                        sr_dir.display(),
+                        report.players_imported,
+                        report.skins_imported,
+                        report.uuid_cache_imported,
+                        report.recommendations_loaded,
+                    );
+                }
+                recs
+            } else {
+                let recs =
+                    migrate::load_recommendations(&sr_dir.join("recommendations.json")).unwrap_or_default();
+                soulshale_plugin::info!(
+                    "skinbridge: skipped re-import (unchanged fingerprint; {} players, {} skins, {} recommendations cached)",
+                    stats.players,
+                    stats.skins,
+                    recs.len()
+                );
+                recs
+            }
+        } else {
+            Vec::new()
+        };
 
         Ok(Self {
             data_dir: data_dir.to_path_buf(),
@@ -152,6 +180,10 @@ impl SkinEngine {
         let sr_dir = sibling_skinsrestorer_dir(&self.data_dir);
         let (report, recs) =
             migrate::import_from_skinsrestorer_dir(&sr_dir, &self.storage, cfg.max_history_length)?;
+        if sr_dir.is_dir() {
+            let fp = migrate::compute_sr_dir_fingerprint(&sr_dir);
+            let _ = self.storage.set_meta("sr_import_fingerprint", &fp);
+        }
         if !recs.is_empty() {
             *self.recommendations.write() = recs;
         }

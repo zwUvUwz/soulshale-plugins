@@ -115,6 +115,11 @@ impl RuntimeState {
         out
     }
 
+    /// Stops playback if `player` changes to a world not in `enabledWorlds`.
+    pub fn check_world_allowed(&self, world_name: &str) -> bool {
+        self.bundle().config.is_world_enabled(world_name)
+    }
+
     /// Flushes `datas.yml` to disk.
     pub fn save_datas(&self) -> std::io::Result<()> {
         let bundle = self.bundle();
@@ -135,9 +140,10 @@ impl RuntimeState {
 
     /// Starts playing `song` for `player` via `noteblocklib.v1`.
     pub fn play_song(&self, player: Uuid, song: &SongEntry) -> AudioResult<()> {
-        let volume = self.get_prefs(player).volume;
+        let prefs = self.get_prefs(player);
+        let volume = prefs.volume;
         let path_str = song.path.to_string_lossy();
-        let res = noteblock::play_song_file(player, &path_str, volume);
+        let res = noteblock::play_song_file_with_loop(player, &path_str, volume, prefs.repeat);
         if matches!(res, AudioResult::Ok(())) {
             let id = to_std_uuid(player);
             self.playback.write().insert(

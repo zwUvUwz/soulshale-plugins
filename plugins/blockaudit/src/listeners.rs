@@ -117,13 +117,13 @@ fn trigger_block_inspect(plugin: &BlockAudit, raw_player: Uuid, world_name: Stri
         match storage.inspect_block(&world_name, pos.x, pos.y, pos.z, 200) {
             Ok(rows) if rows.is_empty() => {
                 let _ = player.send(Text::legacy(&format!(
-                    "&3CoreProtect &f- No block data found at &7(x{}/y{}/z{}/{world_name})&f.",
+                    "&3BlockAudit &f- No block data found at &7(x{}/y{}/z{}/{world_name})&f.",
                     pos.x, pos.y, pos.z
                 )));
             }
             Ok(rows) => {
                 let header = format!(
-                    "&7----- &3CoreProtect &7----- &7(x{}/y{}/z{}/{world_name})",
+                    "&7----- &3BlockAudit &7----- &7(x{}/y{}/z{}/{world_name})",
                     pos.x, pos.y, pos.z
                 );
                 let lines: Vec<String> = rows
@@ -139,7 +139,7 @@ fn trigger_block_inspect(plugin: &BlockAudit, raw_player: Uuid, world_name: Stri
                 }
                 if total_pages > 1 {
                     let _ = player.send(Text::legacy(&format!(
-                        "&7----- &fPage &31/{total_pages} &7(&f/co page <n>&7)"
+                        "&7----- &fPage &31/{total_pages} &7(&f/ba page <n>&7)"
                     )));
                 }
                 pagination.insert(
@@ -152,7 +152,7 @@ fn trigger_block_inspect(plugin: &BlockAudit, raw_player: Uuid, world_name: Stri
             }
             Err(err) => {
                 let _ = player.send(Text::legacy(&format!(
-                    "&3CoreProtect &c- Inspection query failed: {err}"
+                    "&3BlockAudit &c- Inspection query failed: {err}"
                 )));
             }
         }

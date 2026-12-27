@@ -19,6 +19,8 @@ use crate::storage::{SitStore, ToggleKind};
 pub enum PoseKind {
     /// `/lay` — sleeping/lying flat on the ground.
     Lay,
+    /// `/layback` — lying flat facing upward.
+    LayBack,
     /// `/bellyflop` — swimming/prone flat pose.
     Bellyflop,
     /// `/spin` — spinning animation pose.
@@ -31,8 +33,20 @@ impl PoseKind {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Lay => "lay",
+            Self::LayBack => "layback",
             Self::Bellyflop => "bellyflop",
             Self::Spin => "spin",
+        }
+    }
+
+    /// Minecraft protocol pose ordinal for `prop::POSE`.
+    /// 0 standing, 1 fall flying, 2 sleeping, 3 swimming, 5 crouching.
+    #[must_use]
+    pub const fn protocol_pose_id(self) -> i64 {
+        match self {
+            Self::Lay | Self::LayBack => 2,
+            Self::Bellyflop => 3,
+            Self::Spin => 3,
         }
     }
 }
@@ -560,10 +574,16 @@ impl SitPoseEngine {
         }
     }
 
-    /// Ends a player's session and cleans up any live seat entity / position restore.
+    /// Ends a player's session and cleans up any live seat entity / fixed pose / position restore.
     pub fn end_session_live(&self, ctx: &Ctx<'_>, player: Uuid) -> Option<ActiveSession> {
         let session = self.end_session_in_memory(player)?;
         let cfg = self.config.read().clone();
+
+        if matches!(session.kind, SessionKind::Pose { .. } | SessionKind::Crawl { .. }) {
+            let ent = ctx.entity(player);
+            let _ = ent.set(soulshale_abi::entities::prop::POSE, &Value::Int(0));
+            let _ = ent.set(soulshale_abi::entities::prop::POSE_FIXED, &Value::Bool(false));
+        }
 
         if let Some(seat) = session.seat_entity() {
             let _ = ctx.entity(player).dismount();
@@ -579,6 +599,13 @@ impl SitPoseEngine {
         }
 
         Some(session)
+    }
+
+    /// Applies a fixed Minecraft entity pose (`prop::POSE_FIXED` + `prop::POSE`) to `player`.
+    pub fn apply_player_pose(&self, ctx: &Ctx<'_>, player: Uuid, pose_id: i64) {
+        let ent = ctx.entity(player);
+        let _ = ent.set(soulshale_abi::entities::prop::POSE_FIXED, &Value::Bool(true));
+        let _ = ent.set(soulshale_abi::entities::prop::POSE, &Value::Int(pose_id));
     }
 
     /// Spawns an invisible seat marker entity and mounts `player` on it when possible.

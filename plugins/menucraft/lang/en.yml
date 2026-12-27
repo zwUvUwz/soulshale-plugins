@@ -33,4 +33,4 @@ cmd:
   meta_add_usage: "&cUsage: /dm meta <player> <add|subtract> <key> <type> <number>"
   meta_updated: "&aUpdated meta '&e{key}&a' = &f{value} &afor &e{player}&a."
 help:
-  text: "&6&lMenuCraft &7(1:1 DeluxeMenus replacement):\n&e/dm open <menu> [player] [args...] &7- Open a menu\n&e/dm list &7- List loaded menus\n&e/dm reload [menu] &7- Reload config and menus\n&e/dm execute <player> <action> &7- Execute an action for a player\n&e/dm meta <player> <set|add|subtract|remove|show> ... &7- Manage player meta\n&e/dm dump &7- Show diagnostic summary"
+  text: "&6&lMenuCraft &7(Inventory GUI menu system):\n&e/mc open <menu> [player] [args...] &7- Open a menu\n&e/mc list &7- List loaded menus\n&e/mc reload [menu] &7- Reload config and menus\n&e/mc execute <player> <action> &7- Execute an action for a player\n&e/mc meta <player> <set|add|subtract|remove|show> ... &7- Manage player meta\n&e/mc dump &7- Show diagnostic summary"

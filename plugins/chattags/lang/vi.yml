@@ -9,7 +9,7 @@ errors:
   custom_tag_length: "&cDanh hiệu tùy chỉnh phải dài từ 1 đến 128 ký tự."
   reload_failed: "&cTải lại thất bại: {err}"
 cmd:
-  version: "&6ChatTags &fv{version} &7(Bản Rust Native 1:1 thay AlonsoTagsPro — KHÔNG ProtocolLib, KHÔNG NBTAPI)"
+  version: "&6ChatTags &fv{version} &7(Bản Rust Native cho Soulshale)"
   open_console_usage: "&cCách dùng từ console: /tags open <người_chơi>"
   list_header: "&6&lChatTags &7(Trang {page}/{total_pages}, tổng {total}):"
   badge_active: "&a[ĐANG DÙNG]"

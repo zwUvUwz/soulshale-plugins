@@ -78,7 +78,17 @@ fn build_tree(name: &str) -> Command<BlueMapPlugin, soulshale_plugin::Concurrent
     Cmd::literal(name)
         .executes(|plugin, _ctx, inv| handle_status(plugin, inv))
         .then(Cmd::literal("status").executes(|plugin, _ctx, inv| handle_status(plugin, inv)))
-        .then(Cmd::literal("version").executes(|plugin, _ctx, inv| handle_version(plugin, inv)))
+        .then(
+            Cmd::literal("help")
+                .executes(|plugin, _ctx, inv| {
+                    inv.reply(&Text::mini(&plugin.i18n.raw("cmd.help")))?;
+                    Ok(1)
+                }),
+        )
+        .then(
+            Cmd::literal("version")
+                .executes(|plugin, _ctx, inv| handle_version(plugin, inv)),
+        )
         .then(
             Cmd::literal("url")
                 .requires(PERM_VIEW)

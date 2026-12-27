@@ -146,7 +146,7 @@ pub fn register_listeners(load: &mut Load<AdminSuite, Concurrent>) -> Result<()>
         })?;
 
     // 2. Player join: record LastLoginTime / Ips, load session, apply fly/vanish/mail notify
-    load.on::<event::PlayerJoin>().handle(|plugin, ctx, ev| {
+    load.on::<event::PlayerJoin>().handle(|plugin, _ctx, ev| {
         let uuid = ev.player();
         let name = ev.name();
         let _ = plugin
@@ -165,8 +165,10 @@ pub fn register_listeners(load: &mut Load<AdminSuite, Concurrent>) -> Result<()>
         });
         if let Ok(session) = plugin.state.on_join(uuid, name, ip_addr.as_deref()) {
             if session.is_flying {
-                let pm = ctx.player(uuid);
-                let _ = pm.set_may_fly(true);
+                let _ = scheduler::run_on(Owner::of_entity(uuid), 0, move |pctx| {
+                    let _ = pctx.player(uuid).set_may_fly(true);
+                    Ok(())
+                });
             }
             if session.is_vanished {
                 ev.set_message(&Text::plain(""));
@@ -447,8 +449,15 @@ pub fn register_listeners(load: &mut Load<AdminSuite, Concurrent>) -> Result<()>
 
     // 10. Unified Chest GUI routing (Homes GUI -> Kits GUI -> PlayerWarps 9 GUIs)
     load.on::<event::InventoryClick>().handle(|plugin, ctx, ev| {
-        if plugin.state.homes_gui.on_click(&plugin.state, ctx, ev)? {
-            return Ok(());
+        let st = &plugin.state;
+        match st.homes_gui.on_click(st, ctx, ev) {
+            Ok(true) => return Ok(()),
+            Ok(false) => {}
+            Err(err) if err.code() == soulshale_plugin::ErrorCode::WrongOwner => {
+                soulshale_plugin::warn!("adminsuite: ignored WrongOwner in homes InventoryClick: {err}");
+                return Ok(());
+            }
+            Err(err) => return Err(err),
         }
         if plugin.state.kits_gui.on_click(&plugin.state, ctx, ev)? {
             return Ok(());

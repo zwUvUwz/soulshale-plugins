@@ -1,4 +1,4 @@
-//! `/minimotd [reload|about|help]` command tree and permission registration (`minimotd.admin`).
+//! `/mp` (`/motdping`, `/motd`) `[reload|about|help]` command tree and permission registration (`minimotd.admin`).
 
 use soulshale_plugin::prelude::*;
 

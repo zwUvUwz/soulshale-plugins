@@ -416,6 +416,7 @@ fn register_events(load: &mut Load<PvPControl, soulshale_plugin::Concurrent>) ->
                     ev.cancel();
                     let v_name = victim_prof.map(|p| p.row.name).unwrap_or_default();
                     let (key, repls): (&str, &[(&str, &str)]) = match reason {
+                        AttackDenyReason::GlobalDisabled => ("Global_Protection", &[]),
                         AttackDenyReason::WorldDisabled => ("World_Protection", &[]),
                         AttackDenyReason::AttackerNewbie => ("Newbie_Protection_On_Hit", &[]),
                         AttackDenyReason::VictimNewbie => {
@@ -530,7 +531,7 @@ mod tests {
 
     #[test]
     fn real_lab_pvpmanager_db_and_configs_readonly() {
-        let lab_dir = Path::new(r"test_fixtures/plugins/PvPManager");
+        let lab_dir = Path::new(r"test_fixtures/plugins\PvPManager");
         if !lab_dir.join("database.db").is_file() {
             return;
         }

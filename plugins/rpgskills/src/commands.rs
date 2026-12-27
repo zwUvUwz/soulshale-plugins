@@ -52,10 +52,13 @@ pub fn register_commands(load: &mut Load<RpgSkills, soulshale_plugin::Concurrent
         ("mctop", cmd_mctop),
         ("mcrank", cmd_mcrank),
         ("mcability", cmd_mcability),
+        ("mccooldown", cmd_mcability),
+        ("mccooldowns", cmd_mcability),
         ("addxp", cmd_addxp),
         ("addlevels", cmd_addlevels),
         ("mmoedit", cmd_mmoedit),
         ("party", cmd_party),
+        ("partychat", cmd_partychat),
         ("mining", cmd_skill_info),
         ("woodcutting", cmd_skill_info),
         ("herbalism", cmd_skill_info),
@@ -67,8 +70,23 @@ pub fn register_commands(load: &mut Load<RpgSkills, soulshale_plugin::Concurrent
         ("unarmed", cmd_skill_info),
         ("acrobatics", cmd_skill_info),
         ("repair", cmd_skill_info),
+        ("mcrepair", cmd_skill_info),
         ("alchemy", cmd_skill_info),
         ("taming", cmd_skill_info),
+        ("salvage", cmd_skill_info),
+        ("smelting", cmd_skill_info),
+        ("crossbows", cmd_skill_info),
+        ("tridents", cmd_skill_info),
+        ("maces", cmd_skill_info),
+        ("spears", cmd_skill_info),
+        ("mmopower", cmd_mmopower),
+        ("powerlevel", cmd_mmopower),
+        ("mmopowerlevel", cmd_mmopower),
+        ("inspect", cmd_mcstats),
+        ("mcinspect", cmd_mcstats),
+        ("mmoinspect", cmd_mcstats),
+        ("skillreset", cmd_skillreset),
+        ("mcrefresh", cmd_mcrefresh),
     ];
 
     for (name, handler) in defs {
@@ -775,5 +793,143 @@ fn cmd_skill_info(plugin: &RpgSkills, _ctx: &Ctx<'_>, inv: &Invocation<'_>) -> R
         let chance = format!("{:.1}", cfg.bonus_drop_chance(skill, lvl, "stone"));
         reply(inv, &i18n.get("cmd.skill.double_drop", &[("chance", &chance)]));
     }
+    Ok(1)
+}
+
+fn cmd_partychat(plugin: &RpgSkills, _ctx: &Ctx<'_>, inv: &Invocation<'_>) -> Result<i32> {
+    let i18n = &plugin.i18n;
+    let Some(uuid) = sender_uuid(inv) else {
+        reply(inv, &i18n.raw("errors.players_only"));
+        return Ok(0);
+    };
+    if plugin.engine.get_party_name(uuid).is_none() {
+        reply(inv, &i18n.raw("cmd.party.chat.not_in_party"));
+        return Ok(0);
+    }
+    let args = args_vec(inv);
+    if !args.is_empty() {
+        let msg = args.join(" ");
+        broadcast_party_chat(plugin, uuid, &msg);
+    } else {
+        let enabled = plugin.engine.toggle_party_chat(uuid);
+        let state = i18n.raw(if enabled {
+            "cmd.party.chat.on"
+        } else {
+            "cmd.party.chat.off"
+        });
+        reply(inv, &i18n.get("cmd.party.chat.toggle", &[("state", &state)]));
+    }
+    Ok(1)
+}
+
+fn cmd_mmopower(plugin: &RpgSkills, _ctx: &Ctx<'_>, inv: &Invocation<'_>) -> Result<i32> {
+    let i18n = &plugin.i18n;
+    let args = args_vec(inv);
+    let target = if let Some(name) = args.first() {
+        let Some(p) = plugin.engine.find_by_name(name) else {
+            reply(inv, &i18n.get("errors.player_not_found", &[("player", name)]));
+            return Ok(0);
+        };
+        p
+    } else {
+        let Some(uuid) = sender_uuid(inv) else {
+            reply(inv, &i18n.raw("cmd.mcstats.usage"));
+            return Ok(0);
+        };
+        let Some(p) = plugin.engine.get_profile(uuid) else {
+            reply(inv, &i18n.raw("errors.no_profile"));
+            return Ok(0);
+        };
+        p
+    };
+    let power = target.power_level();
+    let rank = plugin.engine.player_rank(target.uuid, None).unwrap_or(0);
+    reply(
+        inv,
+        &format!(
+            "§6§lPower Level: §e{} §7| §f{} §7(Rank §e#{}§7)",
+            target.username, power, rank
+        ),
+    );
+    Ok(1)
+}
+
+fn cmd_skillreset(plugin: &RpgSkills, _ctx: &Ctx<'_>, inv: &Invocation<'_>) -> Result<i32> {
+    let i18n = &plugin.i18n;
+    let args = args_vec(inv);
+    if !has_admin(inv) {
+        reply(inv, &i18n.raw("errors.no_perm"));
+        return Ok(0);
+    }
+    if args.is_empty() {
+        reply(inv, "§cUsage: /skillreset [player] <skill|all>");
+        return Ok(0);
+    }
+    let (target_profile, skill_arg) = if args.len() >= 2 {
+        let Some(p) = plugin.engine.find_by_name(&args[0]) else {
+            reply(inv, &i18n.get("errors.player_not_found", &[("player", &args[0])]));
+            return Ok(0);
+        };
+        (p, args[1].as_str())
+    } else {
+        let Some(uuid) = sender_uuid(inv) else {
+            reply(inv, "§cUsage: /skillreset <player> <skill|all>");
+            return Ok(0);
+        };
+        let Some(p) = plugin.engine.get_profile(uuid) else {
+            reply(inv, &i18n.raw("errors.no_profile"));
+            return Ok(0);
+        };
+        (p, args[0].as_str())
+    };
+    if skill_arg.eq_ignore_ascii_case("all") {
+        for s in SkillType::ALL {
+            plugin.engine.set_skill_level(target_profile.uuid, s, 0);
+        }
+        reply(inv, &format!("§aReset all skills for §e{}§a.", target_profile.username));
+        return Ok(1);
+    }
+    let Some(skill) = SkillType::parse(skill_arg) else {
+        reply(inv, &i18n.get("errors.unknown_skill", &[("skill", skill_arg)]));
+        return Ok(0);
+    };
+    plugin.engine.set_skill_level(target_profile.uuid, skill, 0);
+    reply(
+        inv,
+        &format!(
+            "§aReset §b{} §afor §e{}§a.",
+            skill.display_name(),
+            target_profile.username
+        ),
+    );
+    Ok(1)
+}
+
+fn cmd_mcrefresh(plugin: &RpgSkills, _ctx: &Ctx<'_>, inv: &Invocation<'_>) -> Result<i32> {
+    let i18n = &plugin.i18n;
+    if !has_admin(inv) {
+        reply(inv, &i18n.raw("errors.no_perm"));
+        return Ok(0);
+    }
+    let args = args_vec(inv);
+    let (target_uuid, target_name) = if let Some(name) = args.first() {
+        let Some(p) = plugin.engine.find_by_name(name) else {
+            reply(inv, &i18n.get("errors.player_not_found", &[("player", name)]));
+            return Ok(0);
+        };
+        (p.uuid, p.username)
+    } else {
+        let Some(uuid) = sender_uuid(inv) else {
+            reply(inv, "§cUsage: /mcrefresh <player>");
+            return Ok(0);
+        };
+        let name = plugin
+            .engine
+            .get_profile(uuid)
+            .map_or_else(|| "Player".to_owned(), |p| p.username);
+        (uuid, name)
+    };
+    plugin.engine.refresh_cooldowns(target_uuid);
+    reply(inv, &format!("§aRefreshed all RPG ability cooldowns for §e{target_name}§a."));
     Ok(1)
 }

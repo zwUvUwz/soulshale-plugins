@@ -469,6 +469,12 @@ impl RpgEngine {
             .is_some_and(|st| st.expires_at_ms > now_ms)
     }
 
+    /// Clears all active ability cooldowns for `uuid` (`/mcrefresh`).
+    pub fn refresh_cooldowns(&self, uuid: Uuid) {
+        let uid_str = uuid_to_dashed(uuid);
+        self.abilities.retain(|(u, _), _| u != &uid_str);
+    }
+
     /// Lists remaining cooldown seconds for all active/cooling abilities of `uuid`.
     #[must_use]
     pub fn ability_cooldowns(&self, uuid: Uuid, now_ms: i64) -> Vec<(SkillType, u64, bool)> {

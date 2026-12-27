@@ -15,7 +15,7 @@ use crate::model::{
     PlayerSkinRecord, RecommendedSkin, SkinData, SkinType, SkinVariant, UuidCacheEntry,
     decode_texture_value, make_skin_key, normalize_uuid_str, now_epoch_secs, offline_player_uuid,
 };
-use crate::storage::SkinStorage;
+use crate::storage::{ImportBatch, SkinStorage};
 
 /// Summary counts returned by [`import_from_skinsrestorer_dir`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -34,7 +34,38 @@ pub struct ImportReport {
     pub skipped: usize,
 }
 
-/// Imports all recognized data files from a `SkinsRestorer` plugin directory into `storage`.
+/// Computes a fast metadata-only fingerprint (file count, byte total, latest mtime) across
+/// `players/`, `skins/`, `cache/`, and `cooldowns/` so unchanged directories skip re-import on boot.
+pub fn compute_sr_dir_fingerprint(sr_dir: &Path) -> String {
+    let mut count: u64 = 0;
+    let mut total_bytes: u64 = 0;
+    let mut max_mtime_secs: u64 = 0;
+    for sub in ["players", "skins", "cache", "cooldowns"] {
+        let dir = sr_dir.join(sub);
+        if !dir.is_dir() {
+            continue;
+        }
+        if let Ok(entries) = fs::read_dir(&dir) {
+            for entry in entries.flatten() {
+                if let Ok(meta) = entry.metadata()
+                    && meta.is_file()
+                {
+                    count = count.saturating_add(1);
+                    total_bytes = total_bytes.saturating_add(meta.len());
+                    if let Ok(mtime) = meta.modified()
+                        && let Ok(dur) = mtime.duration_since(std::time::UNIX_EPOCH)
+                    {
+                        max_mtime_secs = max_mtime_secs.max(dur.as_secs());
+                    }
+                }
+            }
+        }
+    }
+    format!("v1:{count}:{total_bytes}:{max_mtime_secs}")
+}
+
+/// Imports all recognized data files from a `SkinsRestorer` plugin directory into `storage`
+/// inside a single SQLite write transaction (avoiding hundreds of per-file fsyncs on boot).
 pub fn import_from_skinsrestorer_dir(
     sr_dir: &Path,
     storage: &SkinStorage,
@@ -44,6 +75,8 @@ pub fn import_from_skinsrestorer_dir(
     if !sr_dir.is_dir() {
         return Ok((report, Vec::new()));
     }
+
+    let batch = storage.begin_batch()?;
 
     // 1. players/
     let players_dir = sr_dir.join("players");
@@ -55,7 +88,7 @@ pub fn import_from_skinsrestorer_dir(
             if !path.is_file() {
                 continue;
             }
-            match import_player_file(&path, storage, max_history) {
+            match import_player_file(&path, &batch, max_history) {
                 Ok(true) => report.players_imported += 1,
                 Ok(false) => {}
                 Err(_) => report.skipped += 1,
@@ -73,7 +106,7 @@ pub fn import_from_skinsrestorer_dir(
             if !path.is_file() {
                 continue;
             }
-            match import_skin_file(&path, storage) {
+            match import_skin_file(&path, &batch) {
                 Ok(true) => report.skins_imported += 1,
                 Ok(false) => {}
                 Err(_) => report.skipped += 1,
@@ -91,7 +124,7 @@ pub fn import_from_skinsrestorer_dir(
             if !path.is_file() {
                 continue;
             }
-            match import_mojang_cache_file(&path, storage) {
+            match import_mojang_cache_file(&path, &batch) {
                 Ok(true) => report.uuid_cache_imported += 1,
                 Ok(false) => {}
                 Err(_) => report.skipped += 1,
@@ -109,12 +142,14 @@ pub fn import_from_skinsrestorer_dir(
             if !path.is_file() {
                 continue;
             }
-            match import_cooldown_file(&path, storage) {
+            match import_cooldown_file(&path, &batch) {
                 Ok(n) => report.cooldowns_imported += n,
                 Err(_) => report.skipped += 1,
             }
         }
     }
+
+    batch.commit()?;
 
     // 5. recommendations.json
     let recs = load_recommendations(&sr_dir.join("recommendations.json")).unwrap_or_default();
@@ -147,7 +182,7 @@ pub fn load_recommendations(path: &Path) -> Result<Vec<RecommendedSkin>, String>
 
 fn import_player_file(
     path: &Path,
-    storage: &SkinStorage,
+    storage: &ImportBatch<'_>,
     max_history: usize,
 ) -> Result<bool, String> {
     let ext = path
@@ -247,7 +282,7 @@ fn import_player_file(
     Ok(true)
 }
 
-fn import_skin_file(path: &Path, storage: &SkinStorage) -> Result<bool, String> {
+fn import_skin_file(path: &Path, storage: &ImportBatch<'_>) -> Result<bool, String> {
     let ext = path
         .extension()
         .and_then(|e| e.to_str())
@@ -357,7 +392,7 @@ fn import_skin_file(path: &Path, storage: &SkinStorage) -> Result<bool, String> 
     Ok(true)
 }
 
-fn import_mojang_cache_file(path: &Path, storage: &SkinStorage) -> Result<bool, String> {
+fn import_mojang_cache_file(path: &Path, storage: &ImportBatch<'_>) -> Result<bool, String> {
     let ext = path
         .extension()
         .and_then(|e| e.to_str())
@@ -391,7 +426,7 @@ fn import_mojang_cache_file(path: &Path, storage: &SkinStorage) -> Result<bool, 
     Ok(true)
 }
 
-fn import_cooldown_file(path: &Path, storage: &SkinStorage) -> Result<usize, String> {
+fn import_cooldown_file(path: &Path, storage: &ImportBatch<'_>) -> Result<usize, String> {
     let ext = path
         .extension()
         .and_then(|e| e.to_str())

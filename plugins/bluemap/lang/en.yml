@@ -1,5 +1,6 @@
 prefix: "<aqua><bold>BlueMap</bold></aqua>"
 cmd:
+  help: "<aqua><bold>BlueMap Commands:</bold></aqua> <gray>/bm [status|url|maps|render [map]|pause|resume|markers list|add|remove|reload|version]</gray>"
   pause: "<yellow>BlueMap rendering paused.</yellow>"
   resume: "<green>BlueMap rendering resumed.</green>"
   version: "<aqua><bold>BlueMap</bold></aqua> <gray>(<white>{plugin_id} v{version}</white>) — 1:1 Native Soulshale WebMap</gray>"

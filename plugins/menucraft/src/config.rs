@@ -192,9 +192,26 @@ impl MenuRegistry {
     }
 
     /// Returns unique ASCII single-word command literals declared with `register_command: true`.
+    ///
+    /// Skips aliases owned by dedicated Soulshale plugins (`chatcolor`, `glowfx`, `discordsrv`,
+    /// `adminsuite`) so `menucraft` doesn't fight over `/chatcolor`, `/chatcolors`, `/glow`,
+    /// `/link`, or `/rules` at boot. (Menus remain accessible via `/dm open <menu>` and their
+    /// non-conflicting aliases like `/links`, `/eglow`, `/glowing`, etc.)
     #[must_use]
     pub fn registerable_open_commands(&self) -> Vec<String> {
-        let reserved = ["dm", "deluxemenus", "deluxemenu", "dmenu"];
+        let reserved = [
+            "dm",
+            "deluxemenus",
+            "deluxemenu",
+            "dmenu",
+            "chatcolor",
+            "chatcolors",
+            "glow",
+            "link",
+            "rules",
+            "rtp",
+            "wild",
+        ];
         let mut cmds = Vec::new();
         for menu in self.menus.values() {
             if !menu.register_command {

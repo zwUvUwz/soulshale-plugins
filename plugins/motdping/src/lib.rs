@@ -8,7 +8,7 @@
 //! - Zero-allocation hot path on Soulshale's `SERVER_LIST_PING` event for static MOTDs & favicons
 //! - Full player count customization (`max-players`, `just-x-more`, `fake-players`, `allow-exceeding-maximum`,
 //!   `disable-player-list-hover`, `hide-player-count`)
-//! - `/minimotd [reload|about|help]` gated by `minimotd.admin`
+//! - `/mp` (`/motdping`, `/motd`) `[reload|about|help]` gated by `minimotd.admin`
 
 pub mod commands;
 pub mod config;

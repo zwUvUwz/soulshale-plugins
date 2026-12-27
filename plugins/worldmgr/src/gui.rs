@@ -902,12 +902,11 @@ pub fn register_gui_events(load: &mut Load<WorldMgr, Concurrent>) -> Result<()> 
                     &[("property", &property), ("world", &world), ("value", &value)],
                 );
                 let _ = p.send(msg);
-                let _ = open_view(
-                    &plugin.state,
-                    ctx,
-                    player,
-                    GuiView::WorldEditor { world },
-                );
+                let st = Arc::clone(&plugin.state);
+                abi_support::menu::defer_on_player(player, move |pctx| {
+                    let _ = open_view(&st, pctx, player, GuiView::WorldEditor { world });
+                    Ok(())
+                });
             }
         }
         Ok(())

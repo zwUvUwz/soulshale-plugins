@@ -64,6 +64,8 @@ pub enum SlotAction {
     ClaimReward { reward_type: RewardType, id: String, page: usize },
     /// Executes a console command (replacing `%player%`).
     ConsoleCommand(String),
+    /// Executes a command as the clicking player (replacing `%player%`).
+    PlayerCommand(String),
     /// Sends a URL message in chat.
     OpenUrl { url: String, label: Option<String> },
 }
@@ -602,6 +604,16 @@ fn handle_slot_action(
             let rendered = cmd.replace("%player%", &name);
             let _ = soulshale_plugin::run_console(rendered.trim_start_matches('/'));
         }
+        SlotAction::PlayerCommand(cmd) => {
+            let std_uuid = StdUuid::from_bytes(uuid_to_bytes(viewer));
+            let name = state
+                .storage
+                .snapshot(std_uuid)
+                .map_or_else(String::new, |s| s.name);
+            let rendered = cmd.replace("%player%", &name);
+            let line = format!("/{}", rendered.trim_start_matches('/'));
+            let _ = Player::new(viewer).send(to_text(&format!("&7Run: &e{line}")));
+        }
         SlotAction::OpenUrl { url, label } => {
             let text = label.unwrap_or_else(|| url.clone());
             let _ = Player::new(viewer).send(to_text(&format!("&b{text}&7: &f{url}")));
@@ -617,6 +629,10 @@ fn action_from_def(def: &GuiItemDef) -> SlotAction {
             .command
             .clone()
             .map_or(SlotAction::None, SlotAction::ConsoleCommand),
+        "player-command" => def
+            .command
+            .clone()
+            .map_or(SlotAction::None, SlotAction::PlayerCommand),
         "open-url" => def.url.clone().map_or(SlotAction::None, |url| {
             SlotAction::OpenUrl {
                 url,

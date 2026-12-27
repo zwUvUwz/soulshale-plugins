@@ -111,37 +111,91 @@ pub fn register_events(load: &mut Load<ChunkForge, Concurrent>) -> Result<()> {
                 abi_support::menu::defer_close_menu(player);
             }
             GuiAction::SetWorldBorder(world_name) => {
-                if let Some(w) = find_world_handle(&world_name)
-                    && let Ok(border) = raw::worlds::border(ctx, w.0)
-                {
-                    let mut sel = plugin.state.selection.write();
-                    sel.world = world_name.clone();
-                    sel.center_x = border.center_x;
-                    sel.center_z = border.center_z;
-                    sel.radius_x = border.diameter * 0.5;
-                    sel.radius_z = border.diameter * 0.5;
-                    let _ = Player::new(player).send(text!(
-                        "<green>[ChunkForge] Selection set to WorldBorder of '{}' (r={:.0}).",
-                        world_name,
-                        border.diameter * 0.5
-                    ));
+                if let Some(w) = find_world_handle(&world_name) {
+                    if let Ok(border) = raw::worlds::border(ctx, w.0) {
+                        let mut sel = plugin.state.selection.write();
+                        sel.world = world_name.clone();
+                        sel.center_x = border.center_x;
+                        sel.center_z = border.center_z;
+                        sel.radius_x = border.diameter * 0.5;
+                        sel.radius_z = border.diameter * 0.5;
+                        let r_s = format!("{:.0}", border.diameter * 0.5);
+                        let msg = plugin.state.i18n.get(
+                            "gui.worldborder_set",
+                            &[("world", &world_name), ("radius", &r_s)],
+                        );
+                        let _ = Player::new(player).send(Text::mini(&msg));
+                        defer_render(session);
+                    } else {
+                        let st = Arc::clone(&plugin.state);
+                        let wn = world_name.clone();
+                        let sess = session.clone();
+                        let _ = scheduler::run_on(Owner::World(w.0), 0, move |wctx| {
+                            if let Ok(border) = raw::worlds::border(wctx, w.0) {
+                                let mut sel = st.selection.write();
+                                sel.world = wn.clone();
+                                sel.center_x = border.center_x;
+                                sel.center_z = border.center_z;
+                                sel.radius_x = border.diameter * 0.5;
+                                sel.radius_z = border.diameter * 0.5;
+                                let r_s = format!("{:.0}", border.diameter * 0.5);
+                                let msg = st.i18n.get(
+                                    "gui.worldborder_set",
+                                    &[("world", &wn), ("radius", &r_s)],
+                                );
+                                let _ = Player::new(player).send(Text::mini(&msg));
+                            }
+                            abi_support::menu::defer_on_player(player, move |pctx| {
+                                let _ = render_current_view(&st, pctx, player, &sess);
+                                Ok(())
+                            });
+                            Ok(())
+                        });
+                    }
+                } else {
+                    defer_render(session);
                 }
-                defer_render(session);
             }
             GuiAction::SetCenterSpawn(world_name) => {
-                if let Some(w) = find_world_handle(&world_name)
-                    && let Ok(spawn) = ctx.world(w.0).spawn_point()
-                {
-                    let mut sel = plugin.state.selection.write();
-                    sel.center_x = spawn.pos.x;
-                    sel.center_z = spawn.pos.z;
-                    let _ = Player::new(player).send(text!(
-                        "<green>[ChunkForge] Center set to spawn ({:.0}, {:.0}).",
-                        spawn.pos.x,
-                        spawn.pos.z
-                    ));
+                if let Some(w) = find_world_handle(&world_name) {
+                    if let Ok(spawn) = ctx.world(w.0).spawn_point() {
+                        let mut sel = plugin.state.selection.write();
+                        sel.center_x = spawn.pos.x;
+                        sel.center_z = spawn.pos.z;
+                        let cx_s = format!("{:.0}", spawn.pos.x);
+                        let cz_s = format!("{:.0}", spawn.pos.z);
+                        let msg = plugin.state.i18n.get(
+                            "gui.center_spawn",
+                            &[("cx", &cx_s), ("cz", &cz_s)],
+                        );
+                        let _ = Player::new(player).send(Text::mini(&msg));
+                        defer_render(session);
+                    } else {
+                        let st = Arc::clone(&plugin.state);
+                        let sess = session.clone();
+                        let _ = scheduler::run_on(Owner::World(w.0), 0, move |wctx| {
+                            if let Ok(spawn) = wctx.world(w.0).spawn_point() {
+                                let mut sel = st.selection.write();
+                                sel.center_x = spawn.pos.x;
+                                sel.center_z = spawn.pos.z;
+                                let cx_s = format!("{:.0}", spawn.pos.x);
+                                let cz_s = format!("{:.0}", spawn.pos.z);
+                                let msg = st.i18n.get(
+                                    "gui.center_spawn",
+                                    &[("cx", &cx_s), ("cz", &cz_s)],
+                                );
+                                let _ = Player::new(player).send(Text::mini(&msg));
+                            }
+                            abi_support::menu::defer_on_player(player, move |pctx| {
+                                let _ = render_current_view(&st, pctx, player, &sess);
+                                Ok(())
+                            });
+                            Ok(())
+                        });
+                    }
+                } else {
+                    defer_render(session);
                 }
-                defer_render(session);
             }
             GuiAction::SetCenterHere(world_name) => {
                 if let Ok(loc) = ctx.player(player).location() {
@@ -149,11 +203,13 @@ pub fn register_events(load: &mut Load<ChunkForge, Concurrent>) -> Result<()> {
                     sel.world = world_name;
                     sel.center_x = loc.pos.x;
                     sel.center_z = loc.pos.z;
-                    let _ = Player::new(player).send(text!(
-                        "<green>[ChunkForge] Center set to your location ({:.0}, {:.0}).",
-                        loc.pos.x,
-                        loc.pos.z
-                    ));
+                    let cx_s = format!("{:.0}", loc.pos.x);
+                    let cz_s = format!("{:.0}", loc.pos.z);
+                    let msg = plugin.state.i18n.get(
+                        "gui.center_here",
+                        &[("cx", &cx_s), ("cz", &cz_s)],
+                    );
+                    let _ = Player::new(player).send(Text::mini(&msg));
                 }
                 defer_render(session);
             }
@@ -249,19 +305,10 @@ fn open_view(
     player: Uuid,
     session: GuiSession,
 ) -> Result<()> {
-    let (menu_id, title, menu) = match session.view {
-        MenuView::Main => (
-            MENU_ID_MAIN,
-            text!("<gradient:#22c55e:#06b6d4><bold>ChunkForge</bold></gradient> <dark_gray>• <gray>{}", session.selected_world),
-            build_main_menu(state, &session)?,
-        ),
-        MenuView::TrimUndo => (
-            MENU_ID_TRIM,
-            text!("<gold><bold>ChunkForge Trim & Undo</bold> <dark_gray>• <gray>{}", session.selected_world),
-            build_trim_menu(state, &session)?,
-        ),
+    let (menu_id, menu) = match session.view {
+        MenuView::Main => (MENU_ID_MAIN, build_main_menu(state, &session)?),
+        MenuView::TrimUndo => (MENU_ID_TRIM, build_trim_menu(state, &session)?),
     };
-    let _ = title;
     let container_id = ctx.player(player).open(&menu)?;
     state
         .gui_menus
@@ -370,9 +417,7 @@ pub fn apply_gui_click(
                     }
                 } else {
                     session.confirm_cancel_at = Some(Instant::now());
-                    GuiAction::Message(
-                        "<yellow>[ChunkForge] Click Cancel again within 15s to confirm.".to_owned(),
-                    )
+                    GuiAction::Message(state.i18n.raw("gui.confirm_cancel"))
                 }
             }
             50 => GuiAction::Refresh,
@@ -398,17 +443,16 @@ pub fn apply_gui_click(
                         backup_before_trim: true,
                     };
                     match spawn_trim_job(Arc::clone(state), req) {
-                        Ok(()) => GuiAction::Message(format!(
-                            "<green>[ChunkForge] Trim started for '{}'.",
-                            session.selected_world
-                        )),
+                        Ok(()) => GuiAction::Message(
+                            state
+                                .i18n
+                                .get("gui.trim_started", &[("world", &session.selected_world)]),
+                        ),
                         Err(e) => GuiAction::Message(format!("<red>[ChunkForge] {e}")),
                     }
                 } else {
                     session.confirm_trim_at = Some(Instant::now());
-                    GuiAction::Message(
-                        "<yellow>[ChunkForge] Click Trim again within 15s to confirm.".to_owned(),
-                    )
+                    GuiAction::Message(state.i18n.raw("gui.confirm_trim"))
                 }
             }
             11 => {
@@ -425,20 +469,22 @@ pub fn apply_gui_click(
                     match delete_undo_run(state, &run.world, &run.run_id) {
                         Ok(()) => {
                             session.cached_runs.retain(|r| r.run_id != run.run_id);
-                            GuiAction::Message(format!(
-                                "<yellow>[ChunkForge] Deleted undo run '{}'.",
-                                run.run_id
-                            ))
+                            GuiAction::Message(
+                                state
+                                    .i18n
+                                    .get("gui.deleted_run", &[("run_id", &run.run_id)]),
+                            )
                         }
                         Err(e) => GuiAction::Message(format!("<red>[ChunkForge] {e}")),
                     }
                 } else {
                     match spawn_restore_job(Arc::clone(state), run.world.clone(), run.run_id.clone())
                     {
-                        Ok(()) => GuiAction::Message(format!(
-                            "<green>[ChunkForge] Restoring undo run '{}'...",
-                            run.run_id
-                        )),
+                        Ok(()) => GuiAction::Message(
+                            state
+                                .i18n
+                                .get("gui.restoring_run", &[("run_id", &run.run_id)]),
+                        ),
                         Err(e) => GuiAction::Message(format!("<red>[ChunkForge] {e}")),
                     }
                 }

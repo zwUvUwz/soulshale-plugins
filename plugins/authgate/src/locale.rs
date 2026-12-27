@@ -12,8 +12,11 @@ const DEFAULT_MESSAGES: &[(&str, &str)] = &[
     ("login.dialog.title", "<gold><bold>SparkLogin - Verification Required</bold></gold>"),
     (
         "login.dialog.body",
-        "<white>Welcome back, <yellow>{player}</yellow>!\nPlease enter your password using <green>/login <password></green> to authenticate.</white>",
+        "<white>Welcome back, <yellow>{player}</yellow>!\nPlease enter your password to authenticate and join the world.</white>",
     ),
+    ("login.dialog.password-label", "<yellow>Enter Password</yellow>"),
+    ("login.dialog.submit-button", "<green>Login</green>"),
+    ("login.dialog.cancel-button", "<red>Quit</red>"),
     ("login.dialog.subtitle", "<yellow>Use /login <password> to authenticate</yellow>"),
     ("login.status.success", "<green>Successfully authenticated. Welcome to the server!</green>"),
     (
@@ -51,8 +54,15 @@ const DEFAULT_MESSAGES: &[(&str, &str)] = &[
     ("register.dialog.title", "<gold><bold>SparkLogin - Account Creation</bold></gold>"),
     (
         "register.dialog.body",
-        "<white>Welcome <yellow>{player}</yellow>!\nYou do not have an account registered yet.\nPlease use <green>/register <password> <confirm></green>.</white>",
+        "<white>Welcome <yellow>{player}</yellow>!\nYou do not have an account registered yet.\nPlease secure your profile by creating a password below.</white>",
     ),
+    (
+        "register.dialog.password-label",
+        "<yellow>Choose a Password ({min}-{max} characters)</yellow>",
+    ),
+    ("register.dialog.confirm-label", "<yellow>Confirm Password</yellow>"),
+    ("register.dialog.submit-button", "<green>Register</green>"),
+    ("register.dialog.cancel-button", "<red>Quit</red>"),
     (
         "register.dialog.subtitle",
         "<yellow>Use /register <password> <confirm></yellow>",
@@ -89,11 +99,12 @@ const DEFAULT_MESSAGES: &[(&str, &str)] = &[
         "register.reminder.chat",
         "<gold>Please create an account using <yellow>/register <password> <confirm></yellow>.</gold>",
     ),
-    ("reset.dialog.title", "<gold><bold>Account Reset Detected</bold></gold>"),
+    ("reset.dialog.title", "<gold><bold>⚠ Account Reset Detected</bold></gold>"),
     (
         "reset.dialog.body",
-        "<white>An administrator reset your account.\nYour previous password is no longer valid.\nPlease create a new password using <green>/register <password> <confirm></green>.</white>",
+        "<white>An administrator reset your account.\nYour previous password is no longer valid.\nYou must create a new password before joining the server.</white>",
     ),
+    ("reset.dialog.continue-button", "<green>Continue</green>"),
     (
         "session.restored",
         "<green>Your login session was restored automatically. Welcome back!</green>",

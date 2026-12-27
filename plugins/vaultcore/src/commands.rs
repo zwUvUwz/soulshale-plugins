@@ -269,9 +269,10 @@ fn build_vault_command(name: &str) -> Command<VaultCore, Concurrent> {
         )
         .then(
             Command::<VaultCore, Concurrent>::literal("update").executes(|_plugin, _, inv| {
-                let _ = inv.reply(&Text::legacy(
-                    "&bVaultCore &70.1.0 (native Rust) — up to date.",
-                ));
+                let _ = inv.reply(&Text::legacy(&format!(
+                    "&bVaultCore &7{} (native Rust) — up to date.",
+                    env!("CARGO_PKG_VERSION")
+                )));
                 Ok(1)
             }),
         )

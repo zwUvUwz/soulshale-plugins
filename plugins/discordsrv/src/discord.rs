@@ -189,35 +189,103 @@ pub fn parse_message_create(data: &Value) -> Option<IncomingDiscordMessage> {
 }
 
 /// Builds a Discord REST v10 embed JSON object from an [`EmbedTemplate`].
+///
+/// Guarantees every emitted embed conforms strictly to Discord REST v10 validation rules
+/// (non-empty content/author/title/description, valid HTTPS URLs, field length caps) so
+/// malformed payloads never return HTTP 400 Bad Request.
 pub fn build_embed_json(template: &EmbedTemplate, replacements: &[(&str, &str)]) -> Value {
     let mut embed = json!({
-        "color": template.color,
+        "color": template.color & 0xFF_FFFF,
     });
     let author_name = DiscordSrvConfig::render_embed_text(&template.author_name, replacements);
     if !author_name.trim().is_empty() {
         let icon = DiscordSrvConfig::render_embed_text(&template.author_icon_url, replacements);
-        let mut author = json!({ "name": author_name });
-        if icon.starts_with("http://") || icon.starts_with("https://") {
-            author["icon_url"] = Value::String(icon);
+        let mut author = json!({ "name": truncate_discord(author_name.trim(), 256) });
+        if is_valid_http_url(&icon) {
+            author["icon_url"] = Value::String(icon.trim().to_owned());
         }
         embed["author"] = author;
     }
     let title = DiscordSrvConfig::render_embed_text(&template.title, replacements);
     if !title.trim().is_empty() {
-        embed["title"] = Value::String(title);
+        embed["title"] = Value::String(truncate_discord(title.trim(), 256));
     }
     let desc = DiscordSrvConfig::render_embed_text(&template.description, replacements);
     if !desc.trim().is_empty() {
-        embed["description"] = Value::String(desc);
+        embed["description"] = Value::String(truncate_discord(desc.trim(), 4096));
     }
     let footer = DiscordSrvConfig::render_embed_text(&template.footer_text, replacements);
     if !footer.trim().is_empty() {
-        embed["footer"] = json!({ "text": footer });
+        embed["footer"] = json!({ "text": truncate_discord(footer.trim(), 2048) });
     }
     if template.timestamp {
         embed["timestamp"] = Value::String(Utc::now().to_rfc3339());
     }
     embed
+}
+
+/// Returns `true` when `url` is a valid non-empty HTTP/HTTPS URL with no whitespace.
+pub fn is_valid_http_url(url: &str) -> bool {
+    let trimmed = url.trim();
+    (trimmed.starts_with("https://") || trimmed.starts_with("http://"))
+        && trimmed.len() > 10
+        && !trimmed.chars().any(char::is_whitespace)
+}
+
+/// Converts Discord shortcode emojis like `:white_check_mark:` and `:octagonal_sign:`
+/// into real Unicode emojis and builds a clean lifecycle embed payload.
+pub fn build_lifecycle_embed(message: &str, color: u32) -> Value {
+    let text = message
+        .replace(":white_check_mark:", "✅")
+        .replace(":octagonal_sign:", "🛑")
+        .replace(":stop_sign:", "🛑")
+        .trim()
+        .to_owned();
+    json!({
+        "color": color & 0xFF_FFFF,
+        "description": truncate_discord(&text, 4096),
+    })
+}
+
+/// Sanitizes an embed JSON object before sending to Discord REST API v10 to avoid HTTP 400.
+/// Returns `false` if the embed has no visible fields left at all.
+pub fn sanitize_embed_payload(embed: &mut Value) -> bool {
+    let Some(obj) = embed.as_object_mut() else {
+        return false;
+    };
+    if let Some(author) = obj.get_mut("author").and_then(Value::as_object_mut) {
+        let name_ok = author
+            .get("name")
+            .and_then(Value::as_str)
+            .is_some_and(|s| !s.trim().is_empty());
+        if !name_ok {
+            obj.remove("author");
+        } else if let Some(icon) = author.get("icon_url").and_then(Value::as_str)
+            && !is_valid_http_url(icon)
+        {
+            author.remove("icon_url");
+        }
+    }
+    if obj
+        .get("title")
+        .and_then(Value::as_str)
+        .is_some_and(|s| s.trim().is_empty())
+    {
+        obj.remove("title");
+    }
+    if obj
+        .get("description")
+        .and_then(Value::as_str)
+        .is_some_and(|s| s.trim().is_empty())
+    {
+        obj.remove("description");
+    }
+    obj.contains_key("author")
+        || obj.contains_key("title")
+        || obj.contains_key("description")
+        || obj.contains_key("fields")
+        || obj.contains_key("image")
+        || obj.contains_key("thumbnail")
 }
 
 /// Builds the Gateway `IDENTIFY` (op 2) JSON payload.
@@ -401,11 +469,12 @@ async fn run_discord_worker(
                     content,
                 } => {
                     let token = cfg_rest.read().bot_token.clone();
-                    if token.trim().is_empty() {
+                    let trimmed = content.trim();
+                    if token.trim().is_empty() || trimmed.is_empty() {
                         continue;
                     }
                     let payload = json!({
-                        "content": truncate_discord(&content, 2000),
+                        "content": truncate_discord(trimmed, 2000),
                         "allowed_mentions": { "parse": [] }
                     });
                     post_channel_message(&client_rest, &token, &channel_id, &payload).await;
@@ -413,17 +482,26 @@ async fn run_discord_worker(
                 OutboundJob::EmbedMessage {
                     channel_id,
                     content,
-                    embed,
+                    mut embed,
                 } => {
                     let token = cfg_rest.read().bot_token.clone();
                     if token.trim().is_empty() {
                         continue;
                     }
+                    let has_embed = sanitize_embed_payload(&mut embed);
+                    let content_opt = content
+                        .map(|s| s.trim().to_owned())
+                        .filter(|s| !s.is_empty());
+                    if !has_embed && content_opt.is_none() {
+                        continue;
+                    }
                     let mut payload = json!({
-                        "embeds": [embed],
                         "allowed_mentions": { "parse": [] }
                     });
-                    if let Some(c) = content.filter(|s| !s.trim().is_empty()) {
+                    if has_embed {
+                        payload["embeds"] = json!([embed]);
+                    }
+                    if let Some(c) = content_opt {
                         payload["content"] = Value::String(truncate_discord(&c, 2000));
                     }
                     post_channel_message(&client_rest, &token, &channel_id, &payload).await;
@@ -685,11 +763,14 @@ async fn post_channel_message(
         .await
     {
         Ok(resp) if resp.status().is_success() => {}
+        // Use `Content-Type: application/json` explicitly and log Discord's error body
+        // cleanly (never logging the bot token).
         Ok(resp) => {
             let status = resp.status();
             let body = resp.text().await.unwrap_or_default();
+            let body_short = truncate_discord(&body, 300);
             soulshale_plugin::warn!(
-                "discordsrv: REST send to channel {channel_id} returned HTTP {status}: {body}"
+                "discordsrv: REST send to channel {channel_id} returned HTTP {status}: {body_short}"
             );
         }
         Err(e) => {

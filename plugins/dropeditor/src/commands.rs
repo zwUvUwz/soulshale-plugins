@@ -20,7 +20,7 @@ pub const CORE_PERMISSIONS: &[(&str, PermissionDefault)] = &[
 ];
 
 /// Primary command label and aliases.
-pub const ROOT_COMMANDS: &[&str] = &["de", "dropeditor", "drops"];
+pub const ROOT_COMMANDS: &[&str] = &["de", "dropeditor", "drops", "dropedit"];
 
 /// Registers all `dropedit2.*` permission nodes.
 pub fn register_permissions(load: &mut Load<DropEditor, Concurrent>) -> Result<()> {

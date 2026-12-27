@@ -695,6 +695,8 @@ impl ResolveEnv for HostEnv {
                 z: pos.pos.z.floor() as i32,
             },
             target: AbiUuid::NIL,
+            state: soulshale_plugin::abi::block_state::NONE,
+            entity_type: 0,
         };
         raw::services::may(&query).ok()
     }

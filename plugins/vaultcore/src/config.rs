@@ -394,6 +394,8 @@ impl Messages {
             ("vault.menu.item.update", "&bUpdate"),
             ("cmd.vault.no_permission", "&cYou do not have permission to use /vault."),
             ("plugin.reloaded", "&aConfiguration and messages reloaded (language: %lang%)."),
+            ("loan.prompt.amount", "&aType the loan amount in chat, or &c%cancel%."),
+            ("loan.prompt.pay_amount", "&aType how much you want to pay (or 'all'). Remaining: &e%remaining%&a. Or &c%cancel%."),
             ("loan.no_permission", "&cYou do not have permission to use loans."),
             ("loan.none", "&aYou do not have an active loan."),
             ("loan.already_active", "&cYou already have an active loan."),
@@ -502,7 +504,9 @@ impl Messages {
 
     /// Formats a message key and parses legacy `&` / `&#rrggbb` codes into a [`Text`].
     pub fn text(&self, key: &str, vars: &[(&str, &str)]) -> Text {
-        Text::legacy(&self.format(key, vars))
+        let raw = self.format(key, vars);
+        let opts = corelib_api::color::ColorOptions::default();
+        corelib_api::color::to_text(&raw, &opts)
     }
 
     /// Gets a list message (e.g. lore lines).

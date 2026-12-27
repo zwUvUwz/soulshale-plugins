@@ -23,7 +23,7 @@ use uuid::Uuid;
 
 use crate::error::EconGuiResult;
 
-/// Exact DDL matching `test_fixtures/plugins/EconomyGUI/database.db`.
+/// Exact DDL matching `MC_Soulshale_Test/run/plugins/EconomyGUI/database.db`.
 pub const CREATE_TRANSACTIONS_TABLE_SQL: &str = "CREATE TABLE IF NOT EXISTS economy_transactions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     uuid VARCHAR(36) NOT NULL,

@@ -32,7 +32,7 @@ pub const CORE_PERMISSIONS: &[(&str, PermissionDefault)] = &[
 /// Primary chest sort command and aliases.
 pub const SORT_COMMANDS: &[&str] = &["sort", "chestsort", "cs"];
 /// Primary inventory sort command and aliases.
-pub const INVSORT_COMMANDS: &[&str] = &["invsort", "isort"];
+pub const INVSORT_COMMANDS: &[&str] = &["invsort", "isort", "inventorysort"];
 
 /// Registers all `chestsort.*` permission nodes.
 pub fn register_permissions(load: &mut Load<ChestSort, Concurrent>) -> Result<()> {

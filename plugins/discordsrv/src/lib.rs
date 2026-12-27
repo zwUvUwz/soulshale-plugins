@@ -295,9 +295,17 @@ impl ConcurrentPlugin for DiscordSrv {
             && !cfg.messages.server_startup_message.trim().is_empty()
             && let Some(ch) = cfg.resolve_channel_id("status")
         {
-            let _ = self
-                .bridge
-                .send_plain(ch.to_owned(), cfg.messages.server_startup_message.clone());
+            if cfg.messages.server_lifecycle_as_embed {
+                let embed = crate::discord::build_lifecycle_embed(
+                    &cfg.messages.server_startup_message,
+                    cfg.messages.server_startup_color,
+                );
+                let _ = self.bridge.send_embed(ch.to_owned(), None, embed);
+            } else {
+                let _ = self
+                    .bridge
+                    .send_plain(ch.to_owned(), cfg.messages.server_startup_message.clone());
+            }
         }
         Ok(())
     }
@@ -308,9 +316,17 @@ impl ConcurrentPlugin for DiscordSrv {
             && !cfg.messages.server_shutdown_message.trim().is_empty()
             && let Some(ch) = cfg.resolve_channel_id("status")
         {
-            let _ = self
-                .bridge
-                .send_plain(ch.to_owned(), cfg.messages.server_shutdown_message.clone());
+            if cfg.messages.server_lifecycle_as_embed {
+                let embed = crate::discord::build_lifecycle_embed(
+                    &cfg.messages.server_shutdown_message,
+                    cfg.messages.server_shutdown_color,
+                );
+                let _ = self.bridge.send_embed(ch.to_owned(), None, embed);
+            } else {
+                let _ = self
+                    .bridge
+                    .send_plain(ch.to_owned(), cfg.messages.server_shutdown_message.clone());
+            }
         }
         self.bridge.stop();
         Ok(())

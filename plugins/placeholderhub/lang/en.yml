@@ -20,5 +20,9 @@ cmd:
   ecloud_unknown: "Unknown expansion '{id}'."
   ecloud_download_builtin: "Expansion '{id}' is already built-in natively and enabled."
   ecloud_download_disabled: "Remote eCloud download is disabled; '{id}' is not bundled as a built-in expansion."
+  ecloud_native_noop: "PlaceholderHub runs in local native mode; remote eCloud cache/update actions are not applicable."
+  ecloud_refresh: "Local native expansion registry refreshed: {count} expansions enabled."
+  ecloud_placeholders: "[{id}] {description}"
+  dump: "PlaceholderHub v{version} dump | cfg={src} | max_depth={max_depth} | expansions={enabled}/{total}: {list}"
 help:
-  usage: "PlaceholderHub v{version} ({count} expansions) — /ph <help|list|info <exp>|parse <me|player|--null> <text>|reload|version|register <exp>|unregister <exp>|ecloud>"
+  usage: "PlaceholderHub v{version} ({count} expansions) — /ph <help|list|info <exp>|parse <me|player|--null> <text>|reload|version|dump|register <exp>|unregister <exp>|ecloud>"

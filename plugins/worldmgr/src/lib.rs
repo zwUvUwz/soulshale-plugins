@@ -137,6 +137,17 @@ pub(crate) fn register_permission_meta() {
         ("myworlds.command.portal", "Quản lý cổng dịch chuyển giữa thế giới", "Manage world portals", "/mw portal", 2),
         ("myworlds.command.gui", "Mở GUI quản lý thế giới", "Open world manager GUI", "/mw gui", 2),
         ("myworlds.command.reload", "Tải lại cấu hình WorldMgr", "Reload WorldMgr configuration", "/mw reload", 2),
+        ("myworlds.command.hunger", "Bật/tắt đói cho thế giới", "Toggle world hunger", "/mw hunger", 2),
+        ("myworlds.command.bedrespawn", "Cấu hình hồi sinh bằng giường", "Configure bed respawn mode", "/mw bedrespawn", 2),
+        ("myworlds.command.rememberlastpos", "Bật/tắt nhớ vị trí cuối", "Toggle remember last position", "/mw rememberlastpos", 2),
+        ("myworlds.command.allowspawn", "Cho phép sinh vật spawn", "Allow entity spawning", "/mw allowspawn", 2),
+        ("myworlds.command.denyspawn", "Chặn sinh vật spawn", "Deny entity spawning", "/mw denyspawn", 2),
+        ("myworlds.command.spawnloaded", "Giữ chunk spawn luôn nạp", "Toggle keep spawn loaded", "/mw spawnloaded", 2),
+        ("myworlds.command.evacuate", "Di tản người chơi khỏi thế giới", "Evacuate players from world", "/mw evacuate", 2),
+        ("myworlds.command.rejoin", "Quay lại vị trí cuối trong thế giới", "Rejoin last world position", "/mw rejoin", 2),
+        ("myworlds.command.advancements", "Cấu hình thành tựu thế giới", "Configure world advancements", "/mw advancements", 2),
+        ("myworlds.command.setautoload", "Bật/tắt tự nạp thế giới", "Toggle world autoload", "/mw setautoload", 2),
+        ("myworlds.command.listgenerators", "Xem danh sách bộ sinh thế giới", "List world generators", "/mw listgenerators", 2),
         ("myworlds.portal.create", "Tạo cổng dịch chuyển", "Create a portal", "/mw portal", 2),
         ("myworlds.portal.sign", "Tạo biển hiệu cổng dịch chuyển", "Create a portal sign", "/mw portal", 2),
         ("myworlds.keeplastpos", "Giữ vị trí cuối khi quay lại thế giới", "Keep last position on world return", "/mw", 2),
@@ -223,5 +234,53 @@ mod tests {
         assert_eq!(resolved, sibling);
 
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn parses_live_my_worlds_underscore_yaml_format() {
+        let sample = r#"
+Overworld:
+  loaded: true
+  keepSpawnLoaded: false
+  environment: normal
+  chunkGenerator: ''
+  gamemode: NONE
+  rememberlastplayerpos: false
+  pvp: true
+  defaultNetherPortal:
+    mode: NETHER_LINK
+    name: Overworld_nether
+  defaultEndPortal:
+    mode: END_PLATFORM
+    name: Overworld_the_end
+  operators: []
+  deniedCreatures: []
+  hunger: true
+  healthRegen: true
+  formIce: true
+  formSnow: true
+  difficulty: NORMAL
+  reloadWhenEmpty: false
+  bedRespawnMode: ENABLED
+  advancementsEnabled: true
+  advancementsSilent: false
+  playerLimit: -1
+  playerDataFolder: ''
+Overworld_nether:
+  loaded: true
+  environment: nether
+  difficulty: HARD
+  respawn:
+    type: WORLD_SPAWN
+    world: Overworld
+"#;
+        let parsed = config::WorldsFile::parse_yaml(sample).expect("parse My_Worlds format");
+        let ow = parsed.worlds.get("Overworld").expect("Overworld");
+        assert_eq!(ow.environment, WorldEnvironment::Normal);
+        assert_eq!(ow.default_nether_portal.as_deref(), Some("Overworld_nether"));
+        assert_eq!(ow.default_end_portal.as_deref(), Some("Overworld_the_end"));
+        let nether = parsed.worlds.get("Overworld_nether").expect("Overworld_nether");
+        assert_eq!(nether.environment, WorldEnvironment::Nether);
+        assert_eq!(nether.respawn_world.as_deref(), Some("Overworld"));
     }
 }

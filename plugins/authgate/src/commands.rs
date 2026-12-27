@@ -1,9 +1,11 @@
-//! Commands and permissions for `authgate`:
-//! - `/login <password>` (`/l`)
-//! - `/register <password> <confirm>` (`/reg`)
+//! Commands and permissions for `authgate` (1:1 `SparkLogin 2.0.0` parity):
+//! - `/sparklogin [reload|unregister <user>|resetpassword <user> [newpass]|info <user>|migrate]` (`sparklogin.admin`)
+//!   (plus aliases `/ag`, `/authgate`)
 //! - `/changepassword <old> <new> <confirm>` (`sparklogin.player`)
 //! - `/accounts [player]` (`sparklogin.player`; other player requires `sparklogin.admin`)
-//! - `/sparklogin [reload|unregister <user>|resetpassword <user> <newpass>|info <user>|migrate]` (`sparklogin.admin`)
+//! - Legacy `/login` (`/l`) and `/register` (`/reg`) are kept strictly for Bedrock / pre-1.21.6
+//!   clients that cannot display pre-join Configuration dialogs (Java 1.21.6+ authenticate in the
+//!   pre-join Configuration dialog before entering the world).
 
 use std::path::PathBuf;
 
@@ -56,7 +58,7 @@ pub fn register_perm_meta() {
     reg(PERM_ADMIN, "Quản trị tài khoản và tải lại AuthGate", "Administer accounts and reload AuthGate", "/ag", 2);
 }
 
-/// Registers all command trees (`/login`, `/l`, `/register`, `/reg`, `/changepassword`, `/accounts`, `/sparklogin`).
+/// Registers all command trees (`/sparklogin`, `/ag`, `/authgate`, `/changepassword`, `/accounts`, and legacy `/login`/`/register` fallback for Bedrock / pre-1.21.6 clients).
 pub fn register_commands(load: &mut Load<AuthGate, soulshale_plugin::Concurrent>) -> Result<()> {
     type Cmd = Command<AuthGate, soulshale_plugin::Concurrent>;
 
@@ -116,7 +118,7 @@ pub fn register_commands(load: &mut Load<AuthGate, soulshale_plugin::Concurrent>
             ),
     )?;
 
-    for admin_alias in ["ag", "authgate"] {
+    for admin_alias in ["sparklogin", "ag", "authgate"] {
         load.command(
             Cmd::literal(admin_alias)
                 .requires(PERM_ADMIN)
@@ -138,11 +140,13 @@ pub fn register_commands(load: &mut Load<AuthGate, soulshale_plugin::Concurrent>
                     Cmd::literal("resetpassword")
                         .requires(PERM_ADMIN)
                         .then(
-                            Cmd::argument("user", ArgType::Word).then(
-                                Cmd::argument("newpass", ArgType::GreedyString).executes(
-                                    |plugin, _ctx, inv| handle_admin_resetpassword(plugin, inv),
+                            Cmd::argument("user", ArgType::Word)
+                                .executes(|plugin, _ctx, inv| handle_admin_resetpassword_flag(plugin, inv))
+                                .then(
+                                    Cmd::argument("newpass", ArgType::GreedyString).executes(
+                                        |plugin, _ctx, inv| handle_admin_resetpassword(plugin, inv),
+                                    ),
                                 ),
-                            ),
                         ),
                 )
                 .then(
@@ -755,6 +759,13 @@ fn handle_admin_unregister(plugin: &AuthGate, inv: &Invocation<'_>) -> Result<i3
 
     match plugin.storage().unregister_by_username(target) {
         Ok(Some(removed)) => {
+            if let Ok(parsed_uuid) = StdUuid::parse_str(&removed.uuid) {
+                let kick_msg = rt.locale.text("admin.unregistered-kicked", &[]);
+                for pending in plugin.sessions().take_pending_configure_by_uuid(parsed_uuid) {
+                    let _ = crate::dialog::send_config_disconnect(pending.connection, &kick_msg);
+                    let _ = soulshale_plugin::raw::network::release_configuration(pending.connection);
+                }
+            }
             if let Some(online_uuid) = plugin.sessions().find_online_uuid_by_name(&removed.username) {
                 plugin.sessions().remove(online_uuid);
                 let _ = Player::new(abi_uuid(online_uuid))
@@ -772,6 +783,48 @@ fn handle_admin_unregister(plugin: &AuthGate, inv: &Invocation<'_>) -> Result<i3
         }
         Err(e) => {
             inv.reply(&render_text(&format!("<red>Unregister failed: {e}</red>")))?;
+            Ok(0)
+        }
+    }
+}
+
+/// 1:1 SparkLogin `/sparklogin resetpassword <user>` — clears password and sets `requires_registration = 1`,
+/// so the player sees the "Account Reset Detected" pre-join dialog on reconnect.
+fn handle_admin_resetpassword_flag(plugin: &AuthGate, inv: &Invocation<'_>) -> Result<i32> {
+    let rt = plugin.runtime();
+    let target = inv.string("user").unwrap_or("").trim();
+    if target.is_empty() {
+        inv.reply(&render_text(
+            "<yellow>Usage: /sparklogin resetpassword <user> [newpass]</yellow>",
+        ))?;
+        return Ok(0);
+    }
+
+    match plugin.storage().reset_account_for_reregistration(target) {
+        Ok(Some(account)) => {
+            let kick_msg = rt.locale.text("admin.resetpassword-kicked", &[]);
+            if let Ok(parsed_uuid) = StdUuid::parse_str(&account.uuid) {
+                for pending in plugin.sessions().take_pending_configure_by_uuid(parsed_uuid) {
+                    let _ = crate::dialog::send_config_disconnect(pending.connection, &kick_msg);
+                    let _ = soulshale_plugin::raw::network::release_configuration(pending.connection);
+                }
+            }
+            if let Some(online_uuid) = plugin.sessions().find_online_uuid_by_name(&account.username) {
+                plugin.sessions().remove(online_uuid);
+                let _ = Player::new(abi_uuid(online_uuid)).kick(kick_msg);
+            }
+            inv.reply(&render_text(&format!(
+                "<green>Reset account <yellow>{}</yellow>. Player must create a new password via dialog on reconnect.</green>",
+                account.username
+            )))?;
+            Ok(1)
+        }
+        Ok(None) => {
+            inv.reply(&rt.locale.text("admin.account-not-found", &[("target", target)]))?;
+            Ok(0)
+        }
+        Err(e) => {
+            inv.reply(&render_text(&format!("<red>Reset password failed: {e}</red>")))?;
             Ok(0)
         }
     }

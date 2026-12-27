@@ -584,7 +584,8 @@ pub fn execute_action_list(
 ) {
     let mut host = LiveActionHost::new(state, ctx, player, args.to_vec(), named_args.to_vec());
     for raw in raw_actions {
-        let parsed = actions::parse_action(raw);
+        let rewritten = rewrite_legacy_action_command(raw);
+        let parsed = actions::parse_action(&rewritten);
         if !actions::passes_chance(parsed.chance) {
             continue;
         }
@@ -911,6 +912,45 @@ pub fn register_events(load: &mut Load<crate::MenuCraft, Concurrent>) -> Result<
     })?;
 
     Ok(())
+}
+
+/// Rewrites legacy Java plugin command prefixes inside `[player]`/`[console]` actions
+/// to their standardized Soulshale equivalents (preserving `<delay=...>` / `<chance=...>`).
+#[must_use]
+pub fn rewrite_legacy_action_command(raw: &str) -> String {
+    let trimmed = raw.trim();
+    for tag in ["[player]", "[console]", "[commandevent]"] {
+        if let Some(rest) = trimmed
+            .get(..tag.len())
+            .filter(|p| p.eq_ignore_ascii_case(tag))
+            .map(|_| &trimmed[tag.len()..])
+        {
+            let body = rest.trim_start();
+            let body_no_slash = body.strip_prefix('/').unwrap_or(body);
+            let mapped = if let Some(after) = body_no_slash
+                .strip_prefix("chatcolor2:")
+                .or_else(|| body_no_slash.strip_prefix("CHATCOLOR2:"))
+            {
+                after.to_owned()
+            } else if let Some(after) = body_no_slash.strip_prefix("cmi ") {
+                format!("as {after}")
+            } else if body_no_slash.eq_ignore_ascii_case("cmi") {
+                "as".to_owned()
+            } else if let Some(after) = body_no_slash.strip_prefix("lp ") {
+                format!("pc {after}")
+            } else if let Some(after) = body_no_slash.strip_prefix("luckperms ") {
+                format!("pc {after}")
+            } else if let Some(after) = body_no_slash.strip_prefix("glow_color") {
+                format!("gfx color{after}")
+            } else if let Some(after) = body_no_slash.strip_prefix("glow_custom") {
+                format!("gfx gui{after}")
+            } else {
+                return raw.to_owned();
+            };
+            return format!("{tag} {mapped}");
+        }
+    }
+    raw.to_owned()
 }
 
 fn world_folder_name(handle: WorldHandle) -> Option<String> {

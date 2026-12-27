@@ -126,33 +126,25 @@ fn suggest_args(remaining: &str) -> Vec<String> {
             .filter(|s| s.starts_with(&tail))
             .map(|s| (*s).to_owned())
             .collect(),
+        "world" | "worldborder" | "start" | "pause" | "continue" | "cancel" => gui::list_loaded_worlds()
+            .into_iter()
+            .filter(|w| w.to_ascii_lowercase().starts_with(&tail))
+            .collect(),
         _ => Vec::new(),
     }
 }
 
-/// Checks if sender holds `chunky.command.<subcmd>` (console/command-block always pass).
+/// Checks if sender holds `chunkforge.command.<subcmd>` or wildcards (console/command-block always pass).
 fn has_subcmd_perm(inv: &Invocation<'_>, subcmd: &str) -> bool {
     match inv.sender() {
         Sender::Player(uuid) => {
             let node = format!("chunkforge.command.{subcmd}");
             raw::commands::has_permission(uuid, &node).unwrap_or(false)
+                || raw::commands::has_permission(uuid, "chunkforge.command.*").unwrap_or(false)
                 || raw::commands::has_permission(uuid, "chunkforge.command").unwrap_or(false)
         }
         _ => true,
     }
-}
-
-/// Reads the sender's world border / spawn safely inside the command context.
-fn world_border_selection(ctx: &Ctx<'_>, target_world: &str) -> Option<(f64, f64, f64)> {
-    let world = find_world_handle(target_world)?;
-    let border = raw::worlds::border(ctx, world.0).ok()?;
-    Some((border.center_x, border.center_z, border.diameter * 0.5))
-}
-
-fn world_spawn_coords(ctx: &Ctx<'_>, target_world: &str) -> Option<(f64, f64)> {
-    let world = find_world_handle(target_world)?;
-    let spawn = ctx.world(world.0).spawn_point().ok()?;
-    Some((spawn.pos.x, spawn.pos.z))
 }
 
 fn current_world_name(world_handle: Option<soulshale_plugin::abi::WorldHandle>) -> Option<String> {
@@ -211,25 +203,66 @@ fn dispatch_command(
             .map(str::to_owned)
             .or_else(|| Some(state.selection.read().world.clone()))
             .unwrap_or_else(|| "world".to_owned());
-        if let Some((cx, cz, radius)) = world_border_selection(ctx, &world_name) {
-            let mut sel = state.selection.write();
-            sel.world = world_name.clone();
-            sel.center_x = cx;
-            sel.center_z = cz;
-            sel.radius_x = radius;
-            sel.radius_z = radius;
-            let cx_s = format!("{cx:.0}");
-            let cz_s = format!("{cz:.0}");
-            let r_s = format!("{radius:.0}");
-            return Ok(state.i18n.get(
-                "cmd.worldborder.set",
-                &[
-                    ("world", &world_name),
-                    ("cx", &cx_s),
-                    ("cz", &cz_s),
-                    ("radius", &r_s),
-                ],
-            ));
+        if let Some(world) = find_world_handle(&world_name) {
+            // Try current owner directly when it matches, otherwise schedule on Owner::World
+            // to avoid WrongOwner when invoked from console or another world.
+            if let Ok(border) = raw::worlds::border(ctx, world.0) {
+                let mut sel = state.selection.write();
+                sel.world = world_name.clone();
+                sel.center_x = border.center_x;
+                sel.center_z = border.center_z;
+                sel.radius_x = border.diameter * 0.5;
+                sel.radius_z = border.diameter * 0.5;
+                let cx_s = format!("{:.0}", border.center_x);
+                let cz_s = format!("{:.0}", border.center_z);
+                let r_s = format!("{:.0}", border.diameter * 0.5);
+                return Ok(state.i18n.get(
+                    "cmd.worldborder.set",
+                    &[
+                        ("world", &world_name),
+                        ("cx", &cx_s),
+                        ("cz", &cz_s),
+                        ("radius", &r_s),
+                    ],
+                ));
+            }
+            let st = Arc::clone(state);
+            let sender = inv.sender();
+            let wn = world_name.clone();
+            let _ = scheduler::run_on(Owner::World(world.0), 0, move |wctx| {
+                let msg = match raw::worlds::border(wctx, world.0) {
+                    Ok(border) => {
+                        let mut sel = st.selection.write();
+                        sel.world = wn.clone();
+                        sel.center_x = border.center_x;
+                        sel.center_z = border.center_z;
+                        sel.radius_x = border.diameter * 0.5;
+                        sel.radius_z = border.diameter * 0.5;
+                        let cx_s = format!("{:.0}", border.center_x);
+                        let cz_s = format!("{:.0}", border.center_z);
+                        let r_s = format!("{:.0}", border.diameter * 0.5);
+                        st.i18n.get(
+                            "cmd.worldborder.set",
+                            &[
+                                ("world", &wn),
+                                ("cx", &cx_s),
+                                ("cz", &cz_s),
+                                ("radius", &r_s),
+                            ],
+                        )
+                    }
+                    Err(_) => st
+                        .i18n
+                        .get("errors.worldborder_read_failed", &[("world", &wn)]),
+                };
+                if let Sender::Player(u) = sender {
+                    let _ = Player::new(u).send(Text::mini(&msg));
+                } else {
+                    soulshale_plugin::info!("{msg}");
+                }
+                Ok(())
+            });
+            return Ok(String::new());
         }
         return Ok(state
             .i18n
@@ -238,16 +271,46 @@ fn dispatch_command(
 
     if sub == "spawn" {
         let world_name = state.selection.read().world.clone();
-        if let Some((cx, cz)) = world_spawn_coords(ctx, &world_name) {
-            let mut sel = state.selection.write();
-            sel.center_x = cx;
-            sel.center_z = cz;
-            let cx_s = format!("{cx:.0}");
-            let cz_s = format!("{cz:.0}");
-            return Ok(state.i18n.get(
-                "cmd.spawn.set",
-                &[("world", &world_name), ("cx", &cx_s), ("cz", &cz_s)],
-            ));
+        if let Some(world) = find_world_handle(&world_name) {
+            if let Ok(spawn) = ctx.world(world.0).spawn_point() {
+                let mut sel = state.selection.write();
+                sel.center_x = spawn.pos.x;
+                sel.center_z = spawn.pos.z;
+                let cx_s = format!("{:.0}", spawn.pos.x);
+                let cz_s = format!("{:.0}", spawn.pos.z);
+                return Ok(state.i18n.get(
+                    "cmd.spawn.set",
+                    &[("world", &world_name), ("cx", &cx_s), ("cz", &cz_s)],
+                ));
+            }
+            let st = Arc::clone(state);
+            let sender = inv.sender();
+            let wn = world_name.clone();
+            let _ = scheduler::run_on(Owner::World(world.0), 0, move |wctx| {
+                let msg = match wctx.world(world.0).spawn_point() {
+                    Ok(spawn) => {
+                        let mut sel = st.selection.write();
+                        sel.center_x = spawn.pos.x;
+                        sel.center_z = spawn.pos.z;
+                        let cx_s = format!("{:.0}", spawn.pos.x);
+                        let cz_s = format!("{:.0}", spawn.pos.z);
+                        st.i18n.get(
+                            "cmd.spawn.set",
+                            &[("world", &wn), ("cx", &cx_s), ("cz", &cz_s)],
+                        )
+                    }
+                    Err(_) => st
+                        .i18n
+                        .get("errors.spawn_read_failed", &[("world", &wn)]),
+                };
+                if let Sender::Player(u) = sender {
+                    let _ = Player::new(u).send(Text::mini(&msg));
+                } else {
+                    soulshale_plugin::info!("{msg}");
+                }
+                Ok(())
+            });
+            return Ok(String::new());
         }
         return Ok(state
             .i18n

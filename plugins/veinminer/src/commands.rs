@@ -154,7 +154,7 @@ fn has_perm(sender: Sender, node: &str) -> bool {
             let p = Player::new(uuid);
             p.has_permission(PERM_ADMIN).unwrap_or(false) || p.has_permission(node).unwrap_or(false)
         }
-        Sender::Console | Sender::Entity(_) | Sender::CommandBlock(_, _) => true,
+        Sender::Console | Sender::Entity(_) | Sender::CommandBlock(_, _) | _ => true,
     }
 }
 

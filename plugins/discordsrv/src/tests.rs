@@ -178,6 +178,25 @@ fn message_formatting_and_embed_rendering() {
     assert!(dc_msg.contains("reply Alex"));
     assert!(dc_msg.contains("hello"));
 
+    // Verify Server Vietnamese defaults & lifecycle embeds (no HTTP 400 empty/invalid fields).
+    assert!(cfg.messages.server_startup_message.contains("Máy chủ đã khởi động"));
+    assert!(cfg.messages.server_shutdown_message.contains("Máy chủ đã dừng"));
+    assert!(cfg.messages.join_message.author_name.contains("đã tham gia máy chủ"));
+    assert!(cfg.messages.leave_message.author_name.contains("đã rời máy chủ"));
+    let avatar = cfg.player_avatar_url("alex", "00000000-0000-3000-8000-000000000001");
+    assert!(avatar.starts_with("https://mc-heads.net/avatar/alex/"));
+    let start_embed = crate::discord::build_lifecycle_embed(&cfg.messages.server_startup_message, 0x00FF00);
+    assert!(start_embed["description"].as_str().unwrap_or("").contains("✅"));
+    let stop_embed = crate::discord::build_lifecycle_embed(&cfg.messages.server_shutdown_message, 0xFF0000);
+    assert!(stop_embed["description"].as_str().unwrap_or("").contains("🛑"));
+    let mut bad_embed = serde_json::json!({
+        "color": 0x00FF00,
+        "author": { "name": "   ", "icon_url": "not-a-url" },
+        "title": "",
+        "description": "   "
+    });
+    assert!(!crate::discord::sanitize_embed_payload(&mut bad_embed));
+
     let tpl = EmbedTemplate {
         color: parse_color(Some(&Value::String("#ffd700".to_owned())), 0),
         author_name: "%username% joined".to_owned(),

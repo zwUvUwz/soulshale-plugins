@@ -35,6 +35,8 @@ pub const PLUGIN_ID: &str = "anvilcolor";
 
 /// Admin permission node (`default: op`).
 pub const PERM_ADMIN: &str = "anvilcolors.admin";
+/// Reload permission node (`default: op`, matching `AnvilColors/plugin.yml`).
+pub const PERM_RELOAD: &str = "anvilcolors.reload";
 /// Hex color permission node (alias accepted alongside `anvilcolors.color.hex`).
 pub const PERM_HEX: &str = "anvilcolors.hex";
 /// Legacy/canonical hex color permission node.
@@ -129,6 +131,7 @@ impl ConcurrentPlugin for AnvilColor {
 
 fn register_permissions(load: &mut Load<AnvilColor, soulshale_plugin::Concurrent>) -> Result<()> {
     load.permission(PERM_ADMIN, PermissionDefault::Op)?;
+    load.permission(PERM_RELOAD, PermissionDefault::Op)?;
     load.permission(PERM_COLOR_ALL, PermissionDefault::True)?;
     load.permission(PERM_FORMAT_ALL, PermissionDefault::True)?;
     load.permission(PERM_COLOR_HEX, PermissionDefault::True)?;
@@ -145,6 +148,7 @@ fn register_permissions(load: &mut Load<AnvilColor, soulshale_plugin::Concurrent
 fn register_perm_meta() {
     use abi_support::perms::register_perm_meta as reg;
     reg(PERM_ADMIN, "Quản trị AnvilColor và tải lại cấu hình", "Administer AnvilColor and reload config", "/ac", 2);
+    reg(PERM_RELOAD, "Tải lại cấu hình AnvilColor", "Reload AnvilColor config", "/anvilcolors", 2);
     reg(PERM_COLOR_ALL, "Dùng mọi mã màu trong đe", "Use all color codes in anvils", "/ac", 1);
     reg(PERM_FORMAT_ALL, "Dùng mọi mã định dạng trong đe", "Use all formatting codes in anvils", "/ac", 1);
     reg(PERM_COLOR_HEX, "Dùng màu HEX khi đổi tên trong đe", "Use HEX colors in anvils", "/ac", 1);
@@ -154,7 +158,7 @@ fn register_perm_meta() {
 type Cmd = Command<AnvilColor, soulshale_plugin::Concurrent>;
 
 fn register_commands(load: &mut Load<AnvilColor, soulshale_plugin::Concurrent>) -> Result<()> {
-    for root in ["ac", "anvilcolor"] {
+    for root in ["ac", "anvilcolor", "anvilcolors"] {
         load.command(
             Cmd::literal(root)
                 .executes(|plugin, _ctx, inv| cmd_status(plugin, inv))
@@ -168,7 +172,11 @@ fn register_commands(load: &mut Load<AnvilColor, soulshale_plugin::Concurrent>) 
 
 fn is_admin(inv: &Invocation<'_>) -> bool {
     match inv.sender() {
-        Sender::Player(uuid) => Player::new(uuid).has_permission(PERM_ADMIN).unwrap_or(false),
+        Sender::Player(uuid) => {
+            let p = Player::new(uuid);
+            p.has_permission(PERM_ADMIN).unwrap_or(false)
+                || p.has_permission(PERM_RELOAD).unwrap_or(false)
+        }
         _ => true,
     }
 }
@@ -248,10 +256,21 @@ fn register_events(load: &mut Load<AnvilColor, soulshale_plugin::Concurrent>) ->
             }
 
             let text = Text::from(formatted.component);
-            if let Ok(item) = e.result().to_owned()
-                && let Ok(_updated) = item.with_name(&text)
-            {
-                let extra = compute_extra_cost(cfg.level_cost, cfg.cost_per_color, formatted.codes_used);
+            // Mutate the lent anvil result item handle directly (copying via `to_owned()` discards
+            // changes instead of updating the anvil output slot).
+            let handle = e.result().handle();
+            let meta = ItemMeta::new().name(text);
+            let mut applied = false;
+            for (comp_name, comp_snbt) in meta.components() {
+                if soulshale_plugin::raw::items::set_component(handle, &comp_name, &comp_snbt)
+                    .is_ok()
+                {
+                    applied = true;
+                }
+            }
+            if applied {
+                let extra =
+                    compute_extra_cost(cfg.level_cost, cfg.cost_per_color, formatted.codes_used);
                 if extra > 0 {
                     e.set_cost(e.cost().saturating_add(extra));
                 }

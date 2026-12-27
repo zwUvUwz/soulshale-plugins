@@ -12,14 +12,17 @@ use soulshale_plugin::{
 
 use crate::WorldMgr;
 use crate::config::{
-    SavedLocation, WeatherSetting, WorldConfig, WorldDifficulty, WorldEnvironment, WorldGameMode,
-    parse_formatted_text, parse_time_value,
+    BedRespawnMode, SavedLocation, WeatherSetting, WorldConfig, WorldDifficulty, WorldEnvironment,
+    WorldGameMode, normalize_entity_name, parse_formatted_text, parse_time_value,
 };
 use crate::gui::{GuiView, open_view};
 use crate::permissions::{
-    PERM_ADMIN, PERM_CMD_CREATE, PERM_CMD_DELETE, PERM_CMD_DIFFICULTY, PERM_CMD_GAMEMODE,
-    PERM_CMD_GUI, PERM_CMD_INFO, PERM_CMD_LIST, PERM_CMD_LOAD, PERM_CMD_PORTAL, PERM_CMD_PVP,
-    PERM_CMD_RELOAD, PERM_CMD_SAVE, PERM_CMD_SETSPAWN, PERM_CMD_SPAWN, PERM_CMD_TIME, PERM_CMD_TP,
+    PERM_ADMIN, PERM_CMD_ADVANCEMENTS, PERM_CMD_ALLOWSPAWN, PERM_CMD_BEDRESPAWN, PERM_CMD_CREATE,
+    PERM_CMD_DELETE, PERM_CMD_DENYSPAWN, PERM_CMD_DIFFICULTY, PERM_CMD_EVACUATE,
+    PERM_CMD_GAMEMODE, PERM_CMD_GUI, PERM_CMD_HUNGER, PERM_CMD_INFO, PERM_CMD_LIST,
+    PERM_CMD_LISTGENERATORS, PERM_CMD_LOAD, PERM_CMD_PORTAL, PERM_CMD_PVP, PERM_CMD_REJOIN,
+    PERM_CMD_RELOAD, PERM_CMD_REMEMBERLASTPOS, PERM_CMD_SAVE, PERM_CMD_SETAUTOLOAD,
+    PERM_CMD_SETSPAWN, PERM_CMD_SPAWN, PERM_CMD_SPAWNLOADED, PERM_CMD_TIME, PERM_CMD_TP,
     PERM_CMD_TP_OTHERS, PERM_CMD_UNLOAD, PERM_CMD_WEATHER, PERM_KEEP_LAST_POS, PERM_PORTAL_CREATE,
     player_has_permission, sender_has_permission, world_perm,
 };
@@ -119,19 +122,9 @@ fn build_mw_tree(root: &str) -> Command<WorldMgr, Concurrent> {
         })
         // /mw list
         .then(Command::literal("list").executes(|plugin, _ctx, inv| cmd_list(plugin, inv)))
-        // /mw info [world]
-        .then(
-            Command::literal("info")
-                .executes(|plugin, _ctx, inv| cmd_info(plugin, inv, None))
-                .then(
-                    Command::argument("world", ArgType::Word)
-                        .suggests(|p, _, req| suggest_worlds(p, req))
-                        .executes(|plugin, _ctx, inv| {
-                            let w = inv.string("world").map(str::to_owned);
-                            cmd_info(plugin, inv, w)
-                        }),
-                ),
-        )
+        // /mw info [world] (alias: i)
+        .then(build_info_branch("info"))
+        .then(build_info_branch("i"))
         // /mw tp <world> [player]
         .then(
             Command::literal("tp").then(
@@ -223,71 +216,48 @@ fn build_mw_tree(root: &str) -> Command<WorldMgr, Concurrent> {
                         }),
                 ),
         )
-        // /mw gamemode <mode> [world]
+        // /mw gamemode <mode> [world] (alias: gm)
+        .then(build_gamemode_branch("gamemode"))
+        .then(build_gamemode_branch("gm"))
+        // /mw difficulty <diff> [world] (alias: diff)
+        .then(build_difficulty_branch("difficulty"))
+        .then(build_difficulty_branch("diff"))
+        // /mw pvp <on|off> [world] (alias: togglepvp)
+        .then(build_pvp_branch("pvp"))
+        .then(build_pvp_branch("togglepvp"))
+        // /mw weather [always] <clear|rain|thunder> [world]
         .then(
-            Command::literal("gamemode").then(
-                Command::argument("mode", ArgType::Word)
-                    .suggests(|_, _, req| suggest_static(req, &["NONE", "SURVIVAL", "CREATIVE", "ADVENTURE", "SPECTATOR"]))
-                    .executes(|plugin, _ctx, inv| cmd_gamemode(plugin, inv, None))
-                    .then(
-                        Command::argument("world", ArgType::Word)
-                            .suggests(|p, _, req| suggest_worlds(p, req))
-                            .executes(|plugin, _ctx, inv| {
-                                let w = inv.string("world").map(str::to_owned);
-                                cmd_gamemode(plugin, inv, w)
-                            }),
+            Command::literal("weather")
+                .then(
+                    Command::literal("always").then(
+                        Command::argument("weather", ArgType::Word)
+                            .suggests(|_, _, req| suggest_static(req, &["clear", "rain", "thunder"]))
+                            .executes(|plugin, _ctx, inv| cmd_weather(plugin, inv, None, true))
+                            .then(
+                                Command::argument("world", ArgType::Word)
+                                    .suggests(|p, _, req| suggest_worlds(p, req))
+                                    .executes(|plugin, _ctx, inv| {
+                                        let w = inv.string("world").map(str::to_owned);
+                                        cmd_weather(plugin, inv, w, true)
+                                    }),
+                            ),
                     ),
-            ),
+                )
+                .then(
+                    Command::argument("weather", ArgType::Word)
+                        .suggests(|_, _, req| suggest_static(req, &["clear", "rain", "thunder", "always"]))
+                        .executes(|plugin, _ctx, inv| cmd_weather(plugin, inv, None, false))
+                        .then(
+                            Command::argument("world", ArgType::Word)
+                                .suggests(|p, _, req| suggest_worlds(p, req))
+                                .executes(|plugin, _ctx, inv| {
+                                    let w = inv.string("world").map(str::to_owned);
+                                    cmd_weather(plugin, inv, w, false)
+                                }),
+                        ),
+                ),
         )
-        // /mw difficulty <diff> [world]
-        .then(
-            Command::literal("difficulty").then(
-                Command::argument("diff", ArgType::Word)
-                    .suggests(|_, _, req| suggest_static(req, &["PEACEFUL", "EASY", "NORMAL", "HARD"]))
-                    .executes(|plugin, _ctx, inv| cmd_difficulty(plugin, inv, None))
-                    .then(
-                        Command::argument("world", ArgType::Word)
-                            .suggests(|p, _, req| suggest_worlds(p, req))
-                            .executes(|plugin, _ctx, inv| {
-                                let w = inv.string("world").map(str::to_owned);
-                                cmd_difficulty(plugin, inv, w)
-                            }),
-                    ),
-            ),
-        )
-        // /mw pvp <on|off> [world]
-        .then(
-            Command::literal("pvp").then(
-                Command::argument("state", ArgType::Word)
-                    .suggests(|_, _, req| suggest_static(req, &["on", "off"]))
-                    .executes(|plugin, _ctx, inv| cmd_pvp(plugin, inv, None))
-                    .then(
-                        Command::argument("world", ArgType::Word)
-                            .suggests(|p, _, req| suggest_worlds(p, req))
-                            .executes(|plugin, _ctx, inv| {
-                                let w = inv.string("world").map(str::to_owned);
-                                cmd_pvp(plugin, inv, w)
-                            }),
-                    ),
-            ),
-        )
-        // /mw weather <clear|rain|thunder> [world]
-        .then(
-            Command::literal("weather").then(
-                Command::argument("weather", ArgType::Word)
-                    .suggests(|_, _, req| suggest_static(req, &["clear", "rain", "thunder"]))
-                    .executes(|plugin, _ctx, inv| cmd_weather(plugin, inv, None))
-                    .then(
-                        Command::argument("world", ArgType::Word)
-                            .suggests(|p, _, req| suggest_worlds(p, req))
-                            .executes(|plugin, _ctx, inv| {
-                                let w = inv.string("world").map(str::to_owned);
-                                cmd_weather(plugin, inv, w)
-                            }),
-                    ),
-            ),
-        )
-        // /mw time <value|lock|unlock> [world]
+        // /mw time <value|lock|always|unlock> [world]
         .then(
             Command::literal("time")
                 .then(
@@ -302,24 +272,11 @@ fn build_mw_tree(root: &str) -> Command<WorldMgr, Concurrent> {
                                 }),
                         ),
                 )
-                .then(
-                    Command::literal("lock").then(
-                        Command::argument("value", ArgType::Word)
-                            .suggests(|_, _, req| suggest_static(req, &["day", "noon", "sunset", "night", "midnight", "sunrise"]))
-                            .executes(|plugin, _ctx, inv| cmd_time(plugin, inv, None, true))
-                            .then(
-                                Command::argument("world", ArgType::Word)
-                                    .suggests(|p, _, req| suggest_worlds(p, req))
-                                    .executes(|plugin, _ctx, inv| {
-                                        let w = inv.string("world").map(str::to_owned);
-                                        cmd_time(plugin, inv, w, true)
-                                    }),
-                            ),
-                    ),
-                )
+                .then(build_time_lock_branch("lock"))
+                .then(build_time_lock_branch("always"))
                 .then(
                     Command::argument("value", ArgType::Word)
-                        .suggests(|_, _, req| suggest_static(req, &["day", "noon", "sunset", "night", "midnight", "sunrise", "lock", "unlock"]))
+                        .suggests(|_, _, req| suggest_static(req, &["day", "noon", "sunset", "night", "midnight", "sunrise", "lock", "always", "unlock"]))
                         .executes(|plugin, _ctx, inv| cmd_time(plugin, inv, None, false))
                         .then(
                             Command::argument("world", ArgType::Word)
@@ -330,6 +287,55 @@ fn build_mw_tree(root: &str) -> Command<WorldMgr, Concurrent> {
                                 }),
                         ),
                 ),
+        )
+        // Additional My_Worlds commands
+        .then(build_bool_toggle_branch("hunger", PERM_CMD_HUNGER, WorldBoolProp::Hunger))
+        .then(build_bool_toggle_branch("sethunger", PERM_CMD_HUNGER, WorldBoolProp::Hunger))
+        .then(build_bool_toggle_branch("rememberlastpos", PERM_CMD_REMEMBERLASTPOS, WorldBoolProp::RememberLastPos))
+        .then(build_bool_toggle_branch("spawnloaded", PERM_CMD_SPAWNLOADED, WorldBoolProp::KeepSpawnLoaded))
+        .then(build_bool_toggle_branch("keepspawnloaded", PERM_CMD_SPAWNLOADED, WorldBoolProp::KeepSpawnLoaded))
+        .then(build_bool_toggle_branch("setautoload", PERM_CMD_SETAUTOLOAD, WorldBoolProp::AutoLoad))
+        .then(build_bedrespawn_branch("bedrespawn"))
+        .then(build_bedrespawn_branch("respawnbed"))
+        .then(build_bedrespawn_branch("bedspawn"))
+        .then(build_bedrespawn_branch("forcedrespawn"))
+        .then(build_bedrespawn_branch("togglerespawn"))
+        .then(build_spawn_rule_branch("allowspawn", true))
+        .then(build_spawn_rule_branch("denyspawn", false))
+        .then(build_set_portal_shortcut("setnetherportal", "nether"))
+        .then(build_set_portal_shortcut("setendportal", "end"))
+        .then(build_evacuate_branch("evacuate"))
+        .then(build_evacuate_branch("evac"))
+        .then(Command::literal("listgenerators").executes(|plugin, _ctx, inv| cmd_list_generators(plugin, inv)))
+        .then(Command::literal("generators").executes(|plugin, _ctx, inv| cmd_list_generators(plugin, inv)))
+        .then(Command::literal("gen").executes(|plugin, _ctx, inv| cmd_list_generators(plugin, inv)))
+        .then(Command::literal("listgen").executes(|plugin, _ctx, inv| cmd_list_generators(plugin, inv)))
+        .then(
+            Command::literal("rejoin")
+                .executes(|plugin, _ctx, inv| cmd_rejoin(plugin, inv, None))
+                .then(
+                    Command::argument("world", ArgType::Word)
+                        .suggests(|p, _, req| suggest_worlds(p, req))
+                        .executes(|plugin, _ctx, inv| {
+                            let w = inv.string("world").map(str::to_owned);
+                            cmd_rejoin(plugin, inv, w)
+                        }),
+                ),
+        )
+        .then(
+            Command::literal("advancements").then(
+                Command::argument("mode", ArgType::Word)
+                    .suggests(|_, _, req| suggest_static(req, &["enable", "disable", "silent"]))
+                    .executes(|plugin, _ctx, inv| cmd_advancements(plugin, inv, None))
+                    .then(
+                        Command::argument("world", ArgType::Word)
+                            .suggests(|p, _, req| suggest_worlds(p, req))
+                            .executes(|plugin, _ctx, inv| {
+                                let w = inv.string("world").map(str::to_owned);
+                                cmd_advancements(plugin, inv, w)
+                            }),
+                    ),
+            ),
         )
         // /mw portal <list|set|del|link> ...
         .then(
@@ -523,6 +529,40 @@ fn cmd_info(plugin: &WorldMgr, inv: &Invocation<'_>, world_arg: Option<String>) 
         ("Hunger", b(cfg.hunger).to_owned()),
         ("Health Regen", b(cfg.health_regen).to_owned()),
         ("Keep Inventory", cfg.keep_inventory.map_or("DEFAULT", b).to_owned()),
+        ("Keep Spawn Loaded", b(cfg.keep_spawn_loaded).to_owned()),
+        ("Remember Last Pos", b(cfg.remember_last_player_pos).to_owned()),
+        (
+            "Bed Respawn",
+            match cfg.bed_respawn_mode {
+                BedRespawnMode::Enabled => "ENABLED",
+                BedRespawnMode::Disabled => "DISABLED",
+                BedRespawnMode::Ignored => "IGNORED",
+            }
+            .to_owned(),
+        ),
+        (
+            "Respawn World",
+            cfg.respawn_world.clone().unwrap_or_else(|| "Default".to_owned()),
+        ),
+        (
+            "Nether Portal",
+            cfg.default_nether_portal.clone().unwrap_or_else(|| "Default".to_owned()),
+        ),
+        (
+            "End Portal",
+            cfg.default_end_portal.clone().unwrap_or_else(|| "Default".to_owned()),
+        ),
+        (
+            "Advancements",
+            if !cfg.advancements_enabled {
+                "DISABLED"
+            } else if cfg.advancements_silent {
+                "SILENT"
+            } else {
+                "ENABLED"
+            }
+            .to_owned(),
+        ),
         ("Form Ice / Snow", format!("{} / {}", b(cfg.form_ice), b(cfg.form_snow))),
         ("Players", format!("{players} / {limit}")),
         (
@@ -796,7 +836,10 @@ fn cmd_setspawn(plugin: &WorldMgr, ctx: &Ctx<'_>, inv: &Invocation<'_>) -> Resul
         entry.spawn = Some(saved);
     }
     let _ = plugin.state.save_worlds();
-    let _ = ctx.world(loc.world).set_spawn_point(&loc);
+    let target_handle = loc.world;
+    let _ = scheduler::run_on(Owner::World(target_handle), 0, move |wctx| {
+        wctx.world(target_handle).set_spawn_point(&loc)
+    });
 
     let msg = plugin
         .state
@@ -1280,7 +1323,12 @@ fn cmd_pvp(plugin: &WorldMgr, inv: &Invocation<'_>, world_arg: Option<String>) -
     Ok(1)
 }
 
-fn cmd_weather(plugin: &WorldMgr, inv: &Invocation<'_>, world_arg: Option<String>) -> Result<i32> {
+fn cmd_weather(
+    plugin: &WorldMgr,
+    inv: &Invocation<'_>,
+    world_arg: Option<String>,
+    hold: bool,
+) -> Result<i32> {
     if !check_perm(plugin, inv, PERM_CMD_WEATHER) {
         return Ok(0);
     }
@@ -1311,6 +1359,7 @@ fn cmd_weather(plugin: &WorldMgr, inv: &Invocation<'_>, world_arg: Option<String
             .entry(canonical.clone())
             .or_default();
         entry.weather = Some(weather);
+        entry.weather_hold = hold;
     }
     let _ = plugin.state.save_worlds();
 
@@ -1572,4 +1621,520 @@ fn cmd_reload(plugin: &WorldMgr, inv: &Invocation<'_>) -> Result<i32> {
             Ok(0)
         }
     }
+}
+
+#[derive(Clone, Copy)]
+enum WorldBoolProp {
+    Hunger,
+    RememberLastPos,
+    KeepSpawnLoaded,
+    AutoLoad,
+}
+
+fn build_info_branch(name: &str) -> Command<WorldMgr, Concurrent> {
+    Command::literal(name)
+        .executes(|plugin, _ctx, inv| cmd_info(plugin, inv, None))
+        .then(
+            Command::argument("world", ArgType::Word)
+                .suggests(|p, _, req| suggest_worlds(p, req))
+                .executes(|plugin, _ctx, inv| {
+                    let w = inv.string("world").map(str::to_owned);
+                    cmd_info(plugin, inv, w)
+                }),
+        )
+}
+
+fn build_gamemode_branch(name: &str) -> Command<WorldMgr, Concurrent> {
+    Command::literal(name).then(
+        Command::argument("mode", ArgType::Word)
+            .suggests(|_, _, req| suggest_static(req, &["NONE", "SURVIVAL", "CREATIVE", "ADVENTURE", "SPECTATOR"]))
+            .executes(|plugin, _ctx, inv| cmd_gamemode(plugin, inv, None))
+            .then(
+                Command::argument("world", ArgType::Word)
+                    .suggests(|p, _, req| suggest_worlds(p, req))
+                    .executes(|plugin, _ctx, inv| {
+                        let w = inv.string("world").map(str::to_owned);
+                        cmd_gamemode(plugin, inv, w)
+                    }),
+            ),
+    )
+}
+
+fn build_difficulty_branch(name: &str) -> Command<WorldMgr, Concurrent> {
+    Command::literal(name).then(
+        Command::argument("diff", ArgType::Word)
+            .suggests(|_, _, req| suggest_static(req, &["PEACEFUL", "EASY", "NORMAL", "HARD"]))
+            .executes(|plugin, _ctx, inv| cmd_difficulty(plugin, inv, None))
+            .then(
+                Command::argument("world", ArgType::Word)
+                    .suggests(|p, _, req| suggest_worlds(p, req))
+                    .executes(|plugin, _ctx, inv| {
+                        let w = inv.string("world").map(str::to_owned);
+                        cmd_difficulty(plugin, inv, w)
+                    }),
+            ),
+    )
+}
+
+fn build_pvp_branch(name: &str) -> Command<WorldMgr, Concurrent> {
+    Command::literal(name).then(
+        Command::argument("state", ArgType::Word)
+            .suggests(|_, _, req| suggest_static(req, &["on", "off"]))
+            .executes(|plugin, _ctx, inv| cmd_pvp(plugin, inv, None))
+            .then(
+                Command::argument("world", ArgType::Word)
+                    .suggests(|p, _, req| suggest_worlds(p, req))
+                    .executes(|plugin, _ctx, inv| {
+                        let w = inv.string("world").map(str::to_owned);
+                        cmd_pvp(plugin, inv, w)
+                    }),
+            ),
+    )
+}
+
+fn build_time_lock_branch(name: &str) -> Command<WorldMgr, Concurrent> {
+    Command::literal(name).then(
+        Command::argument("value", ArgType::Word)
+            .suggests(|_, _, req| suggest_static(req, &["day", "noon", "sunset", "night", "midnight", "sunrise"]))
+            .executes(|plugin, _ctx, inv| cmd_time(plugin, inv, None, true))
+            .then(
+                Command::argument("world", ArgType::Word)
+                    .suggests(|p, _, req| suggest_worlds(p, req))
+                    .executes(|plugin, _ctx, inv| {
+                        let w = inv.string("world").map(str::to_owned);
+                        cmd_time(plugin, inv, w, true)
+                    }),
+            ),
+    )
+}
+
+fn build_bool_toggle_branch(
+    name: &str,
+    perm: &'static str,
+    prop: WorldBoolProp,
+) -> Command<WorldMgr, Concurrent> {
+    Command::literal(name).then(
+        Command::argument("state", ArgType::Word)
+            .suggests(|_, _, req| suggest_static(req, &["on", "off", "enable", "disable", "yes", "no"]))
+            .executes(move |plugin, _ctx, inv| cmd_world_bool(plugin, inv, None, perm, prop))
+            .then(
+                Command::argument("world", ArgType::Word)
+                    .suggests(|p, _, req| suggest_worlds(p, req))
+                    .executes(move |plugin, _ctx, inv| {
+                        let w = inv.string("world").map(str::to_owned);
+                        cmd_world_bool(plugin, inv, w, perm, prop)
+                    }),
+            ),
+    )
+}
+
+fn build_bedrespawn_branch(name: &str) -> Command<WorldMgr, Concurrent> {
+    Command::literal(name).then(
+        Command::argument("state", ArgType::Word)
+            .suggests(|_, _, req| suggest_static(req, &["on", "off", "enabled", "disabled", "ignored"]))
+            .executes(|plugin, _ctx, inv| cmd_bedrespawn(plugin, inv, None))
+            .then(
+                Command::argument("world", ArgType::Word)
+                    .suggests(|p, _, req| suggest_worlds(p, req))
+                    .executes(|plugin, _ctx, inv| {
+                        let w = inv.string("world").map(str::to_owned);
+                        cmd_bedrespawn(plugin, inv, w)
+                    }),
+            ),
+    )
+}
+
+fn build_spawn_rule_branch(name: &str, allow: bool) -> Command<WorldMgr, Concurrent> {
+    Command::literal(name).then(
+        Command::argument("mob", ArgType::Word)
+            .executes(move |plugin, _ctx, inv| cmd_spawn_rule(plugin, inv, None, allow))
+            .then(
+                Command::argument("world", ArgType::Word)
+                    .suggests(|p, _, req| suggest_worlds(p, req))
+                    .executes(move |plugin, _ctx, inv| {
+                        let w = inv.string("world").map(str::to_owned);
+                        cmd_spawn_rule(plugin, inv, w, allow)
+                    }),
+            ),
+    )
+}
+
+fn build_set_portal_shortcut(name: &str, kind: &'static str) -> Command<WorldMgr, Concurrent> {
+    Command::literal(name)
+        .executes(move |plugin, _ctx, inv| cmd_set_portal_shortcut(plugin, inv, kind, None, None))
+        .then(
+            Command::argument("target", ArgType::Word)
+                .suggests(|p, _, req| suggest_targets(p, req))
+                .executes(move |plugin, _ctx, inv| {
+                    let t = inv.string("target").map(str::to_owned);
+                    cmd_set_portal_shortcut(plugin, inv, kind, t, None)
+                })
+                .then(
+                    Command::argument("world", ArgType::Word)
+                        .suggests(|p, _, req| suggest_worlds(p, req))
+                        .executes(move |plugin, _ctx, inv| {
+                            let t = inv.string("target").map(str::to_owned);
+                            let w = inv.string("world").map(str::to_owned);
+                            cmd_set_portal_shortcut(plugin, inv, kind, t, w)
+                        }),
+                ),
+        )
+}
+
+fn build_evacuate_branch(name: &str) -> Command<WorldMgr, Concurrent> {
+    Command::literal(name)
+        .executes(|plugin, _ctx, inv| cmd_evacuate(plugin, inv, None))
+        .then(
+            Command::argument("world", ArgType::Word)
+                .suggests(|p, _, req| suggest_worlds(p, req))
+                .executes(|plugin, _ctx, inv| {
+                    let w = inv.string("world").map(str::to_owned);
+                    cmd_evacuate(plugin, inv, w)
+                }),
+        )
+}
+
+fn parse_bool_flag(raw: &str) -> Option<bool> {
+    match raw.to_ascii_lowercase().as_str() {
+        "on" | "true" | "enable" | "enabled" | "yes" | "1" => Some(true),
+        "off" | "false" | "disable" | "disabled" | "no" | "0" => Some(false),
+        _ => None,
+    }
+}
+
+fn cmd_world_bool(
+    plugin: &WorldMgr,
+    inv: &Invocation<'_>,
+    world_arg: Option<String>,
+    perm: &str,
+    prop: WorldBoolProp,
+) -> Result<i32> {
+    if !check_perm(plugin, inv, perm) {
+        return Ok(0);
+    }
+    let Some(raw) = inv.string("state") else {
+        return Ok(0);
+    };
+    let msgs = plugin.state.messages.read().clone();
+    let Some(enabled) = parse_bool_flag(raw) else {
+        let _ = inv.reply(&msgs.prefixed(
+            "general.invalid-value",
+            &[("value", raw), ("valid", "on, off")],
+        ));
+        return Ok(0);
+    };
+    let Some(wname) = resolve_target_world_name(plugin, inv, world_arg) else {
+        return Ok(0);
+    };
+    let canonical = plugin
+        .state
+        .get_world_config(&wname)
+        .map(|(k, _)| k)
+        .unwrap_or(wname);
+
+    let prop_name = {
+        let mut worlds = plugin.state.worlds.write();
+        let entry = worlds.worlds.entry(canonical.clone()).or_default();
+        match prop {
+            WorldBoolProp::Hunger => {
+                entry.hunger = enabled;
+                "hunger"
+            }
+            WorldBoolProp::RememberLastPos => {
+                entry.remember_last_player_pos = enabled;
+                "rememberLastPlayerPos"
+            }
+            WorldBoolProp::KeepSpawnLoaded => {
+                entry.keep_spawn_loaded = enabled;
+                "keepSpawnLoaded"
+            }
+            WorldBoolProp::AutoLoad => {
+                entry.loaded = enabled;
+                "autoload"
+            }
+        }
+    };
+    let _ = plugin.state.save_worlds();
+
+    let val_str = if enabled {
+        msgs.raw("general.on")
+    } else {
+        msgs.raw("general.off")
+    };
+    let key = if matches!(prop, WorldBoolProp::AutoLoad) {
+        "world.autoload-set"
+    } else {
+        "world.property-updated"
+    };
+    let _ = inv.reply(&msgs.prefixed(
+        key,
+        &[("property", prop_name), ("world", &canonical), ("value", val_str)],
+    ));
+    Ok(1)
+}
+
+fn cmd_bedrespawn(
+    plugin: &WorldMgr,
+    inv: &Invocation<'_>,
+    world_arg: Option<String>,
+) -> Result<i32> {
+    if !check_perm(plugin, inv, PERM_CMD_BEDRESPAWN) {
+        return Ok(0);
+    }
+    let Some(raw) = inv.string("state") else {
+        return Ok(0);
+    };
+    let msgs = plugin.state.messages.read().clone();
+    let (mode, label) = match raw.to_ascii_lowercase().as_str() {
+        "on" | "true" | "enable" | "enabled" => (BedRespawnMode::Enabled, "ENABLED"),
+        "off" | "false" | "disable" | "disabled" => (BedRespawnMode::Disabled, "DISABLED"),
+        "ignore" | "ignored" => (BedRespawnMode::Ignored, "IGNORED"),
+        _ => {
+            let _ = inv.reply(&msgs.prefixed(
+                "general.invalid-value",
+                &[("value", raw), ("valid", "enabled, disabled, ignored")],
+            ));
+            return Ok(0);
+        }
+    };
+    let Some(wname) = resolve_target_world_name(plugin, inv, world_arg) else {
+        return Ok(0);
+    };
+    let canonical = plugin
+        .state
+        .get_world_config(&wname)
+        .map(|(k, _)| k)
+        .unwrap_or(wname);
+    {
+        let mut worlds = plugin.state.worlds.write();
+        worlds.worlds.entry(canonical.clone()).or_default().bed_respawn_mode = mode;
+    }
+    let _ = plugin.state.save_worlds();
+    let _ = inv.reply(&msgs.prefixed(
+        "world.property-updated",
+        &[("property", "bedRespawnMode"), ("world", &canonical), ("value", label)],
+    ));
+    Ok(1)
+}
+
+fn cmd_spawn_rule(
+    plugin: &WorldMgr,
+    inv: &Invocation<'_>,
+    world_arg: Option<String>,
+    allow: bool,
+) -> Result<i32> {
+    let perm = if allow { PERM_CMD_ALLOWSPAWN } else { PERM_CMD_DENYSPAWN };
+    if !check_perm(plugin, inv, perm) {
+        return Ok(0);
+    }
+    let Some(mob_raw) = inv.string("mob") else {
+        return Ok(0);
+    };
+    let mob = normalize_entity_name(mob_raw);
+    let Some(wname) = resolve_target_world_name(plugin, inv, world_arg) else {
+        return Ok(0);
+    };
+    let canonical = plugin
+        .state
+        .get_world_config(&wname)
+        .map(|(k, _)| k)
+        .unwrap_or(wname);
+    {
+        let mut worlds = plugin.state.worlds.write();
+        let entry = worlds.worlds.entry(canonical.clone()).or_default();
+        if allow {
+            entry.denied_creatures.retain(|e| normalize_entity_name(e) != mob);
+        } else if !entry.denied_creatures.iter().any(|e| normalize_entity_name(e) == mob) {
+            entry.denied_creatures.push(mob.clone());
+        }
+    }
+    let _ = plugin.state.save_worlds();
+    let action = if allow { "allow" } else { "deny" };
+    let msg = plugin.state.messages.read().prefixed(
+        "world.spawn-rule-added",
+        &[("action", action), ("mob", &mob), ("world", &canonical)],
+    );
+    let _ = inv.reply(&msg);
+    Ok(1)
+}
+
+fn cmd_set_portal_shortcut(
+    plugin: &WorldMgr,
+    inv: &Invocation<'_>,
+    kind: &str,
+    target: Option<String>,
+    world_arg: Option<String>,
+) -> Result<i32> {
+    if !check_perm(plugin, inv, PERM_CMD_PORTAL) {
+        return Ok(0);
+    }
+    let Some(wname) = resolve_target_world_name(plugin, inv, world_arg) else {
+        return Ok(0);
+    };
+    let canonical = plugin
+        .state
+        .get_world_config(&wname)
+        .map(|(k, _)| k)
+        .unwrap_or(wname);
+    let clean_target = target.filter(|s| !s.trim().is_empty());
+    {
+        let mut worlds = plugin.state.worlds.write();
+        let entry = worlds.worlds.entry(canonical.clone()).or_default();
+        if kind == "nether" {
+            entry.default_nether_portal = clean_target.clone();
+        } else {
+            entry.default_end_portal = clean_target.clone();
+        }
+    }
+    let _ = plugin.state.save_worlds();
+    let label = clean_target.as_deref().unwrap_or("default");
+    let msg = plugin.state.messages.read().prefixed(
+        "portal.linked",
+        &[("type", kind), ("world", &canonical), ("target", label)],
+    );
+    let _ = inv.reply(&msg);
+    Ok(1)
+}
+
+fn cmd_evacuate(
+    plugin: &WorldMgr,
+    inv: &Invocation<'_>,
+    world_arg: Option<String>,
+) -> Result<i32> {
+    if !check_perm(plugin, inv, PERM_CMD_EVACUATE) {
+        return Ok(0);
+    }
+    plugin.state.sync_loaded_worlds();
+    let Some(wname) = resolve_target_world_name(plugin, inv, world_arg) else {
+        return Ok(0);
+    };
+    let msgs = plugin.state.messages.read().clone();
+    let Some(handle) = plugin.state.find_loaded_handle(&wname) else {
+        let _ = inv.reply(&msgs.prefixed("general.world-not-loaded", &[("world", &wname)]));
+        return Ok(0);
+    };
+    let main_world = plugin.state.main_world_name();
+    let Some(main_handle) = plugin.state.find_loaded_handle(&main_world) else {
+        let _ = inv.reply(&msgs.prefixed("general.world-not-loaded", &[("world", &main_world)]));
+        return Ok(0);
+    };
+    let dest = plugin
+        .state
+        .resolve_world_destination(&main_world)
+        .map(|d| d.to_location(main_handle))
+        .unwrap_or(Location {
+            world: main_handle,
+            pos: Vec3 { x: 0.5, y: 64.0, z: 0.5 },
+            yaw: 0.0,
+            pitch: 0.0,
+        });
+    let mut moved = 0usize;
+    if let Ok(positions) = Player::positions() {
+        for pos in positions {
+            if pos.world.index == handle.index && pos.world.generation == handle.generation {
+                let _ = Player::new(pos.player).move_to(&dest);
+                moved += 1;
+            }
+        }
+    }
+    let count_s = moved.to_string();
+    let _ = inv.reply(&msgs.prefixed(
+        "world.evacuated",
+        &[("count", &count_s), ("world", &wname), ("target", &main_world)],
+    ));
+    Ok(1)
+}
+
+fn cmd_list_generators(plugin: &WorldMgr, inv: &Invocation<'_>) -> Result<i32> {
+    if !check_perm(plugin, inv, PERM_CMD_LISTGENERATORS) {
+        return Ok(0);
+    }
+    let msgs = plugin.state.messages.read().clone();
+    let _ = inv.reply(&msgs.prefixed("world.generators-header", &[]));
+    for g in ["normal", "flat", "void", "amplified", "large_biomes"] {
+        let _ = inv.reply(&parse_formatted_text(&format!("&7- &f{g}")));
+    }
+    Ok(1)
+}
+
+fn cmd_rejoin(
+    plugin: &WorldMgr,
+    inv: &Invocation<'_>,
+    world_arg: Option<String>,
+) -> Result<i32> {
+    if !check_perm(plugin, inv, PERM_CMD_REJOIN) {
+        return Ok(0);
+    }
+    let Sender::Player(uuid) = inv.sender() else {
+        let msg = plugin.state.messages.read().prefixed("general.player-only", &[]);
+        let _ = inv.reply(&msg);
+        return Ok(0);
+    };
+    let Some(wname) = resolve_target_world_name(plugin, inv, world_arg) else {
+        return Ok(0);
+    };
+    let msgs = plugin.state.messages.read().clone();
+    let Some(saved) = plugin.state.get_last_position(uuid, &wname) else {
+        let _ = inv.reply(&msgs.prefixed("world.rejoin-never-visited", &[("world", &wname)]));
+        return Ok(0);
+    };
+    let Some(handle) = plugin.state.find_loaded_handle(&wname) else {
+        let _ = inv.reply(&msgs.prefixed("general.world-not-loaded", &[("world", &wname)]));
+        return Ok(0);
+    };
+    let loc = Location {
+        world: handle,
+        pos: Vec3 { x: saved.x, y: saved.y, z: saved.z },
+        yaw: saved.yaw,
+        pitch: saved.pitch,
+    };
+    let _ = Player::new(uuid).move_to(&loc);
+    let _ = inv.reply(&msgs.prefixed("teleport.success", &[("target", &wname)]));
+    Ok(1)
+}
+
+fn cmd_advancements(
+    plugin: &WorldMgr,
+    inv: &Invocation<'_>,
+    world_arg: Option<String>,
+) -> Result<i32> {
+    if !check_perm(plugin, inv, PERM_CMD_ADVANCEMENTS) {
+        return Ok(0);
+    }
+    let Some(mode) = inv.string("mode") else {
+        return Ok(0);
+    };
+    let msgs = plugin.state.messages.read().clone();
+    let (enabled, silent, label) = match mode.to_ascii_lowercase().as_str() {
+        "enable" | "enabled" | "on" | "true" => (true, false, "ENABLED"),
+        "disable" | "disabled" | "off" | "false" => (false, false, "DISABLED"),
+        "silent" => (true, true, "SILENT"),
+        _ => {
+            let _ = inv.reply(&msgs.prefixed(
+                "general.invalid-value",
+                &[("value", mode), ("valid", "enable, disable, silent")],
+            ));
+            return Ok(0);
+        }
+    };
+    let Some(wname) = resolve_target_world_name(plugin, inv, world_arg) else {
+        return Ok(0);
+    };
+    let canonical = plugin
+        .state
+        .get_world_config(&wname)
+        .map(|(k, _)| k)
+        .unwrap_or(wname);
+    {
+        let mut worlds = plugin.state.worlds.write();
+        let entry = worlds.worlds.entry(canonical.clone()).or_default();
+        entry.advancements_enabled = enabled;
+        entry.advancements_silent = silent;
+    }
+    let _ = plugin.state.save_worlds();
+    let _ = inv.reply(&msgs.prefixed(
+        "world.advancements-set",
+        &[("world", &canonical), ("value", label)],
+    ));
+    Ok(1)
 }

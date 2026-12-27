@@ -41,6 +41,8 @@ pub const PERM_PICKUP: &str = "clickmobs.pickup";
 pub const PERM_PLACE: &str = "clickmobs.place";
 /// Admin permission (`default: op`).
 pub const PERM_ADMIN: &str = "clickmobs.admin";
+/// Legacy ClickMobs config/reload permission (`default: op`, matching `ClickMobs/plugin.yml`).
+pub const PERM_CONFIG: &str = "clickmobs.config";
 /// Reload permission (`default: op`).
 pub const PERM_RELOAD: &str = "clickmobs.reload";
 
@@ -129,6 +131,7 @@ impl ConcurrentPlugin for MobPickup {
         load.permission(PERM_PICKUP, PermissionDefault::True)?;
         load.permission(PERM_PLACE, PermissionDefault::True)?;
         load.permission(PERM_ADMIN, PermissionDefault::Op)?;
+        load.permission(PERM_CONFIG, PermissionDefault::Op)?;
         load.permission(PERM_RELOAD, PermissionDefault::Op)?;
 
         register_commands(load)?;
@@ -141,6 +144,7 @@ impl ConcurrentPlugin for MobPickup {
         abi_support::perms::register_perm_meta("clickmobs.pickup", "Nhặt mob bằng tay vào túi đồ", "Pick up mobs into inventory", "/mpick", 1);
         abi_support::perms::register_perm_meta("clickmobs.place", "Thả mob đã nhặt xuống thế giới", "Place picked-up mobs into the world", "/mpick", 1);
         abi_support::perms::register_perm_meta("clickmobs.admin", "Quyền quản trị plugin MobPickup", "Administer MobPickup plugin", "/mpick", 2);
+        abi_support::perms::register_perm_meta("clickmobs.config", "Cấu hình và tải lại ClickMobs", "Configure and reload ClickMobs", "/clickmobs", 2);
         abi_support::perms::register_perm_meta("clickmobs.reload", "Tải lại cấu hình MobPickup", "Reload MobPickup configuration", "/mpick", 2);
         let snap = self.state.snapshot();
         for warn in &snap.warnings {
@@ -170,7 +174,7 @@ impl ConcurrentPlugin for MobPickup {
 type Cmd = Command<MobPickup, soulshale_plugin::Concurrent>;
 
 fn register_commands(load: &mut Load<MobPickup, soulshale_plugin::Concurrent>) -> Result<()> {
-    for root in ["mpick", "mobpickup"] {
+    for root in ["mpick", "mobpickup", "clickmobs"] {
         load.command(
             Cmd::literal(root)
                 .executes(|plugin, _ctx, inv| cmd_status(plugin, inv))
@@ -187,6 +191,7 @@ fn has_admin_or_reload(sender: &Sender) -> bool {
         Sender::Player(uuid) => {
             let p = Player::new(*uuid);
             p.has_permission(PERM_ADMIN).unwrap_or(false)
+                || p.has_permission(PERM_CONFIG).unwrap_or(false)
                 || p.has_permission(PERM_RELOAD).unwrap_or(false)
         }
         _ => true,
@@ -532,10 +537,10 @@ fn register_events(load: &mut Load<MobPickup, soulshale_plugin::Concurrent>) -> 
                 if cur <= 1 {
                     let _ = ctx
                         .entity(player_uuid)
-                        .set_slot("mainhand", &ItemStack::from_handle(abi::item_stack::EMPTY));
+                        .set_slot("weapon.mainhand", &ItemStack::from_handle(abi::item_stack::EMPTY));
                 } else {
                     let _ = held.set_count(cur - 1);
-                    let _ = ctx.entity(player_uuid).set_slot("mainhand", &held);
+                    let _ = ctx.entity(player_uuid).set_slot("weapon.mainhand", &held);
                 }
             }
 

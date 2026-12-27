@@ -11,6 +11,8 @@ pub const PERM_RELOAD: &str = "corelib.command.reload";
 pub const PERM_LOCALE: &str = "corelib.command.locale";
 pub const PERM_COLOR: &str = "corelib.command.color";
 pub const PERM_VERSION: &str = "corelib.command.version";
+pub const PERM_CLEARCACHE: &str = "corelib.command.clearcache";
+pub const PERM_COMPAT: &str = "corelib.command.compatibility";
 
 /// Registers permission nodes for `/corelib`.
 pub fn register_permissions(load: &mut Load<CoreLib, soulshale_plugin::Concurrent>) -> Result<()> {
@@ -20,6 +22,8 @@ pub fn register_permissions(load: &mut Load<CoreLib, soulshale_plugin::Concurren
     load.permission(PERM_LOCALE, PermissionDefault::Op)?;
     load.permission(PERM_COLOR, PermissionDefault::Op)?;
     load.permission(PERM_VERSION, PermissionDefault::True)?;
+    load.permission(PERM_CLEARCACHE, PermissionDefault::Op)?;
+    load.permission(PERM_COMPAT, PermissionDefault::Op)?;
     Ok(())
 }
 
@@ -32,6 +36,8 @@ pub fn register_perm_meta() {
     reg(PERM_LOCALE, "Kiểm tra bản dịch ngôn ngữ CoreLib", "Inspect CoreLib locale entries", "/cl", 2);
     reg(PERM_COLOR, "Thử nghiệm mã màu CoreLib", "Preview CoreLib color formatting", "/cl", 2);
     reg(PERM_VERSION, "Xem phiên bản CoreLib", "View CoreLib version", "/cl", 1);
+    reg(PERM_CLEARCACHE, "Xóa và nạp lại bộ nhớ đệm CoreLib", "Clear and reload CoreLib caches", "/cl clearcache", 2);
+    reg(PERM_COMPAT, "Kiểm tra tương thích ABI và tính năng CoreLib", "Run CoreLib compatibility diagnostics", "/cl compatibility", 2);
 }
 
 /// Builds a command tree rooted at `label` (`"corelib"` or `"cmil"`).
@@ -61,6 +67,73 @@ pub fn build_tree(label: &str) -> Command<CoreLib, soulshale_plugin::Concurrent>
                             &st.color_options,
                         ))?;
                     }
+                    Ok(1)
+                }),
+        )
+        .then(
+            Cmd::literal("clearcache")
+                .requires(PERM_CLEARCACHE)
+                .executes(|plugin, _ctx, inv| {
+                    let st = plugin.reload_state();
+                    let keys_s = st.locale.key_count().to_string();
+                    let worlds_s = st.worlds.len().to_string();
+                    let items_s = st.items.len().to_string();
+                    let msg = st
+                        .locale
+                        .get_with_vars(
+                            "corelib.cache_cleared",
+                            &[("keys", &keys_s), ("worlds", &worlds_s), ("items", &items_s)],
+                        )
+                        .unwrap_or_else(|| {
+                            format!(
+                                "{{gcu}}Cleared and reloaded caches (locale_keys={keys_s}, worlds={worlds_s}, items={items_s})!"
+                            )
+                        });
+                    inv.reply(&color::to_text(&msg, &st.color_options))?;
+                    Ok(1)
+                }),
+        )
+        .then(
+            Cmd::literal("compatibility")
+                .requires(PERM_COMPAT)
+                .executes(|plugin, _ctx, inv| {
+                    let st = plugin.state();
+                    let is_vi = st.locale.language().starts_with("VI");
+                    let header = st
+                        .locale
+                        .get("corelib.compat_header")
+                        .unwrap_or_else(|| "{gcp}CoreLib compatibility check:".to_owned());
+                    let color_probe = color::to_legacy_section("{#ff7357}OK", &st.color_options);
+                    let color_ok = color_probe.contains('§');
+                    let line = if is_vi {
+                        format!(
+                            "{{gcn}}• Dịch vụ: {{gcs}}{} v{} {{gcn}}| Màu Hex: {{gcs}}{} {{gcn}}| Ngôn ngữ: {{gcs}}{} {{gcn}}(primary={}, en_fallback={}) | Thế giới: {{gcs}}{} {{gcn}}| Vật phẩm: {{gcs}}{} {{gcn}}| Chặn checkItem: {{gcs}}{}",
+                            corelib_api::SERVICE_NAME,
+                            corelib_api::SERVICE_VERSION,
+                            color_ok,
+                            st.locale.language(),
+                            st.locale.has_primary_file(),
+                            st.locale.has_en_fallback(),
+                            st.worlds.len(),
+                            st.items.len(),
+                            st.cmilib_config.block_check_item(),
+                        )
+                    } else {
+                        format!(
+                            "{{gcn}}• Service: {{gcs}}{} v{} {{gcn}}| HexColor: {{gcs}}{} {{gcn}}| Locale: {{gcs}}{} {{gcn}}(primary={}, en_fallback={}) | Worlds: {{gcs}}{} {{gcn}}| Items: {{gcs}}{} {{gcn}}| Block checkItem: {{gcs}}{}",
+                            corelib_api::SERVICE_NAME,
+                            corelib_api::SERVICE_VERSION,
+                            color_ok,
+                            st.locale.language(),
+                            st.locale.has_primary_file(),
+                            st.locale.has_en_fallback(),
+                            st.worlds.len(),
+                            st.items.len(),
+                            st.cmilib_config.block_check_item(),
+                        )
+                    };
+                    inv.reply(&color::to_text(&header, &st.color_options))?;
+                    inv.reply(&color::to_text(&line, &st.color_options))?;
                     Ok(1)
                 }),
         )

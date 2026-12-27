@@ -57,7 +57,7 @@ pub fn register_commands(
 ) -> Result<()> {
     type Cmd = Command<WildRtpAddons, soulshale_plugin::Concurrent>;
 
-    for alias in ["wrtpa", "wildrtpaddons", "rtpa", "rtpaddons"] {
+    for alias in ["wrtpa", "wildrtpaddons", "betterrtpaddons", "rtpa", "rtpaddons"] {
         load.command(
             Cmd::literal(alias)
                 .executes(|plugin, _ctx, inv| handle_help(plugin, inv))

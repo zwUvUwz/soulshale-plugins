@@ -10,18 +10,20 @@ use soulshale_abi::worlds::{environment, weather};
 use soulshale_plugin::Text;
 use soulshale_plugin::abi::game_mode;
 
-/// Resolves the `MyWorldsStandalone` config directory sibling to `data_dir`, falling back to
-/// `data_dir` when no sibling folder exists.
+/// Resolves the `MyWorldsStandalone` or `My_Worlds` config directory sibling to `data_dir`,
+/// falling back to `data_dir` when no sibling folder exists.
 #[must_use]
 pub fn resolve_config_dir(data_dir: &Path) -> PathBuf {
     if let Some(plugins_dir) = data_dir.parent() {
-        let sibling = plugins_dir.join("MyWorldsStandalone");
-        if sibling.is_dir()
-            && (sibling.join("config.yml").is_file()
-                || sibling.join("worlds.yml").is_file()
-                || sibling.join("gui.yml").is_file())
-        {
-            return sibling;
+        for folder in ["MyWorldsStandalone", "My_Worlds"] {
+            let sibling = plugins_dir.join(folder);
+            if sibling.is_dir()
+                && (sibling.join("config.yml").is_file()
+                    || sibling.join("worlds.yml").is_file()
+                    || sibling.join("gui.yml").is_file())
+            {
+                return sibling;
+            }
         }
     }
     data_dir.to_path_buf()
@@ -239,7 +241,8 @@ impl MainConfig {
 }
 
 /// World environment (`NORMAL`, `NETHER`, `THE_END`, `CUSTOM`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// Deserializes both uppercase (`NORMAL`, `THE_END`) and lowercase `My_Worlds` values (`normal`, `the_end`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum WorldEnvironment {
     /// Overworld (`minecraft:overworld`).
@@ -251,6 +254,16 @@ pub enum WorldEnvironment {
     TheEnd,
     /// Custom dimension type.
     Custom,
+}
+
+impl<'de> Deserialize<'de> for WorldEnvironment {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let raw = String::deserialize(deserializer)?;
+        Ok(Self::parse(&raw).unwrap_or(Self::Normal))
+    }
 }
 
 impl WorldEnvironment {
@@ -535,7 +548,40 @@ impl SavedLocation {
     }
 }
 
-/// Per-world configuration entry in `worlds.yml`.
+fn deserialize_portal_target<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let val = Option::<serde_yaml::Value>::deserialize(deserializer)?;
+    Ok(val.and_then(|v| match v {
+        serde_yaml::Value::String(s) => {
+            let trimmed = s.trim();
+            (!trimmed.is_empty()).then(|| trimmed.to_owned())
+        }
+        serde_yaml::Value::Mapping(map) => {
+            let name = map
+                .get(serde_yaml::Value::String("name".to_owned()))
+                .and_then(serde_yaml::Value::as_str)
+                .map(str::trim)
+                .unwrap_or("");
+            (!name.is_empty()).then(|| name.to_owned())
+        }
+        _ => None,
+    }))
+}
+
+/// Optional `respawn:` mapping from live `My_Worlds/worlds.yml`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MyWorldsRespawnEntry {
+    /// Respawn mode (`WORLD_SPAWN`, `BED`, etc.).
+    #[serde(rename = "type")]
+    pub kind: String,
+    /// Target world name.
+    pub world: String,
+}
+
+/// Per-world configuration entry in `worlds.yml` (compatible with both `MyWorldsStandalone` and `My_Worlds`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct WorldConfig {
@@ -548,6 +594,7 @@ pub struct WorldConfig {
     /// Optional forced gamemode on entry (`NONE` = no override).
     pub gamemode: WorldGameMode,
     /// Remember each player's last position in this world.
+    #[serde(alias = "rememberlastplayerpos")]
     pub remember_last_player_pos: bool,
     /// Whether PvP is allowed.
     pub pvp: bool,
@@ -599,10 +646,18 @@ pub struct WorldConfig {
     #[serde(default, alias = "time", skip_serializing_if = "Option::is_none")]
     pub time_lock: Option<i64>,
     /// Default target portal/world when entering a Nether portal in this world.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "deserialize_portal_target",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub default_nether_portal: Option<String>,
     /// Default target portal/world when entering an End portal in this world.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "deserialize_portal_target",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub default_end_portal: Option<String>,
     /// Optional per-world portal mapping (`portal_name -> destination`).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -610,16 +665,38 @@ pub struct WorldConfig {
     /// Optional world to route respawns to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub respawn_world: Option<String>,
-    /// Optional generator name (`normal`, `flat`, `void`, `amplified`, `large_biomes`).
+    /// Optional nested `respawn:` object from live `My_Worlds/worlds.yml`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub respawn: Option<MyWorldsRespawnEntry>,
+    /// Optional generator name (`normal`, `flat`, `void`, `amplified`, `large_biomes`).
+    #[serde(default, alias = "chunkGenerator", skip_serializing_if = "Option::is_none")]
     pub generator: Option<String>,
     /// Optional seed used when creating this world.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seed: Option<i64>,
+    /// Whether advancements are enabled on this world (`My_Worlds` compat).
+    #[serde(default = "default_true")]
+    pub advancements_enabled: bool,
+    /// Whether advancement chat announcements are silenced (`My_Worlds` compat).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub advancements_silent: bool,
+    /// Whether world reloads when empty (`My_Worlds` compat).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub reload_when_empty: bool,
+    /// Per-world operators list (`My_Worlds` compat).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub operators: Vec<String>,
+    /// Optional per-world player data folder (`My_Worlds` compat).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub player_data_folder: String,
 }
 
 const fn is_false(v: &bool) -> bool {
     !*v
+}
+
+const fn default_true() -> bool {
+    true
 }
 
 impl Default for WorldConfig {
@@ -650,8 +727,14 @@ impl Default for WorldConfig {
             default_end_portal: None,
             portals: BTreeMap::new(),
             respawn_world: None,
+            respawn: None,
             generator: None,
             seed: None,
+            advancements_enabled: true,
+            advancements_silent: false,
+            reload_when_empty: false,
+            operators: Vec::new(),
+            player_data_folder: String::new(),
         }
     }
 }
@@ -710,13 +793,21 @@ impl WorldsFile {
         Self::parse_yaml(&raw)
     }
 
-    /// Parses `worlds.yml` YAML text.
+    /// Parses `worlds.yml` YAML text and promotes `respawn.world` into `respawn_world` when unset.
     pub fn parse_yaml(yaml: &str) -> Result<Self, String> {
         if yaml.trim().is_empty() {
             return Ok(Self::default());
         }
-        let map: BTreeMap<String, WorldConfig> =
+        let mut map: BTreeMap<String, WorldConfig> =
             serde_yaml::from_str(yaml).map_err(|e| format!("invalid worlds.yml: {e}"))?;
+        for cfg in map.values_mut() {
+            if cfg.respawn_world.is_none()
+                && let Some(ref r) = cfg.respawn
+                && !r.world.trim().is_empty()
+            {
+                cfg.respawn_world = Some(r.world.trim().to_owned());
+            }
+        }
         Ok(Self { worlds: map })
     }
 
@@ -1188,6 +1279,12 @@ impl Default for MessagesConfig {
                 ("time-locked", "&aLocked time of world &e{world} &aat &f{value}&a!"),
                 ("time-unlocked", "&aUnlocked time of world &e{world}&a!"),
                 ("weather-set", "&aSet weather of world &e{world} &ato &f{value}&a!"),
+                ("spawn-rule-added", "&aUpdated spawn rule (&e{action}&a) for &f{mob} &ain world &e{world}&a!"),
+                ("evacuated", "&aEvacuated &e{count} &aplayer(s) from &e{world} &ato &e{target}&a!"),
+                ("generators-header", "&b=== Available Generators ==="),
+                ("rejoin-never-visited", "&cYou have no saved last position in world &e{world}&c!"),
+                ("advancements-set", "&aSet advancements for world &e{world} &ato &f{value}&a!"),
+                ("autoload-set", "&aSet autoload for world &e{world} &ato &f{value}&a!"),
             ]),
             teleport: map(&[
                 ("success", "&aTeleported to &e{target}&a!"),

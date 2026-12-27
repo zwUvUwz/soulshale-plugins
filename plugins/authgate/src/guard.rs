@@ -26,8 +26,17 @@ pub fn is_position_change(from: Location, to: Location) -> bool {
     (dx * dx + dy * dy + dz * dz) > 1e-6
 }
 
-/// Registers all login/join/leave handlers and pre-auth freeze guards at `Priority::LOWEST`.
+/// Registers all login/join/leave handlers, pre-join Configuration dialog hook,
+/// and pre-auth freeze guards at `Priority::LOWEST`.
 pub fn register_handlers(load: &mut Load<AuthGate, soulshale_plugin::Concurrent>) -> Result<()> {
+    // Pre-join graphical authentication dialogs during Configuration phase (Java 1.21.6+).
+    load.on::<event::PlayerConfigure>()
+        .priority(Priority::NORMAL)
+        .handle(|plugin, _ctx, ev| {
+            crate::dialog::handle_player_configure(plugin, ev);
+            Ok(())
+        })?;
+
     // Capture client IP on login before the player enters the world.
     load.on::<event::PlayerLogin>()
         .priority(Priority::MONITOR)
@@ -38,6 +47,7 @@ pub fn register_handlers(load: &mut Load<AuthGate, soulshale_plugin::Concurrent>
         })?;
 
     // Evaluate auto-relogin or place player in the pre-auth frozen state on join.
+    // Java 1.21.6+ players who passed the Configuration dialog are already marked authenticated.
     load.on::<event::PlayerJoin>()
         .priority(Priority::LOWEST)
         .handle(|plugin, _ctx, ev| {
@@ -45,8 +55,22 @@ pub fn register_handlers(load: &mut Load<AuthGate, soulshale_plugin::Concurrent>
             let uuid = std_uuid(raw_uuid);
             let username = ev.name().to_owned();
             let player = Player::new(raw_uuid);
-            let ip = resolve_player_ip(plugin, uuid, player);
             let rt = plugin.runtime();
+
+            // If pre-join Configuration dialog (or session bypass) already authenticated the player,
+            // just deliver the welcome/restored message and skip in-game /login entirely!
+            if plugin.sessions().is_authenticated(uuid) {
+                let notice_key = plugin
+                    .sessions()
+                    .take_post_join_notice(uuid)
+                    .unwrap_or("login.status.success");
+                let _ = player.send(rt.locale.text(notice_key, &[]));
+                return Ok(());
+            }
+
+            // Bedrock or legacy (< 1.21.6) clients cannot render Java 1.21.6+ pre-join dialogs:
+            // fall back cleanly to session restoration or in-game /login / /register freeze guard.
+            let ip = resolve_player_ip(plugin, uuid, player);
             let now_ms = now_epoch_ms();
 
             let account = match plugin.storage().get_by_uuid(uuid) {

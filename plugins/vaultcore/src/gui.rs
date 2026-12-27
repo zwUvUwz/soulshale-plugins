@@ -245,7 +245,7 @@ pub fn open_pay_main_with(
         if let Ok(item) = player_head(
             tn,
             Text::legacy(&format!("&e{tn}")),
-            vec![Text::legacy(&format!("&7Balance: &6{bal_str}"))],
+            vec![balance_lore(&bal_str)],
         ) {
             menu = menu.set(slot, item);
             slot_map.push((slot, *tu, tn.clone()));
@@ -441,28 +441,40 @@ pub fn open_vault_main_with(
     ctx: &Ctx<'_>,
     viewer: Uuid,
 ) -> Result<()> {
-    let (title, pay_item, loan_item, reload_item) = (
+    let (title, pay_item, loan_item, settings_item, reload_item, update_item) = (
         msgs.text("vault.menu.title", &[]),
         named_item(
             "minecraft:emerald",
             msgs.text("vault.menu.item.pay", &[]),
-            vec![Text::legacy("&7Open the pay menu")],
+            vec![Text::legacy("&7Open the pay menu.")],
+        )?,
+        named_item(
+            "minecraft:emerald_block",
+            msgs.text("vault.menu.item.loan", &[]),
+            vec![Text::legacy("&7Request, view and pay loans.")],
+        )?,
+        named_item(
+            "minecraft:comparator",
+            msgs.text("vault.menu.item.settings", &[]),
+            vec![Text::legacy("&7Edit plugin settings in Vault/config.yml.")],
         )?,
         named_item(
             "minecraft:book",
-            msgs.text("vault.menu.item.loan", &[]),
-            vec![Text::legacy("&7Manage loans")],
+            msgs.text("vault.menu.item.reload", &[]),
+            vec![Text::legacy("&7Reload config and messages.")],
         )?,
         named_item(
-            "minecraft:repeater",
-            msgs.text("vault.menu.item.reload", &[]),
-            vec![Text::legacy("&7Reload config & messages")],
+            "minecraft:nether_star",
+            msgs.text("vault.menu.item.update", &[]),
+            vec![Text::legacy("&7Check plugin version.")],
         )?,
     );
     let menu = Menu::chest(3, title)
-        .set(11, pay_item)
-        .set(13, loan_item)
-        .set(15, reload_item);
+        .set(10, pay_item)
+        .set(12, loan_item)
+        .set(13, settings_item)
+        .set(14, reload_item)
+        .set(16, update_item);
     let container = ctx.player(viewer).open(&menu)?;
     gui.menus.open(
         viewer,
@@ -487,28 +499,34 @@ pub fn open_loan_main_with(
     ctx: &Ctx<'_>,
     viewer: Uuid,
 ) -> Result<()> {
-    let (title, req_item, status_item, pay_item) = (
+    let (title, req_item, status_item, pay_item, back_item) = (
         msgs.text("loan.menu.title", &[]),
         named_item(
             "minecraft:emerald",
             msgs.text("loan.menu.item.request", &[]),
-            vec![Text::legacy("&7Type loan amount in chat")],
+            vec![Text::legacy("&7Type loan amount in chat.")],
         )?,
         named_item(
             "minecraft:paper",
             msgs.text("loan.menu.item.status", &[]),
-            vec![Text::legacy("&7View active loan details")],
+            vec![Text::legacy("&7View active loan details.")],
         )?,
         named_item(
             "minecraft:gold_ingot",
             msgs.text("loan.menu.item.pay", &[]),
-            vec![Text::legacy("&7Repay your active loan")],
+            vec![Text::legacy("&7Repay your active loan.")],
+        )?,
+        named_item(
+            "minecraft:barrier",
+            msgs.text("pay.menu.item.back", &[]),
+            vec![],
         )?,
     );
     let menu = Menu::chest(3, title)
         .set(11, req_item)
         .set(13, status_item)
-        .set(15, pay_item);
+        .set(15, pay_item)
+        .set(22, back_item);
     let container = ctx.player(viewer).open(&menu)?;
     gui.menus.open(
         viewer,
@@ -669,9 +687,25 @@ pub fn handle_inventory_click(
             }
         }
         GuiScreen::VaultMain => match slot {
-            11 => defer_pay_main(0),
-            13 => defer_loan_main(),
-            15 => {
+            10 => defer_pay_main(0),
+            12 => defer_loan_main(),
+            13 => {
+                abi_support::menu::defer_close_menu(viewer);
+                let (lang, sym, min_pay, max_pay, loans_on) = {
+                    let c = plugin.config.read();
+                    (
+                        c.language.clone(),
+                        c.currency.symbol.clone(),
+                        c.pay_limits.min,
+                        c.pay_limits.max,
+                        c.loans.enabled,
+                    )
+                };
+                let _ = Player::new(viewer).send(Text::legacy(&format!(
+                    "&e[VaultCore] &7lang=&f{lang} &7currency=&f{sym} &7pay=&f{min_pay}..{max_pay} &7loans=&f{loans_on} &7(edit Vault/config.yml + /vc reload)"
+                )));
+            }
+            14 => {
                 abi_support::menu::defer_close_menu(viewer);
                 if Player::new(viewer).has_permission("vault.admin").unwrap_or(false) {
                     let lang = plugin.reload_config();
@@ -684,6 +718,13 @@ pub fn handle_inventory_click(
                     let msg = plugin.messages.read().text("cmd.vault.no_permission", &[]);
                     let _ = Player::new(viewer).send(msg);
                 }
+            }
+            16 => {
+                abi_support::menu::defer_close_menu(viewer);
+                let _ = Player::new(viewer).send(Text::legacy(&format!(
+                    "&bVaultCore &7{} (native Rust) — up to date.",
+                    env!("CARGO_PKG_VERSION")
+                )));
             }
             _ => {}
         },
@@ -719,6 +760,7 @@ pub fn handle_inventory_click(
                     }
                 }
             }
+            22 => defer_pay_main(0),
             _ => {}
         },
     }
@@ -1067,6 +1109,7 @@ fn escape_json(s: &str) -> String {
     out
 }
 
-/// Convenience helper for holding `Arc<Ledger>` checks in tests without needing host context.
-#[allow(dead_code)]
-pub fn _keep_arc(_: &Arc<Ledger>) {}
+/// Formats a player-head lore line safely without leaving raw PAPI tags.
+fn balance_lore(bal: &str) -> Text {
+    Text::legacy(&format!("&7Balance: &6{bal}"))
+}

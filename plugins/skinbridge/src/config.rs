@@ -44,6 +44,10 @@ pub struct SkinBridgeConfig {
     pub custom_help_message: Vec<String>,
     /// Prevents registering `/skin` when true.
     pub disable_skin_command: bool,
+    /// Prevents registering `/skull` when true.
+    pub disable_skull_command: bool,
+    /// Prevents registering `/skins` GUI command when true.
+    pub disable_gui_command: bool,
 
     // --- Storage ---
     /// Default skins configuration.
@@ -154,6 +158,8 @@ impl Default for SkinBridgeConfig {
             custom_help_enabled: false,
             custom_help_message: Vec::new(),
             disable_skin_command: false,
+            disable_skull_command: false,
+            disable_gui_command: false,
             default_skins: DefaultSkinsConfig {
                 enabled: false,
                 apply_for_premium: false,
@@ -295,6 +301,12 @@ impl SkinBridgeConfig {
             }
             if let Some(v) = c.disable_skin_command {
                 cfg.disable_skin_command = v;
+            }
+            if let Some(v) = c.disable_skull_command {
+                cfg.disable_skull_command = v;
+            }
+            if let Some(v) = c.disable_gui_command {
+                cfg.disable_gui_command = v;
             }
         }
 
@@ -568,6 +580,9 @@ struct RawCommands {
     max_favourite_length: Option<usize>,
     custom_help: Option<RawCustomHelp>,
     disable_skin_command: Option<bool>,
+    disable_skull_command: Option<bool>,
+    #[serde(rename = "disableGUICommand")]
+    disable_gui_command: Option<bool>,
 }
 
 #[derive(Deserialize, Default)]

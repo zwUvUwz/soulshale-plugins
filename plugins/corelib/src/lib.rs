@@ -53,6 +53,9 @@ impl ConcurrentPlugin for CoreLib {
         commands::register_permissions(load)?;
         load.command(commands::build_tree("cl"))?;
         load.command(commands::build_tree("corelib"))?;
+        if initial.plugin_config.register_cmil_alias {
+            load.command(commands::build_tree("cmil"))?;
+        }
 
         Ok(Self {
             data_dir,
@@ -112,7 +115,7 @@ mod tests {
         assert!(st.worlds.len() >= 5, "expected real worldNames.yml entries");
         assert!(st.items.len() > 500, "expected real items_EN.yml entries");
         assert_eq!(st.items.display_name("ACACIA_BOAT"), "Acacia Boat");
-        let test_ice = uuid::Uuid::parse_str("e47bd289-f6fa-4df0-b163-a8e4a0a18ec0").expect("uuid");
-        assert_eq!(st.worlds.display_name(test_ice), "test_ice");
+        let overworld = uuid::Uuid::parse_str("2fb9ba79-2160-4afd-93e9-aa9b8c7ed211").expect("uuid");
+        assert_eq!(st.worlds.display_name(overworld), "Overworld");
     }
 }

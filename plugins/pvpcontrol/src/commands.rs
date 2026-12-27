@@ -30,6 +30,18 @@ pub const PERM_EXEMPT_COOLDOWN: &str = "pvpmanager.exempt.cooldown";
 pub const PERM_EXEMPT_TAG: &str = "pvpmanager.exempt.tag";
 /// Permission: exempt from combat command blocking.
 pub const PERM_EXEMPT_BLOCKCMD: &str = "pvpmanager.exempt.blockcmd";
+/// Permission: grant temporary PvP protection.
+pub const PERM_GRANT: &str = "pvpmanager.command.pvpgrant";
+/// Permission: ungrant temporary PvP protection.
+pub const PERM_UNGRANT: &str = "pvpmanager.command.pvpungrant";
+/// Permission: toggle global server PvP.
+pub const PERM_GLOBAL: &str = "pvpmanager.command.pvpglobal";
+/// Permission: untag players from combat.
+pub const PERM_UNTAG: &str = "pvpmanager.command.untag";
+/// Permission: broadcast announce messages.
+pub const PERM_ANNOUNCE: &str = "pvpmanager.command.announce";
+/// Permission: fill empty bowls with soup.
+pub const PERM_SOUP: &str = "pvpmanager.command.soup";
 /// Permission: admin commands.
 pub const PERM_ADMIN: &str = "pvpmanager.admin";
 /// Permission: reload configuration.
@@ -49,6 +61,12 @@ pub fn register_permissions(
     load.permission(PERM_EXEMPT_COOLDOWN, PermissionDefault::Op)?;
     load.permission(PERM_EXEMPT_TAG, PermissionDefault::Op)?;
     load.permission(PERM_EXEMPT_BLOCKCMD, PermissionDefault::Op)?;
+    load.permission(PERM_GRANT, PermissionDefault::Op)?;
+    load.permission(PERM_UNGRANT, PermissionDefault::Op)?;
+    load.permission(PERM_GLOBAL, PermissionDefault::Op)?;
+    load.permission(PERM_UNTAG, PermissionDefault::Op)?;
+    load.permission(PERM_ANNOUNCE, PermissionDefault::Op)?;
+    load.permission(PERM_SOUP, PermissionDefault::Op)?;
     load.permission(PERM_ADMIN, PermissionDefault::Op)?;
     load.permission(PERM_RELOAD, PermissionDefault::Op)?;
     Ok(())
@@ -58,14 +76,31 @@ pub fn register_permissions(
 pub fn register_commands(load: &mut Load<PvPControl, soulshale_plugin::Concurrent>) -> Result<()> {
     let defs: &[(&str, CmdHandler)] = &[
         ("pvp", cmd_pvp),
+        ("togglepvp", cmd_pvp),
+        ("pvptoggle", cmd_pvp),
         ("pvpinfo", cmd_pvpinfo),
         ("pvpstatus", cmd_pvpstatus),
         ("newbie", cmd_newbie),
+        ("grace", cmd_newbie),
         ("pvptag", cmd_pvptag),
+        ("combattag", cmd_pvptag),
+        ("untag", cmd_untag),
         ("pvpoverride", cmd_pvpoverride),
+        ("pvpo", cmd_pvpoverride),
         ("pvplist", cmd_pvplist),
+        ("listpvp", cmd_pvplist),
+        ("pvpgrant", cmd_pvpgrant),
+        ("pvptemp", cmd_pvpgrant),
+        ("pvpungrant", cmd_pvpungrant),
+        ("pvpuntemp", cmd_pvpungrant),
+        ("pvpglobal", cmd_pvpglobal),
+        ("announce", cmd_announce),
+        ("soup", cmd_soup),
         ("pvpc", cmd_pm),
         ("pvpcontrol", cmd_pm),
+        ("pvpmanager", cmd_pm),
+        ("pmr", cmd_pm),
+        ("pvpm", cmd_pm),
     ];
 
     for (name, handler) in defs {
@@ -623,6 +658,258 @@ fn cmd_pvptag(plugin: &PvPControl, _ctx: &Ctx<'_>, inv: &Invocation<'_>) -> Resu
     } else {
         send_msg(&plugin.engine, Some(uuid), Some(inv), "Tag_Not_In_Combat", &[]);
     }
+    Ok(1)
+}
+
+fn cmd_untag(plugin: &PvPControl, _ctx: &Ctx<'_>, inv: &Invocation<'_>) -> Result<i32> {
+    let args = args_vec(inv);
+    let sender = sender_uuid(inv);
+    if let Some(uuid) = sender
+        && !has_perm(uuid, PERM_UNTAG)
+    {
+        send_msg(&plugin.engine, Some(uuid), Some(inv), "Error_Permission", &[]);
+        return Ok(0);
+    }
+    let Some(target) = args.first() else {
+        reply_raw(inv, "&cUsage: /untag <player|all>");
+        return Ok(0);
+    };
+    if target.eq_ignore_ascii_case("all") {
+        let now = now_ms();
+        let active = plugin.engine.active_tags(now);
+        for (u, _) in &active {
+            plugin.engine.untag(*u);
+            send_msg(&plugin.engine, Some(*u), None, "Out_Of_Combat", &[]);
+        }
+        reply_raw(
+            inv,
+            &format!(
+                "{} &aUntagged &f{} &aplayer(s).",
+                plugin.engine.messages().prefix(),
+                active.len()
+            ),
+        );
+        return Ok(1);
+    }
+    let Some(prof) = plugin.engine.find_profile_by_name(target) else {
+        send_msg(
+            &plugin.engine,
+            sender,
+            Some(inv),
+            "Error_Player_Not_Found",
+            &[("player", target)],
+        );
+        return Ok(0);
+    };
+    if plugin.engine.untag(prof.uuid).is_some() {
+        send_msg(&plugin.engine, Some(prof.uuid), None, "Out_Of_Combat", &[]);
+        reply_raw(
+            inv,
+            &format!(
+                "{} &aRemoved combat tag from &f{}",
+                plugin.engine.messages().prefix(),
+                prof.row.name
+            ),
+        );
+    } else {
+        reply_raw(
+            inv,
+            &format!(
+                "{} &7{} is not in combat.",
+                plugin.engine.messages().prefix(),
+                prof.row.name
+            ),
+        );
+    }
+    Ok(1)
+}
+
+fn cmd_pvpgrant(plugin: &PvPControl, _ctx: &Ctx<'_>, inv: &Invocation<'_>) -> Result<i32> {
+    let args = args_vec(inv);
+    let sender = sender_uuid(inv);
+    if let Some(uuid) = sender
+        && !has_perm(uuid, PERM_GRANT)
+    {
+        send_msg(&plugin.engine, Some(uuid), Some(inv), "Error_Permission", &[]);
+        return Ok(0);
+    }
+    let (Some(target), Some(mins_raw)) = (args.first(), args.get(1)) else {
+        reply_raw(inv, "&cUsage: /pvpgrant <player> <minutes>");
+        return Ok(0);
+    };
+    let Ok(mins) = mins_raw.parse::<u64>() else {
+        reply_raw(inv, "&cInvalid minutes value.");
+        return Ok(0);
+    };
+    if mins == 0 {
+        reply_raw(inv, "&cMinutes must be greater than 0.");
+        return Ok(0);
+    }
+    let Some(prof) = plugin.engine.find_profile_by_name(target) else {
+        send_msg(
+            &plugin.engine,
+            sender,
+            Some(inv),
+            "Error_Player_Not_Found",
+            &[("player", target)],
+        );
+        return Ok(0);
+    };
+    if let Some(secs) = plugin.engine.grant_protection(prof.uuid, mins, now_ms()) {
+        let t = format_duration_secs(secs);
+        send_msg(
+            &plugin.engine,
+            sender,
+            Some(inv),
+            "PvPGrant_Admin_Grant_Protection",
+            &[("player", &prof.row.name), ("time", &t)],
+        );
+        send_msg(
+            &plugin.engine,
+            Some(prof.uuid),
+            None,
+            "PvPGrant_Grant_Protection",
+            &[("time", &t)],
+        );
+    } else {
+        send_msg(
+            &plugin.engine,
+            sender,
+            Some(inv),
+            "PvPGrant_Already_Protected",
+            &[("player", &prof.row.name)],
+        );
+    }
+    Ok(1)
+}
+
+fn cmd_pvpungrant(plugin: &PvPControl, _ctx: &Ctx<'_>, inv: &Invocation<'_>) -> Result<i32> {
+    let args = args_vec(inv);
+    let sender = sender_uuid(inv);
+    if let Some(uuid) = sender
+        && !has_perm(uuid, PERM_UNGRANT)
+    {
+        send_msg(&plugin.engine, Some(uuid), Some(inv), "Error_Permission", &[]);
+        return Ok(0);
+    }
+    let Some(target) = args.first() else {
+        reply_raw(inv, "&cUsage: /pvpungrant <player>");
+        return Ok(0);
+    };
+    let Some(prof) = plugin.engine.find_profile_by_name(target) else {
+        send_msg(
+            &plugin.engine,
+            sender,
+            Some(inv),
+            "Error_Player_Not_Found",
+            &[("player", target)],
+        );
+        return Ok(0);
+    };
+    if plugin.engine.ungrant_protection(prof.uuid, now_ms()) {
+        send_msg(
+            &plugin.engine,
+            Some(prof.uuid),
+            None,
+            "PvPGrant_Grant_Expired",
+            &[],
+        );
+        reply_raw(
+            inv,
+            &format!(
+                "{} &aRemoved temporary PvP protection from &f{}",
+                plugin.engine.messages().prefix(),
+                prof.row.name
+            ),
+        );
+    } else {
+        reply_raw(
+            inv,
+            &format!(
+                "{} &7{} has no temporary PvP protection.",
+                plugin.engine.messages().prefix(),
+                prof.row.name
+            ),
+        );
+    }
+    Ok(1)
+}
+
+fn cmd_pvpglobal(plugin: &PvPControl, _ctx: &Ctx<'_>, inv: &Invocation<'_>) -> Result<i32> {
+    let args = args_vec(inv);
+    let sender = sender_uuid(inv);
+    if let Some(uuid) = sender
+        && !has_perm(uuid, PERM_GLOBAL)
+    {
+        send_msg(&plugin.engine, Some(uuid), Some(inv), "Error_Permission", &[]);
+        return Ok(0);
+    }
+    let mode = args.first().map(|s| s.to_ascii_lowercase());
+    let next = match mode.as_deref() {
+        Some("on" | "true" | "enable") => true,
+        Some("off" | "false" | "disable") => false,
+        None => !plugin.engine.is_global_pvp_enabled(),
+        _ => {
+            reply_raw(inv, "&cUsage: /pvpglobal <on|off>");
+            return Ok(0);
+        }
+    };
+    plugin.engine.set_global_pvp_enabled(next);
+    let label = if next { "&aENABLED" } else { "&cDISABLED" };
+    let _ = soulshale_plugin::server::broadcast(Text::legacy(&colorize_legacy(&format!(
+        "{} &7Global PvP is now {label}&7.",
+        plugin.engine.messages().prefix()
+    ))));
+    Ok(1)
+}
+
+fn cmd_announce(plugin: &PvPControl, _ctx: &Ctx<'_>, inv: &Invocation<'_>) -> Result<i32> {
+    let sender = sender_uuid(inv);
+    if let Some(uuid) = sender
+        && !has_perm(uuid, PERM_ANNOUNCE)
+    {
+        send_msg(&plugin.engine, Some(uuid), Some(inv), "Error_Permission", &[]);
+        return Ok(0);
+    }
+    let msg = inv.string("args").unwrap_or("").trim();
+    if msg.is_empty() {
+        reply_raw(inv, "&cUsage: /announce <message>");
+        return Ok(0);
+    }
+    let rendered = msg.replace("{prefix}", plugin.engine.messages().prefix());
+    let _ = soulshale_plugin::server::broadcast(Text::legacy(&colorize_legacy(&rendered)));
+    Ok(1)
+}
+
+fn cmd_soup(plugin: &PvPControl, _ctx: &Ctx<'_>, inv: &Invocation<'_>) -> Result<i32> {
+    let Some(uuid) = sender_uuid(inv) else {
+        send_msg(&plugin.engine, None, Some(inv), "Error_Not_Player", &[]);
+        return Ok(0);
+    };
+    if !has_perm(uuid, PERM_SOUP) {
+        send_msg(&plugin.engine, Some(uuid), Some(inv), "Error_Permission", &[]);
+        return Ok(0);
+    }
+    let prefix = plugin.engine.messages().prefix().to_owned();
+    let _ = scheduler::run_on(Owner::of_entity(uuid), 0, move |ctx| {
+        let pm = ctx.player(uuid);
+        let mut replaced = 0usize;
+        for slot in 0..36u32 {
+            let slot_name = format!("container.{slot}");
+            if let Ok(stack) = pm.slot(&slot_name)
+                && !stack.is_empty()
+                && stack.kind().is_ok_and(|k| k.name().is_ok_and(|n| n == "minecraft:bowl"))
+                && let Ok(stew) = ItemStack::of("minecraft:mushroom_stew", stack.count().unwrap_or(1))
+                && pm.set_slot(&slot_name, &stew).is_ok()
+            {
+                replaced += 1;
+            }
+        }
+        let _ = Player::new(uuid).send(Text::legacy(&colorize_legacy(&format!(
+            "{prefix} &aRefilled &f{replaced} &abowl slot(s) with mushroom stew."
+        ))));
+        Ok(())
+    });
     Ok(1)
 }
 

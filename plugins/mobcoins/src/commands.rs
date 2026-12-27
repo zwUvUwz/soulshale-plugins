@@ -15,10 +15,11 @@ use crate::locale::Locale;
 use crate::mechanics::{WithdrawError, compute_withdraw_plan, roll_range, round_to_decimals};
 use crate::{MobCoins, PLUGIN_VERSION};
 
-/// Registers `/mcoins`, `/mobcoins`, `/coin`, and `/withdraw`.
+/// Registers `/mcoins`, `/mobcoins`, `/coins`, `/coin`, and `/withdraw`.
 pub fn register_commands(load: &mut Load<MobCoins, Concurrent>) -> Result<()> {
     load.command(build_coins_tree("mcoins"))?;
     load.command(build_coins_tree("mobcoins"))?;
+    load.command(build_coins_tree("coins"))?;
     load.command(build_coins_tree("coin"))?;
     load.command(build_withdraw_tree())?;
     Ok(())

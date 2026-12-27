@@ -401,4 +401,19 @@ mod tests {
         assert!(line2.get("bold").is_none());
         assert!(line2.get("color").is_none());
     }
+
+    #[test]
+    fn renders_server_hex_gradient_and_color_tags() {
+        let motd = render_motd_lines(
+            "          <gradient:#302736:#ee9ab0><bold>Example Server</bold></gradient> <color:#d95276>[1.21.x-26.x]</color>",
+            " <color:#ffd0d1>Chào mừng đến với thế giới của Toki và Server!</color> <white>Chúc Alex chơi vui vẻ!</white>",
+        );
+        assert!(motd.is_json());
+        let s = motd.as_str();
+        assert!(!s.contains("<color:"), "unparsed <color:> tag leaked: {s}");
+        assert!(!s.contains("</color>"), "unparsed </color> tag leaked: {s}");
+        assert!(!s.contains("<gradient:"), "unparsed <gradient:> tag leaked: {s}");
+        assert!(s.contains("1.21.x-26.x"), "missing version text: {s}");
+        assert!(s.contains("Server!"), "missing Vietnamese text: {s}");
+    }
 }

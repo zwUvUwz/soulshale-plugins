@@ -419,7 +419,7 @@ fn play_sound(viewer: Uuid, sound_key: &str) {
 
 /// Subscribes to inventory click/drag/close, chat formatting, player join, and player leave.
 pub fn register_events(load: &mut Load<crate::ChatColor, Concurrent>) -> Result<()> {
-    load.on::<event::InventoryClick>().handle(|plugin, ctx, e| {
+    load.on::<event::InventoryClick>().handle(|plugin, _ctx, e| {
         if e.flags() & menu_flag::PLUGIN == 0 {
             return Ok(());
         }
@@ -438,7 +438,7 @@ pub fn register_events(load: &mut Load<crate::ChatColor, Concurrent>) -> Result<
         let Some(action) = session.data.slot_actions.get(&slot).cloned() else {
             return Ok(());
         };
-        handle_slot_click(&plugin.state, ctx, viewer, &session.data, action);
+        handle_slot_click(&plugin.state, viewer, &session.data, action);
         Ok(())
     })?;
 
@@ -549,7 +549,6 @@ pub fn format_chat_message(message: &str, effective_color: &str, skip_tokens: &[
 
 fn handle_slot_click(
     state: &Arc<RuntimeState>,
-    ctx: &Ctx<'_>,
     viewer: Uuid,
     session: &ChatColorMenuSession,
     action: SlotAction,
@@ -650,7 +649,12 @@ fn handle_slot_click(
                     .replace("[color-name]", &preview),
             );
             let _ = Player::new(viewer).send(to_text(&msg));
-            let _ = open_gui(state, ctx, viewer, &session.inventory_name);
+            let st = Arc::clone(state);
+            let inv_name = session.inventory_name.clone();
+            abi_support::menu::defer_on_player(viewer, move |pctx| {
+                let _ = open_gui(&st, pctx, viewer, &inv_name);
+                Ok(())
+            });
         }
         SlotAction::Modifier(mod_ch) => {
             if !has_modifier_perm(&perms, mod_ch) {
@@ -697,7 +701,12 @@ fn handle_slot_click(
                     .replace("[color-name]", &preview),
             );
             let _ = Player::new(viewer).send(to_text(&msg));
-            let _ = open_gui(state, ctx, viewer, &session.inventory_name);
+            let st = Arc::clone(state);
+            let inv_name = session.inventory_name.clone();
+            abi_support::menu::defer_on_player(viewer, move |pctx| {
+                let _ = open_gui(&st, pctx, viewer, &inv_name);
+                Ok(())
+            });
         }
     }
 }

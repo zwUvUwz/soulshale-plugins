@@ -94,6 +94,15 @@ impl RuntimeState {
         fresh
     }
 
+    /// Mutates the active config in place (via copy-on-write Arc swap) and sanitizes bounds.
+    pub fn update_config(&self, f: impl FnOnce(&mut crate::config::ClumpsConfig)) {
+        let mut guard = self.bundle.write();
+        let mut next = (**guard).clone();
+        f(&mut next.config);
+        next.config.sanitize();
+        *guard = Arc::new(next);
+    }
+
     /// Cancels all registered periodic merge tasks.
     pub fn cancel_tasks(&self) {
         let mut tasks = self.tasks.lock();

@@ -27,7 +27,7 @@ fn temp_dir(label: &str) -> std::path::PathBuf {
 
 #[test]
 fn parse_real_bluemap_reference_configs_read_only() {
-    let root = Path::new(r"test_fixtures/plugins/BlueMap");
+    let root = Path::new(r"test_fixtures/plugins\BlueMap");
     if !root.is_dir() {
         return;
     }

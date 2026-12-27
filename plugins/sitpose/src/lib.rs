@@ -94,10 +94,7 @@ fn register_events(load: &mut Load<SitPose, soulshale_plugin::Concurrent>) -> Re
                 return Ok(());
             }
             let p = Player::new(player);
-            if !(p.has_permission("gsit.admin").unwrap_or(false)
-                || p.has_permission("gsit.*").unwrap_or(false)
-                || p.has_permission(PERM_SIT_CLICK).unwrap_or(false))
-            {
+            if !commands::has_perm(player, PERM_SIT_CLICK) {
                 return Ok(());
             }
             if cfg.sit.empty_hand_only && !e.item().is_empty() {
@@ -180,10 +177,7 @@ fn register_events(load: &mut Load<SitPose, soulshale_plugin::Concurrent>) -> Re
                 return Ok(());
             }
             let p = Player::new(player);
-            if !(p.has_permission("gsit.admin").unwrap_or(false)
-                || p.has_permission("gsit.*").unwrap_or(false)
-                || p.has_permission(PERM_PLAYER_SIT).unwrap_or(false))
-            {
+            if !commands::has_perm(player, PERM_PLAYER_SIT) {
                 return Ok(());
             }
             if cfg.player_sit.empty_hand_only && !e.item().is_empty() {
@@ -261,6 +255,7 @@ fn register_events(load: &mut Load<SitPose, soulshale_plugin::Concurrent>) -> Re
                     StartOutcome::Started | StartOutcome::EndedPrevious
                 ) && cfg.custom_message
                 {
+                    plugin.engine.apply_player_pose(ctx, player, 3);
                     let _ = Player::new(player)
                         .action_bar(Text::legacy(&plugin.engine.msg("action-crawl-info")));
                 }
@@ -362,8 +357,16 @@ soulshale_plugin::export_plugin!(concurrent SitPose);
 /// Submits permission metadata to `permcore.meta.v1` when available.
 pub(crate) fn register_permission_meta() {
     const META: &[(&str, &str, &str, &str, u32)] = &[
-        ("gsit.admin", "Quản trị toàn bộ SitPose (ngồi, nằm, bò, xoay)", "Administer SitPose (sit, lay, crawl, spin)", "/sitpose", 2),
-        ("gsit.reload", "Tải lại cấu hình SitPose", "Reload SitPose configuration", "/sitpose reload", 2),
+        ("sitpose.admin", "Quản trị toàn bộ SitPose (ngồi, nằm, bò, xoay)", "Administer SitPose (sit, lay, crawl, spin)", "/sitpose", 2),
+        ("sitpose.reload", "Tải lại cấu hình SitPose", "Reload SitPose configuration", "/sitpose reload", 2),
+        ("sitpose.sit", "Dùng lệnh ngồi /sit", "Use /sit command", "/sit", 1),
+        ("sitpose.sitclick", "Chuột phải để ngồi lên bậc/ghế", "Right-click blocks to sit", "/sit", 1),
+        ("sitpose.lay", "Dùng lệnh nằm /lay", "Use /lay command", "/lay", 1),
+        ("sitpose.layback", "Dùng lệnh nằm ngửa /layback", "Use /layback command", "/layback", 1),
+        ("sitpose.bellyflop", "Dùng lệnh nằm sấp /bellyflop", "Use /bellyflop command", "/bellyflop", 1),
+        ("sitpose.spin", "Dùng lệnh xoay /spin", "Use /spin command", "/spin", 1),
+        ("sitpose.crawl", "Dùng lệnh bò /crawl", "Use /crawl command", "/crawl", 1),
+        ("sitpose.playersit", "Ngồi lên người chơi khác", "Sit on other players", "/psit", 1),
     ];
     for &(node, desc_vi, desc_en, command, default_val) in META {
         abi_support::perms::register_perm_meta(node, desc_vi, desc_en, command, default_val);

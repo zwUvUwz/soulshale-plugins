@@ -800,7 +800,7 @@ fn subscribe_events(load: &mut Load<MobCoins, Concurrent>) -> Result<()> {
                     let slot_name = if e.hand() == abi::hand::OFF {
                         "weapon.offhand"
                     } else {
-                        "mainhand"
+                        "weapon.mainhand"
                     };
                     if redeem_count >= stack_count {
                         let empty = ItemStack::from_handle(abi::item_stack::EMPTY);
@@ -1174,8 +1174,8 @@ mod tests {
 
     #[test]
     fn alt_ip_guard_handles_ipv4_and_ipv6_with_ports() {
-        assert!(same_ip("203.0.113.10:50123", "203.0.113.10:54321"));
-        assert!(!same_ip("203.0.113.10:50123", "203.0.113.11:50123"));
+        assert!(same_ip("192.168.1.10:50123", "192.168.1.10:54321"));
+        assert!(!same_ip("192.168.1.10:50123", "192.168.1.11:50123"));
         assert!(same_ip("[2001:db8::1]:12345", "[2001:DB8::1]:54321"));
         assert!(same_ip("[::1]:25565", "::1"));
         assert!(!same_ip("", "127.0.0.1:25565"));

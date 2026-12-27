@@ -209,7 +209,7 @@ fn handle_gui_action(plugin: &GlowFx, ctx: &Ctx<'_>, player: Uuid, action: GuiAc
                 SetGlowOutcome::Updated(_) => {
                     let _ = p.send(render_text(&cfg.messages.enable_glow));
                     play_ui_sound(player, "minecraft:block.note_block.pling", 0.7, 1.3);
-                    refresh_glow_gui(&plugin.engine, &plugin.gui_tracker, ctx, player);
+                    refresh_glow_gui_deferred(&plugin.engine, &plugin.gui_tracker, player);
                 }
                 SetGlowOutcome::AlreadySelected => {
                     let _ = p.send(render_text(&cfg.messages.color_already_selected));
@@ -244,13 +244,13 @@ fn handle_gui_action(plugin: &GlowFx, ctx: &Ctx<'_>, player: Uuid, action: GuiAc
                     };
                     let _ = p.send(render_text(msg));
                     play_ui_sound(player, "minecraft:block.note_block.pling", 0.7, 1.5);
-                    refresh_glow_gui(&plugin.engine, &plugin.gui_tracker, ctx, player);
+                    refresh_glow_gui_deferred(&plugin.engine, &plugin.gui_tracker, player);
                 }
                 SetGlowOutcome::Disabled => {
                     plugin.engine.sync_player_visual(Some(ctx), player);
                     let _ = p.send(render_text(&cfg.messages.disable_rainbow));
                     play_ui_sound(player, "minecraft:block.note_block.bass", 0.7, 0.9);
-                    refresh_glow_gui(&plugin.engine, &plugin.gui_tracker, ctx, player);
+                    refresh_glow_gui_deferred(&plugin.engine, &plugin.gui_tracker, player);
                 }
                 SetGlowOutcome::WorldDisabled => {
                     let _ = p.send(render_text(&cfg.messages.disabled_world_message));
@@ -281,7 +281,7 @@ fn handle_gui_action(plugin: &GlowFx, ctx: &Ctx<'_>, player: Uuid, action: GuiAc
                     };
                     let _ = p.send(render_text(msg));
                     play_ui_sound(player, "minecraft:block.note_block.pling", 0.7, 1.2);
-                    refresh_glow_gui(&plugin.engine, &plugin.gui_tracker, ctx, player);
+                    refresh_glow_gui_deferred(&plugin.engine, &plugin.gui_tracker, player);
                 }
                 SetGlowOutcome::FlashRainbowDisallowed => {
                     let _ = p.send(render_text(&cfg.messages.flashing_with_rainbow));
@@ -307,7 +307,7 @@ fn handle_gui_action(plugin: &GlowFx, ctx: &Ctx<'_>, player: Uuid, action: GuiAc
                 SetGlowOutcome::Disabled => {
                     let _ = p.send(render_text(&cfg.messages.disable_glow));
                     play_ui_sound(player, "minecraft:block.note_block.bass", 0.7, 0.8);
-                    refresh_glow_gui(&plugin.engine, &plugin.gui_tracker, ctx, player);
+                    refresh_glow_gui_deferred(&plugin.engine, &plugin.gui_tracker, player);
                 }
                 SetGlowOutcome::NotGlowing => {
                     let _ = p.send(render_text(&cfg.messages.not_glowing));
@@ -317,6 +317,19 @@ fn handle_gui_action(plugin: &GlowFx, ctx: &Ctx<'_>, player: Uuid, action: GuiAc
             }
         }
     }
+}
+
+fn refresh_glow_gui_deferred(
+    engine: &Arc<GlowEngine>,
+    tracker: &Arc<OpenMenuTracker<GlowMenuSession>>,
+    player: Uuid,
+) {
+    let eng = Arc::clone(engine);
+    let trk = Arc::clone(tracker);
+    abi_support::menu::defer_on_player(player, move |pctx| {
+        refresh_glow_gui(&eng, &trk, pctx, player);
+        Ok(())
+    });
 }
 
 fn build_gui_stacks(cfg: &GlowConfig, player: Uuid, active_mode: GlowMode) -> Vec<(u32, ItemStack)> {

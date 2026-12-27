@@ -1,5 +1,6 @@
 prefix: "<aqua><bold>BlueMap</bold></aqua>"
 cmd:
+  help: "<aqua><bold>Lệnh BlueMap:</bold></aqua> <gray>/bm [status|url|maps|render [map]|pause|resume|markers list|add|remove|reload|version]</gray>"
   pause: "<yellow>Đã tạm dừng render bản đồ BlueMap.</yellow>"
   resume: "<green>Đã tiếp tục render bản đồ BlueMap.</green>"
   version: "<aqua><bold>BlueMap</bold></aqua> <gray>(<white>{plugin_id} v{version}</white>) — Bản đồ Web Native Soulshale 1:1</gray>"

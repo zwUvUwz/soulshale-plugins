@@ -502,6 +502,193 @@ impl SkinStorage {
             history: count("skin_history")?,
         })
     }
+
+    /// Reads a key-value metadata string (used for import fingerprinting).
+    pub fn get_meta(&self, key: &str) -> Result<Option<String>, String> {
+        let conn = self.conn.lock();
+        conn.query_row(
+            "SELECT value FROM meta WHERE key = ?1",
+            params![key],
+            |r| r.get::<_, String>(0),
+        )
+        .optional()
+        .map_err(|e| format!("sqlite get_meta failed: {e}"))
+    }
+
+    /// Stores a key-value metadata string.
+    pub fn set_meta(&self, key: &str, value: &str) -> Result<(), String> {
+        let conn = self.conn.lock();
+        conn.execute(
+            "INSERT INTO meta (key, value) VALUES (?1, ?2)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            params![key, value],
+        )
+        .map_err(|e| format!("sqlite set_meta failed: {e}"))?;
+        Ok(())
+    }
+
+    /// Opens a single SQLite write transaction for high-speed bulk imports (1 fsync instead of N).
+    pub fn begin_batch(&self) -> Result<ImportBatch<'_>, String> {
+        let guard = self.conn.lock();
+        guard
+            .execute_batch("BEGIN IMMEDIATE;")
+            .map_err(|e| format!("sqlite begin batch failed: {e}"))?;
+        Ok(ImportBatch {
+            conn: guard,
+            committed: false,
+        })
+    }
+}
+
+/// Active SQLite write transaction batching bulk import operations.
+#[derive(Debug)]
+pub struct ImportBatch<'a> {
+    conn: parking_lot::MutexGuard<'a, Connection>,
+    committed: bool,
+}
+
+impl ImportBatch<'_> {
+    /// Inserts or updates a player skin assignment inside the batch transaction.
+    pub fn set_player_skin(&self, rec: &PlayerSkinRecord) -> Result<(), String> {
+        self.conn
+            .execute(
+                "INSERT INTO players (uuid, last_known_name, skin_type, skin_identifier, skin_variant, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                 ON CONFLICT(uuid) DO UPDATE SET
+                     last_known_name = CASE WHEN excluded.last_known_name != '' THEN excluded.last_known_name ELSE players.last_known_name END,
+                     skin_type = excluded.skin_type,
+                     skin_identifier = excluded.skin_identifier,
+                     skin_variant = excluded.skin_variant,
+                     updated_at = excluded.updated_at",
+                params![
+                    rec.uuid.to_ascii_lowercase(),
+                    rec.last_known_name,
+                    rec.skin_type.as_str(),
+                    rec.skin_identifier,
+                    rec.skin_variant.map(SkinVariant::as_str),
+                    rec.updated_at,
+                ],
+            )
+            .map_err(|e| format!("sqlite batch set_player_skin failed: {e}"))?;
+        Ok(())
+    }
+
+    /// Inserts or updates a cached texture inside the batch transaction.
+    pub fn upsert_skin(&self, skin: &SkinData) -> Result<(), String> {
+        self.conn
+            .execute(
+                "INSERT INTO skins (skin_key, skin_type, display_name, variant, value, signature, fetched_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+                 ON CONFLICT(skin_key) DO UPDATE SET
+                     skin_type = excluded.skin_type,
+                     display_name = excluded.display_name,
+                     variant = excluded.variant,
+                     value = excluded.value,
+                     signature = excluded.signature,
+                     fetched_at = excluded.fetched_at",
+                params![
+                    skin.skin_key,
+                    skin.skin_type.as_str(),
+                    skin.display_name,
+                    skin.variant.map(SkinVariant::as_str),
+                    skin.value,
+                    skin.signature,
+                    skin.fetched_at,
+                ],
+            )
+            .map_err(|e| format!("sqlite batch upsert_skin failed: {e}"))?;
+        Ok(())
+    }
+
+    /// Upserts a UUID cache entry inside the batch transaction.
+    pub fn upsert_uuid_cache(&self, entry: &UuidCacheEntry) -> Result<(), String> {
+        self.conn
+            .execute(
+                "INSERT INTO uuid_cache (name_lower, uuid, canonical_name, fetched_at)
+                 VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT(name_lower) DO UPDATE SET
+                     uuid = excluded.uuid,
+                     canonical_name = excluded.canonical_name,
+                     fetched_at = excluded.fetched_at",
+                params![
+                    entry.name_lower.to_ascii_lowercase(),
+                    entry.uuid.to_ascii_lowercase(),
+                    entry.canonical_name,
+                    entry.fetched_at,
+                ],
+            )
+            .map_err(|e| format!("sqlite batch upsert_uuid_cache failed: {e}"))?;
+        Ok(())
+    }
+
+    /// Sets a cooldown expiry timestamp inside the batch transaction.
+    pub fn set_cooldown(&self, uuid: &str, group_name: &str, expires_at: i64) -> Result<(), String> {
+        self.conn
+            .execute(
+                "INSERT INTO cooldowns (uuid, group_name, expires_at)
+                 VALUES (?1, ?2, ?3)
+                 ON CONFLICT(uuid, group_name) DO UPDATE SET expires_at = excluded.expires_at",
+                params![uuid.to_ascii_lowercase(), group_name, expires_at],
+            )
+            .map_err(|e| format!("sqlite batch set_cooldown failed: {e}"))?;
+        Ok(())
+    }
+
+    /// Pushes a history entry inside the batch transaction.
+    pub fn push_history(
+        &self,
+        uuid: &str,
+        skin_type: SkinType,
+        skin_identifier: &str,
+        skin_variant: Option<SkinVariant>,
+        timestamp: i64,
+        max_len: usize,
+    ) -> Result<(), String> {
+        if max_len == 0 {
+            return Ok(());
+        }
+        let u = uuid.to_ascii_lowercase();
+        self.conn
+            .execute(
+                "INSERT INTO skin_history (uuid, skin_type, skin_identifier, skin_variant, timestamp)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![
+                    u,
+                    skin_type.as_str(),
+                    skin_identifier,
+                    skin_variant.map(SkinVariant::as_str),
+                    timestamp,
+                ],
+            )
+            .map_err(|e| format!("sqlite batch push_history failed: {e}"))?;
+        self.conn
+            .execute(
+                "DELETE FROM skin_history
+                 WHERE uuid = ?1 AND id NOT IN (
+                     SELECT id FROM skin_history WHERE uuid = ?1 ORDER BY id DESC LIMIT ?2
+                 )",
+                params![u, max_len as i64],
+            )
+            .map_err(|e| format!("sqlite batch trim_history failed: {e}"))?;
+        Ok(())
+    }
+
+    /// Commits all queued batch operations in a single SQLite fsync.
+    pub fn commit(mut self) -> Result<(), String> {
+        self.conn
+            .execute_batch("COMMIT;")
+            .map_err(|e| format!("sqlite commit batch failed: {e}"))?;
+        self.committed = true;
+        Ok(())
+    }
+}
+
+impl Drop for ImportBatch<'_> {
+    fn drop(&mut self) {
+        if !self.committed {
+            let _ = self.conn.execute_batch("ROLLBACK;");
+        }
+    }
 }
 
 fn init_schema(conn: &Connection) -> Result<(), String> {
@@ -550,7 +737,12 @@ fn init_schema(conn: &Connection) -> Result<(), String> {
             skin_variant TEXT,
             timestamp INTEGER NOT NULL
         );
-        CREATE INDEX IF NOT EXISTS idx_history_uuid_id ON skin_history (uuid, id DESC);",
+        CREATE INDEX IF NOT EXISTS idx_history_uuid_id ON skin_history (uuid, id DESC);
+
+        CREATE TABLE IF NOT EXISTS meta (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );",
     )
     .map_err(|e| format!("failed to initialize skinbridge schema: {e}"))
 }

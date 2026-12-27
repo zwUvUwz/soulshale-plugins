@@ -179,6 +179,12 @@ impl ConcurrentPlugin for PlaceholderHub {
         abi_support::perms::register_perm_meta("placeholderapi.ecloud.list", "Xem danh sách expansion trên eCloud", "List available eCloud expansions", "/ph", 2);
         abi_support::perms::register_perm_meta("placeholderapi.ecloud.info", "Xem thông tin expansion trên eCloud", "View eCloud expansion info", "/ph", 2);
         abi_support::perms::register_perm_meta("placeholderapi.ecloud.download", "Tải expansion từ eCloud", "Download expansions from eCloud", "/ph", 2);
+        abi_support::perms::register_perm_meta("placeholderapi.ecloud.status", "Xem trạng thái eCloud PlaceholderHub", "View eCloud expansion status", "/ph", 2);
+        abi_support::perms::register_perm_meta("placeholderapi.ecloud.clear", "Xóa cache eCloud PlaceholderHub", "Clear local eCloud cache", "/ph", 2);
+        abi_support::perms::register_perm_meta("placeholderapi.ecloud.refresh", "Làm mới cache eCloud PlaceholderHub", "Refresh local eCloud cache", "/ph", 2);
+        abi_support::perms::register_perm_meta("placeholderapi.ecloud.update", "Cập nhật expansion eCloud", "Update registered eCloud expansions", "/ph", 2);
+        abi_support::perms::register_perm_meta("placeholderapi.ecloud.placeholders", "Xem danh sách placeholder của expansion", "List placeholders of an expansion", "/ph", 2);
+        abi_support::perms::register_perm_meta("placeholderapi.updatenotify", "Nhận thông báo cập nhật PlaceholderHub", "Receive PlaceholderHub update notifications", "/ph", 2);
         soulshale_plugin::info!(
             "{PLUGIN_ID} enabled — {} built-in expansions registered (placeholderhub.v1 active)",
             self.registry.enabled_count()

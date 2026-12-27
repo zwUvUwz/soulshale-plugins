@@ -21,6 +21,10 @@ pub const CORE_PERMISSIONS: &[(&str, PermissionDefault)] = &[
     ("playtime.toprange", PermissionDefault::Op),
     ("playtime.rewards", PermissionDefault::True),
     ("playtime.streaks", PermissionDefault::True),
+    ("playtime.resetplaytime", PermissionDefault::Op),
+    ("playtime.clearrewards", PermissionDefault::Op),
+    ("playtime.update", PermissionDefault::Op),
+    ("playtime.top.exclude", PermissionDefault::False),
     ("playtime.admin", PermissionDefault::Op),
     ("playtime.reload", PermissionDefault::Op),
 ];
@@ -328,7 +332,7 @@ fn handle_streaks(state: &Arc<RuntimeState>, inv: &Invocation<'_>) {
 
 fn handle_clear_rewards(state: &Arc<RuntimeState>, inv: &Invocation<'_>, args: &[&str]) {
     let bundle = state.bundle();
-    if !has_perm(inv, "playtime.admin") {
+    if !has_perm(inv, "playtime.clearrewards") {
         let _ = inv.reply(&to_text(&bundle.messages.render(&bundle.messages.no_permission, &[])));
         return;
     }
@@ -422,7 +426,7 @@ fn notify_target_cleared(bundle: &crate::config::LoadedBundle, target: StdUuid) 
 
 fn handle_reset_playtime(state: &Arc<RuntimeState>, inv: &Invocation<'_>, args: &[&str]) {
     let bundle = state.bundle();
-    if !has_perm(inv, "playtime.admin") {
+    if !has_perm(inv, "playtime.resetplaytime") {
         let _ = inv.reply(&to_text(&bundle.messages.render(&bundle.messages.no_permission, &[])));
         return;
     }

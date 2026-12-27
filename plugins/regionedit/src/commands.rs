@@ -26,25 +26,25 @@ use crate::pattern::{Mask, Pattern, is_air_id, is_solid_id};
 use crate::schematic::{delete_schematic, list_schematics, load_schematic, save_schematic};
 
 /// Permission: selection wand (`//wand`, left/right click).
-pub const PERM_WAND: &str = "worldedit.wand";
+pub const PERM_WAND: &str = "regionedit.wand";
 /// Permission: selection tools (`//pos1`, `//pos2`, `//expand`, `//size`, etc.).
-pub const PERM_SELECTION_ALL: &str = "worldedit.selection.*";
+pub const PERM_SELECTION_ALL: &str = "regionedit.selection.*";
 /// Permission: region editing (`//set`, `//replace`, `//walls`, `//move`, `//smooth`, etc.).
-pub const PERM_REGION_ALL: &str = "worldedit.region.*";
+pub const PERM_REGION_ALL: &str = "regionedit.region.*";
 /// Permission: clipboard operations (`//copy`, `//cut`, `//paste`, `//rotate`, `//flip`).
-pub const PERM_CLIPBOARD_ALL: &str = "worldedit.clipboard.*";
+pub const PERM_CLIPBOARD_ALL: &str = "regionedit.clipboard.*";
 /// Permission: history operations (`//undo`, `//redo`, `//clearhistory`).
-pub const PERM_HISTORY_ALL: &str = "worldedit.history.*";
+pub const PERM_HISTORY_ALL: &str = "regionedit.history.*";
 /// Permission: schematic management (`//schem`).
-pub const PERM_SCHEMATIC_ALL: &str = "worldedit.schematic.*";
+pub const PERM_SCHEMATIC_ALL: &str = "regionedit.schematic.*";
 /// Permission: procedural shapes (`//cyl`, `//sphere`, `//pyramid`).
-pub const PERM_GENERATION_ALL: &str = "worldedit.generation.*";
+pub const PERM_GENERATION_ALL: &str = "regionedit.generation.*";
 /// Permission: navigation commands (`/thru`, `/jumpto`, `/up`, `/ascend`, `/descend`, `/ceil`).
-pub const PERM_NAVIGATION_ALL: &str = "worldedit.navigation.*";
-/// Permission: admin & config reload (`/we reload`, bypasses limits).
-pub const PERM_ADMIN: &str = "worldedit.admin";
+pub const PERM_NAVIGATION_ALL: &str = "regionedit.navigation.*";
+/// Permission: admin & config reload (`/re reload`, bypasses limits).
+pub const PERM_ADMIN: &str = "regionedit.admin";
 /// Permission: wildcard granting every RegionEdit capability.
-pub const PERM_WILDCARD: &str = "worldedit.*";
+pub const PERM_WILDCARD: &str = "regionedit.*";
 
 /// All canonical permission nodes registered by `regionedit`.
 pub const ALL_PERMISSIONS: [(&str, PermissionDefault); 10] = [
@@ -110,6 +110,17 @@ pub fn register_commands(load: &mut Load<RegionEdit, soulshale_plugin::Concurren
     register_opt_args(load, "/stack", PERM_REGION_ALL, cmd_stack)?;
     register_opt_args(load, "/smooth", PERM_REGION_ALL, cmd_smooth)?;
     register_opt_args(load, "/line", PERM_REGION_ALL, cmd_line)?;
+    register_opt_args(load, "/drain", PERM_REGION_ALL, cmd_drain)?;
+    register_opt_args(load, "/extinguish", PERM_REGION_ALL, cmd_extinguish)?;
+    register_opt_args(load, "/ex", PERM_REGION_ALL, cmd_extinguish)?;
+    register_opt_args(load, "/fixlava", PERM_REGION_ALL, |p, c, i, a| {
+        cmd_fix_liquid(p, c, i, a, "minecraft:lava")
+    })?;
+    register_opt_args(load, "/fixwater", PERM_REGION_ALL, |p, c, i, a| {
+        cmd_fix_liquid(p, c, i, a, "minecraft:water")
+    })?;
+    register_opt_args(load, "/naturalize", PERM_REGION_ALL, cmd_naturalize)?;
+    register_opt_args(load, "/overlay", PERM_REGION_ALL, cmd_overlay)?;
 
     // Procedural shapes.
     register_opt_args(load, "/cyl", PERM_GENERATION_ALL, |p, c, i, a| {
@@ -2389,4 +2400,245 @@ fn cmd_worldedit(
             Ok(1)
         }
     }
+}
+
+fn parse_radius_arg(args: &str, default: i32, max_allowed: i32) -> i32 {
+    let raw = args
+        .split_whitespace()
+        .next()
+        .and_then(|s| s.parse::<i32>().ok())
+        .unwrap_or(default);
+    let cap = if max_allowed > 0 { max_allowed } else { 128 };
+    raw.clamp(1, cap)
+}
+
+fn nearby_box(center: Vec3i, radius: i32) -> Cuboid {
+    Cuboid::from_corners(
+        Vec3i::new(center.x - radius, center.y - radius, center.z - radius),
+        Vec3i::new(center.x + radius, center.y + radius, center.z + radius),
+    )
+}
+
+fn cmd_drain(
+    plugin: &RegionEdit,
+    ctx: &Ctx<'_>,
+    inv: &Invocation<'_>,
+    args: &str,
+) -> Result<i32> {
+    let Some(pc) = require_player(plugin, inv) else {
+        return Ok(0);
+    };
+    let rt = plugin.runtime();
+    let radius = parse_radius_arg(args, 10, rt.config.limits.max_radius);
+    let area = nearby_box(pc.block_pos, radius);
+    let w = ctx.world(pc.world_handle);
+    let states = read_box_states(&w, area)?;
+    let positions: Vec<Vec3i> = area
+        .iter_blocks()
+        .zip(states.iter())
+        .filter_map(|(pos, st)| {
+            let base = base_block_id(st);
+            (base == "minecraft:water"
+                || base == "minecraft:lava"
+                || base == "minecraft:bubble_column"
+                || base == "minecraft:kelp"
+                || base == "minecraft:kelp_plant"
+                || base == "minecraft:seagrass"
+                || base == "minecraft:tall_seagrass")
+                .then_some(pos)
+        })
+        .collect();
+    apply_pattern_positions(
+        plugin,
+        inv,
+        &pc,
+        pc.world_name.clone(),
+        positions,
+        "minecraft:air",
+        "//drain",
+    )
+}
+
+fn cmd_extinguish(
+    plugin: &RegionEdit,
+    ctx: &Ctx<'_>,
+    inv: &Invocation<'_>,
+    args: &str,
+) -> Result<i32> {
+    let Some(pc) = require_player(plugin, inv) else {
+        return Ok(0);
+    };
+    let rt = plugin.runtime();
+    let radius = parse_radius_arg(args, 40, rt.config.limits.max_radius);
+    let area = nearby_box(pc.block_pos, radius);
+    let w = ctx.world(pc.world_handle);
+    let states = read_box_states(&w, area)?;
+    let positions: Vec<Vec3i> = area
+        .iter_blocks()
+        .zip(states.iter())
+        .filter_map(|(pos, st)| {
+            let base = base_block_id(st);
+            (base == "minecraft:fire" || base == "minecraft:soul_fire").then_some(pos)
+        })
+        .collect();
+    apply_pattern_positions(
+        plugin,
+        inv,
+        &pc,
+        pc.world_name.clone(),
+        positions,
+        "minecraft:air",
+        "//extinguish",
+    )
+}
+
+fn cmd_fix_liquid(
+    plugin: &RegionEdit,
+    ctx: &Ctx<'_>,
+    inv: &Invocation<'_>,
+    args: &str,
+    liquid_id: &'static str,
+) -> Result<i32> {
+    let Some(pc) = require_player(plugin, inv) else {
+        return Ok(0);
+    };
+    let rt = plugin.runtime();
+    let radius = parse_radius_arg(args, 15, rt.config.limits.max_radius);
+    let area = nearby_box(pc.block_pos, radius);
+    let w = ctx.world(pc.world_handle);
+    let states = read_box_states(&w, area)?;
+    let positions: Vec<Vec3i> = area
+        .iter_blocks()
+        .zip(states.iter())
+        .filter_map(|(pos, st)| {
+            (base_block_id(st) == liquid_id && !st.contains("[level=0")).then_some(pos)
+        })
+        .collect();
+    let label = if liquid_id.contains("lava") {
+        "//fixlava"
+    } else {
+        "//fixwater"
+    };
+    apply_pattern_positions(
+        plugin,
+        inv,
+        &pc,
+        pc.world_name.clone(),
+        positions,
+        liquid_id,
+        label,
+    )
+}
+
+fn cmd_naturalize(
+    plugin: &RegionEdit,
+    ctx: &Ctx<'_>,
+    inv: &Invocation<'_>,
+    _args: &str,
+) -> Result<i32> {
+    let Some(pc) = require_player(plugin, inv) else {
+        return Ok(0);
+    };
+    let Some((world_name, cuboid)) = require_selection(plugin, inv, &pc) else {
+        return Ok(0);
+    };
+    let rt = plugin.runtime();
+    let bypass = has_admin_bypass(inv);
+    if let Err(e) = check_block_limit(&rt.config, cuboid.volume() as usize, bypass) {
+        let err_s = e.to_string();
+        reply(inv, &plugin.i18n.get("errors.generic", &[("err", &err_s)]))?;
+        return Ok(0);
+    }
+    let w = ctx.world(pc.world_handle);
+    let states = read_box_states(&w, cuboid)?;
+    let (dx, dy, dz) = cuboid.dimensions();
+    let (sx, sy, sz) = (dx as usize, dy as usize, dz as usize);
+    let idx = |x: usize, y: usize, z: usize| (y * sz + z) * sx + x;
+    let mut edits = Vec::new();
+    for z in 0..sz {
+        for x in 0..sx {
+            let mut depth = 0usize;
+            for y in (0..sy).rev() {
+                let st = &states[idx(x, y, z)];
+                if is_air_id(st) {
+                    depth = 0;
+                    continue;
+                }
+                let target = if depth == 0 {
+                    "minecraft:grass_block"
+                } else if depth <= 3 {
+                    "minecraft:dirt"
+                } else {
+                    "minecraft:stone"
+                };
+                depth += 1;
+                if base_block_id(st) != target {
+                    edits.push(PlannedEdit {
+                        pos: Vec3i::new(
+                            cuboid.min.x + x as i32,
+                            cuboid.min.y + y as i32,
+                            cuboid.min.z + z as i32,
+                        ),
+                        state: target.to_owned(),
+                    });
+                }
+            }
+        }
+    }
+    let _ = dispatch_edits(
+        world_name,
+        World(pc.world_handle),
+        Some(pc.raw),
+        pc.std_id,
+        Arc::clone(plugin.sessions()),
+        "//naturalize".to_owned(),
+        edits,
+        rt.plugin_cfg.blocks_per_tick,
+        rt.config.history.size,
+        true,
+        None,
+    );
+    Ok(1)
+}
+
+fn cmd_overlay(
+    plugin: &RegionEdit,
+    ctx: &Ctx<'_>,
+    inv: &Invocation<'_>,
+    args: &str,
+) -> Result<i32> {
+    let Some(pc) = require_player(plugin, inv) else {
+        return Ok(0);
+    };
+    let Some((world_name, cuboid)) = require_selection(plugin, inv, &pc) else {
+        return Ok(0);
+    };
+    let pat = args.trim();
+    if pat.is_empty() {
+        reply(inv, &plugin.i18n.raw("cmd.overlay.usage"))?;
+        return Ok(0);
+    }
+    let w = ctx.world(pc.world_handle);
+    let states = read_box_states(&w, cuboid)?;
+    let (dx, dy, dz) = cuboid.dimensions();
+    let (sx, sy, sz) = (dx as usize, dy as usize, dz as usize);
+    let idx = |x: usize, y: usize, z: usize| (y * sz + z) * sx + x;
+    let mut positions = Vec::new();
+    for z in 0..sz {
+        for x in 0..sx {
+            for y in (0..sy).rev() {
+                if !is_air_id(&states[idx(x, y, z)]) {
+                    if y + 1 < sy && is_air_id(&states[idx(x, y + 1, z)]) {
+                        positions.push(Vec3i::new(
+                            cuboid.min.x + x as i32,
+                            cuboid.min.y + (y + 1) as i32,
+                            cuboid.min.z + z as i32,
+                        ));
+                    }
+                    break;
+                }
+            }
+        }
+    }
+    apply_pattern_positions(plugin, inv, &pc, world_name, positions, pat, "//overlay")
 }

@@ -39,27 +39,31 @@ use crate::storage::{
 /// Default rows per page matching CoreProtect.
 pub const PAGE_SIZE: usize = 7;
 
-/// Base `/co` command permission.
-pub const PERM_CO: &str = "coreprotect.co";
-/// `/co inspect` permission.
-pub const PERM_INSPECT: &str = "coreprotect.inspect";
-/// `/co lookup` & `/co near` & `/co page` permission.
-pub const PERM_LOOKUP: &str = "coreprotect.lookup";
-/// `/co rollback` permission.
-pub const PERM_ROLLBACK: &str = "coreprotect.rollback";
-/// `/co restore` permission.
-pub const PERM_RESTORE: &str = "coreprotect.restore";
-/// `/co purge` permission.
-pub const PERM_PURGE: &str = "coreprotect.purge";
-/// `/co status` & `/co version` permission.
-pub const PERM_STATUS: &str = "coreprotect.status";
-/// `/co reload` permission.
-pub const PERM_RELOAD: &str = "coreprotect.reload";
-/// `/co help` permission.
-pub const PERM_HELP: &str = "coreprotect.help";
+/// Base `/ba` command permission.
+pub const PERM_CO: &str = "blockaudit.ba";
+/// `/ba inspect` permission.
+pub const PERM_INSPECT: &str = "blockaudit.inspect";
+/// `/ba lookup` & `/ba near` & `/ba page` permission.
+pub const PERM_LOOKUP: &str = "blockaudit.lookup";
+/// `/ba rollback` permission.
+pub const PERM_ROLLBACK: &str = "blockaudit.rollback";
+/// `/ba restore` permission.
+pub const PERM_RESTORE: &str = "blockaudit.restore";
+/// `/ba purge` permission.
+pub const PERM_PURGE: &str = "blockaudit.purge";
+/// `/ba status` & `/ba version` permission.
+pub const PERM_STATUS: &str = "blockaudit.status";
+/// `/ba reload` permission.
+pub const PERM_RELOAD: &str = "blockaudit.reload";
+/// `/ba help` permission.
+pub const PERM_HELP: &str = "blockaudit.help";
+/// `/ba teleport` permission.
+pub const PERM_TELEPORT: &str = "blockaudit.teleport";
+/// `/ba consumer` permission.
+pub const PERM_CONSUMER: &str = "blockaudit.consumer";
 
 /// All permission nodes registered by `blockaudit`.
-pub const ALL_PERMISSIONS: [(&str, PermissionDefault); 9] = [
+pub const ALL_PERMISSIONS: [(&str, PermissionDefault); 11] = [
     (PERM_CO, PermissionDefault::Op),
     (PERM_INSPECT, PermissionDefault::Op),
     (PERM_LOOKUP, PermissionDefault::Op),
@@ -69,6 +73,8 @@ pub const ALL_PERMISSIONS: [(&str, PermissionDefault); 9] = [
     (PERM_STATUS, PermissionDefault::Op),
     (PERM_RELOAD, PermissionDefault::Op),
     (PERM_HELP, PermissionDefault::Op),
+    (PERM_TELEPORT, PermissionDefault::Op),
+    (PERM_CONSUMER, PermissionDefault::Op),
 ];
 
 /// Cached paginated output per sender for `/co page <n>`.
@@ -90,21 +96,24 @@ pub fn register_permissions(
     Ok(())
 }
 
-/// Registers metadata for all `coreprotect.*` permission nodes with `permcore`.
+/// Registers metadata for all `blockaudit.*` permission nodes with `permcore`.
 pub fn register_perm_meta() {
     use abi_support::perms::register_perm_meta as reg;
-    reg("coreprotect.co", "Truy cập lệnh gốc BlockAudit", "Access base BlockAudit command", "/ba", 2);
-    reg("coreprotect.inspect", "Bật/tắt chế độ kiểm tra khối", "Toggle block inspection mode", "/ba", 2);
-    reg("coreprotect.lookup", "Tra cứu lịch sử thay đổi khối", "Look up block change history", "/ba", 2);
-    reg("coreprotect.rollback", "Hoàn tác thay đổi khối", "Roll back block changes", "/ba", 2);
-    reg("coreprotect.restore", "Khôi phục lại thay đổi đã hoàn tác", "Restore rolled-back changes", "/ba", 2);
-    reg("coreprotect.purge", "Xóa dữ liệu lịch sử cũ", "Purge old audit log data", "/ba", 2);
-    reg("coreprotect.status", "Xem trạng thái BlockAudit", "View BlockAudit status", "/ba", 2);
-    reg("coreprotect.reload", "Tải lại cấu hình BlockAudit", "Reload BlockAudit config", "/ba", 2);
-    reg("coreprotect.help", "Xem hướng dẫn lệnh BlockAudit", "View BlockAudit command help", "/ba", 2);
+    reg("blockaudit.ba", "Truy cập lệnh gốc BlockAudit", "Access base BlockAudit command", "/ba", 2);
+    reg("blockaudit.inspect", "Bật/tắt chế độ kiểm tra khối", "Toggle block inspection mode", "/ba inspect", 2);
+    reg("blockaudit.lookup", "Tra cứu lịch sử thay đổi khối", "Look up block change history", "/ba lookup", 2);
+    reg("blockaudit.rollback", "Hoàn tác thay đổi khối", "Roll back block changes", "/ba rollback", 2);
+    reg("blockaudit.restore", "Khôi phục lại thay đổi đã hoàn tác", "Restore rolled-back changes", "/ba restore", 2);
+    reg("blockaudit.purge", "Xóa dữ liệu lịch sử cũ", "Purge old audit log data", "/ba purge", 2);
+    reg("blockaudit.status", "Xem trạng thái BlockAudit", "View BlockAudit status", "/ba status", 2);
+    reg("blockaudit.reload", "Tải lại cấu hình BlockAudit", "Reload BlockAudit config", "/ba reload", 2);
+    reg("blockaudit.help", "Xem hướng dẫn lệnh BlockAudit", "View BlockAudit command help", "/ba help", 2);
+    reg("blockaudit.teleport", "Dịch chuyển tới tọa độ audit", "Teleport to audit coordinates", "/ba tp", 2);
+    reg("blockaudit.consumer", "Tạm dừng/tiếp tục hàng đợi consumer", "Pause/resume consumer queue", "/ba consumer", 2);
+    reg("blockaudit.*", "Toàn quyền BlockAudit", "All BlockAudit permissions", "/ba", 2);
 }
 
-/// Registers `/ba` and `/blockaudit` command trees.
+/// Registers `/ba` and `/blockaudit` command trees with tab completion.
 pub fn register_commands(load: &mut Load<BlockAudit, soulshale_plugin::Concurrent>) -> Result<()> {
     type Cmd = Command<BlockAudit, soulshale_plugin::Concurrent>;
 
@@ -115,6 +124,7 @@ pub fn register_commands(load: &mut Load<BlockAudit, soulshale_plugin::Concurren
                 .executes(|plugin, _ctx, inv| handle_help(plugin, inv, None))
                 .then(
                     Cmd::argument("args", ArgType::GreedyString)
+                        .suggests(|_plugin, _ctx, req| Ok(suggest_args(req.remaining())))
                         .executes(|plugin, _ctx, inv| {
                             let raw = inv.string("args").unwrap_or("");
                             dispatch_subcommand(plugin, inv, raw)
@@ -123,6 +133,49 @@ pub fn register_commands(load: &mut Load<BlockAudit, soulshale_plugin::Concurren
         )?;
     }
     Ok(())
+}
+
+fn suggest_args(remaining: &str) -> Vec<String> {
+    let parts: Vec<&str> = remaining.split_whitespace().collect();
+    if parts.is_empty() || (parts.len() == 1 && !remaining.ends_with(' ')) {
+        let prefix = parts.first().copied().unwrap_or("").to_ascii_lowercase();
+        return [
+            "inspect", "i", "lookup", "l", "page", "p", "near", "rollback", "rb", "restore", "rs",
+            "purge", "status", "reload", "version", "help", "undo", "apply", "cancel", "consumer",
+            "teleport", "tp",
+        ]
+        .iter()
+        .filter(|s| s.starts_with(&prefix))
+        .map(|s| (*s).to_owned())
+        .collect();
+    }
+    let sub = parts[0].to_ascii_lowercase();
+    let tail = if remaining.ends_with(' ') {
+        ""
+    } else {
+        parts.last().copied().unwrap_or("")
+    }
+    .to_ascii_lowercase();
+    match sub.as_str() {
+        "consumer" => ["pause", "resume"]
+            .iter()
+            .filter(|s| s.starts_with(&tail))
+            .map(|s| (*s).to_owned())
+            .collect(),
+        "help" => ["params"]
+            .iter()
+            .filter(|s| s.starts_with(&tail))
+            .map(|s| (*s).to_owned())
+            .collect(),
+        "lookup" | "l" | "rollback" | "rb" | "restore" | "rs" => [
+            "u:", "t:", "r:", "a:", "i:", "e:", "#preview", "#verbose", "#silent", "#count",
+        ]
+        .iter()
+        .filter(|s| s.starts_with(&tail))
+        .map(|s| (*s).to_owned())
+        .collect(),
+        _ => Vec::new(),
+    }
 }
 
 fn sender_key(inv: &Invocation<'_>) -> (SenderKey, Option<Uuid>) {
@@ -137,7 +190,11 @@ fn sender_key(inv: &Invocation<'_>) -> (SenderKey, Option<Uuid>) {
 
 fn has_perm(inv: &Invocation<'_>, node: &str) -> bool {
     match inv.sender() {
-        Sender::Player(raw) => Player::new(raw).has_permission(node).unwrap_or(false),
+        Sender::Player(raw) => {
+            let p = Player::new(raw);
+            p.has_permission(node).unwrap_or(false)
+                || p.has_permission("blockaudit.*").unwrap_or(false)
+        }
         _ => true,
     }
 }
@@ -150,7 +207,7 @@ fn sender_location(plugin: &BlockAudit, inv: &Invocation<'_>) -> (Option<String>
             #[allow(clippy::cast_possible_truncation, reason = "world block coordinates fit in i32")]
             Some((p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32))
         }
-        Sender::Console => None,
+        Sender::Console | _ => None,
     };
     (world, pos)
 }
@@ -795,7 +852,7 @@ fn handle_reload(plugin: &BlockAudit, inv: &Invocation<'_>) -> Result<i32> {
 }
 
 fn handle_consumer(plugin: &BlockAudit, inv: &Invocation<'_>, args: &[&str]) -> Result<i32> {
-    if !has_perm(inv, PERM_RELOAD) {
+    if !has_perm(inv, PERM_CONSUMER) && !has_perm(inv, PERM_RELOAD) {
         reply_legacy(inv, &plugin.i18n().raw("errors.no_perm"))?;
         return Ok(0);
     }
@@ -826,7 +883,7 @@ fn handle_consumer(plugin: &BlockAudit, inv: &Invocation<'_>, args: &[&str]) -> 
 }
 
 fn handle_teleport(plugin: &BlockAudit, inv: &Invocation<'_>, args: &[&str]) -> Result<i32> {
-    if !has_perm(inv, PERM_LOOKUP) {
+    if !has_perm(inv, PERM_TELEPORT) && !has_perm(inv, PERM_LOOKUP) {
         reply_legacy(inv, &plugin.i18n().raw("errors.no_perm"))?;
         return Ok(0);
     }

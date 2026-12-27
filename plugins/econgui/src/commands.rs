@@ -216,6 +216,15 @@ fn dispatch_command(state: &Arc<RuntimeState>, inv: &Invocation<'_>, raw_args: &
         "set" => {
             handle_balance_cmd(state, inv, &bundle, BalanceAction::Set, &executor_name, &tokens[1..])
         }
+        "massgive" | "giveall" => {
+            handle_mass_cmd(state, inv, &bundle, BalanceAction::Give, &executor_name, &tokens[1..])
+        }
+        "masstake" | "takeall" => {
+            handle_mass_cmd(state, inv, &bundle, BalanceAction::Take, &executor_name, &tokens[1..])
+        }
+        "reset" => {
+            handle_balance_reset(state, inv, &bundle, &executor_name, &tokens[1..])
+        }
         "reload" => {
             if !has_perm(inv, PERM_RELOAD) {
                 return format!(
@@ -238,7 +247,7 @@ fn dispatch_command(state: &Arc<RuntimeState>, inv: &Invocation<'_>, raw_args: &
             "&6EconomyGUI &7(native Rust) v&f{} &7| API &f1.3 &7| Service: &fecongui.v1",
             env!("CARGO_PKG_VERSION")
         ),
-        _ => "&eUsage: /egui [top|history [player] [page]|manage <player>|give|take|set|reload|status|version]".to_owned(),
+        _ => "&eUsage: /egui [top|history [player] [page]|manage <player>|give|take|set|reset|massgive|masstake|reload|status|version]".to_owned(),
     }
 }
 
@@ -423,6 +432,108 @@ fn handle_balance_cmd(
     }
 }
 
+fn handle_mass_cmd(
+    state: &Arc<RuntimeState>,
+    inv: &Invocation<'_>,
+    bundle: &crate::config::LoadedBundle,
+    action: BalanceAction,
+    executor: &str,
+    args: &[&str],
+) -> String {
+    if !has_perm(inv, PERM_ADMIN) {
+        return format!(
+            "&c{}",
+            bundle.messages.get("error.no-permission", "You don't have permission!")
+        );
+    }
+    if !bundle.config.features.mass_operations {
+        return "&cMass operations are disabled in config.yml.".to_owned();
+    }
+    let Some(raw_amt) = args.first() else {
+        return format!(
+            "&cUsage: /egui mass{} <amount> [description]",
+            action.label().to_ascii_lowercase()
+        );
+    };
+    let Some(amount) = parse_amount(raw_amt) else {
+        return format!(
+            "&c{}",
+            bundle
+                .messages
+                .get("error.invalid-amount-format", "Invalid amount format.")
+        );
+    };
+    let desc = if args.len() > 1 {
+        Some(args[1..].join(" "))
+    } else {
+        None
+    };
+    let Ok(online) = Player::online() else {
+        return "&cFailed to query online players.".to_owned();
+    };
+    if online.is_empty() {
+        return "&7No online players to update.".to_owned();
+    }
+    let mut ok_count = 0usize;
+    let mut fail_count = 0usize;
+    for p in online {
+        match apply_balance_action(
+            bundle,
+            &state.storage,
+            p.uuid(),
+            action,
+            amount,
+            executor,
+            desc.as_deref(),
+        ) {
+            OpOutcome::Ok { .. } => ok_count += 1,
+            _ => fail_count += 1,
+        }
+    }
+    format!(
+        "&aMass {} &f${} &aapplied to &e{ok_count}&a online player(s) (&c{fail_count}&a failed).",
+        action.label(),
+        format_money(amount)
+    )
+}
+
+fn handle_balance_reset(
+    state: &Arc<RuntimeState>,
+    inv: &Invocation<'_>,
+    bundle: &crate::config::LoadedBundle,
+    executor: &str,
+    args: &[&str],
+) -> String {
+    if !has_perm(inv, PERM_ADMIN) {
+        return format!(
+            "&c{}",
+            bundle.messages.get("error.no-permission", "You don't have permission!")
+        );
+    }
+    let Some(target_arg) = args.first() else {
+        return "&cUsage: /egui reset <player>".to_owned();
+    };
+    let Some((target_uuid, target_name)) = resolve_target_player(&state.storage, target_arg) else {
+        return format!(
+            "&c{}",
+            bundle.messages.get("error.player-not-found", "Player not found.")
+        );
+    };
+    match apply_balance_action(
+        bundle,
+        &state.storage,
+        target_uuid,
+        BalanceAction::Set,
+        0.0,
+        executor,
+        Some("balance reset"),
+    ) {
+        OpOutcome::Ok { .. } => format!("&aReset balance of &e{target_name}&a to &f$0.00&a."),
+        OpOutcome::Failed(err) => format!("&cReset failed: {err}"),
+        _ => "&cFailed to reset balance.".to_owned(),
+    }
+}
+
 fn format_status(state: &Arc<RuntimeState>) -> String {
     let b = state.bundle();
     format!(
@@ -441,7 +552,8 @@ fn format_status(state: &Arc<RuntimeState>) -> String {
 
 fn suggest_args(state: &Arc<RuntimeState>, remaining: &str) -> Vec<String> {
     let subcommands = [
-        "top", "history", "manage", "give", "take", "set", "reload", "status", "version",
+        "top", "history", "manage", "give", "take", "set", "reset", "massgive", "masstake",
+        "reload", "status", "version",
     ];
     let parts: Vec<&str> = remaining.split_whitespace().collect();
     if parts.is_empty() || (parts.len() == 1 && !remaining.ends_with(' ')) {

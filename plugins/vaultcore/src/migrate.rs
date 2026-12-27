@@ -357,15 +357,15 @@ pub fn parse_loans_yaml(raw: &str) -> Result<(Vec<ImportedLoan>, Vec<String>), S
             _ => remaining_micros.max(1),
         };
         let interval_seconds = get_i64(&["interval_seconds", "intervalSeconds"])
+            .or_else(|| get_i64(&["interval_ms", "intervalMs"]).map(|ms| ms / 1000))
             .or_else(|| {
                 get_i64(&["interval_hours", "intervalHours"]).map(|h| h.saturating_mul(3600))
             })
             .unwrap_or(86_400)
             .max(60);
         let raw_next =
-            get_i64(&["next_charge_at", "nextChargeAt", "next_charge"]).unwrap_or_else(|| {
-                Utc::now().timestamp() + interval_seconds
-            });
+            get_i64(&["next_charge_at", "nextChargeAt", "next_charge", "next_charge_at_ms", "nextChargeAtMs"])
+                .unwrap_or_else(|| Utc::now().timestamp() + interval_seconds);
         // Convert millisecond epoch timestamps if encountered (Java System.currentTimeMillis).
         let next_charge_at = if raw_next > 10_000_000_000 {
             raw_next / 1000

@@ -13,6 +13,7 @@ pub mod commands;
 pub mod config;
 pub mod engine;
 pub mod fetcher;
+pub mod gui;
 pub mod migrate;
 pub mod model;
 pub mod service;
@@ -20,9 +21,11 @@ pub mod storage;
 
 use std::sync::Arc;
 
+use abi_support::menu::OpenMenuTracker;
 use soulshale_plugin::prelude::*;
 
 use crate::engine::SkinEngine;
+use crate::gui::SkinsGuiSession;
 
 /// Plugin identifier matching `plugin.toml`.
 pub const PLUGIN_ID: &str = "skinbridge";
@@ -31,6 +34,7 @@ pub const PLUGIN_ID: &str = "skinbridge";
 #[derive(Debug)]
 pub struct SkinBridge {
     pub(crate) engine: Arc<SkinEngine>,
+    pub(crate) gui_menus: Arc<OpenMenuTracker<SkinsGuiSession>>,
 }
 
 impl ConcurrentPlugin for SkinBridge {
@@ -39,6 +43,7 @@ impl ConcurrentPlugin for SkinBridge {
             .unwrap_or_else(|_| std::path::PathBuf::from("plugins/skinbridge"));
         let engine = Arc::new(SkinEngine::open(&data_dir).map_err(Error::msg)?);
         let cfg = engine.config();
+        let gui_menus = Arc::new(OpenMenuTracker::new());
 
         // Register permissions matching SkinsRestorer 15.12.7.
         commands::register_permissions(load, &cfg)?;
@@ -46,13 +51,19 @@ impl ConcurrentPlugin for SkinBridge {
         // Register `skinbridge.v1` C-ABI service & `skinsrestorer` placeholders.
         service::register_all(Arc::clone(&engine));
 
-        // Register /skin (unless disabled in config) and /sr, /skinsrestorer.
+        // Register /skin, /skins (GUI), and admin /skinbridge + /sr command trees.
         if !cfg.disable_skin_command {
             load.command(commands::build_skin_command())?;
+        }
+        if !cfg.disable_gui_command {
+            load.command(commands::build_skins_gui_command())?;
         }
         for alias in commands::ADMIN_ALIASES {
             load.command(commands::build_admin_command(alias))?;
         }
+
+        // Register GUI click/drag/close handlers.
+        gui::register_events(load)?;
 
         // Apply stored/default/own skin on join (non-blocking).
         load.on::<event::PlayerJoin>().handle(|this, ctx, e| {
@@ -61,6 +72,7 @@ impl ConcurrentPlugin for SkinBridge {
         })?;
 
         load.on::<event::PlayerLeave>().handle(|this, _ctx, e| {
+            this.gui_menus.close(e.player());
             this.engine.on_player_leave(e.player());
             Ok(())
         })?;
@@ -71,7 +83,7 @@ impl ConcurrentPlugin for SkinBridge {
             Ok(())
         })?;
 
-        Ok(Self { engine })
+        Ok(Self { engine, gui_menus })
     }
 
     fn enable(&self, _ctx: &Ctx<'_>) -> Result<()> {
@@ -89,6 +101,7 @@ impl ConcurrentPlugin for SkinBridge {
 
     fn disable(&self, _ctx: &Ctx<'_>) -> Result<()> {
         service::withdraw_all();
+        self.gui_menus.clear();
         self.engine.shutdown();
         soulshale_plugin::info!("{PLUGIN_ID} disabled cleanly");
         Ok(())
@@ -110,6 +123,7 @@ pub(crate) fn register_permission_meta() {
         ("skinbridge.command.search", "Tìm kiếm skin", "Search skins", "/skin search", 1),
         ("skinbridge.command.random", "Chọn skin ngẫu nhiên", "Apply a random skin", "/skin random", 1),
         ("skinbridge.command.undo", "Hoàn tác skin trước đó", "Undo to previous skin", "/skin undo", 1),
+        ("skinbridge.command.gui", "Mở giao diện chọn skin (/skins)", "Open the skins selection GUI (/skins)", "/skins", 1),
         ("skinbridge.ownskin", "Đặt skin giống tên tài khoản của chính mình", "Set own account skin", "/skin", 1),
         ("skinbridge.bypasscooldown", "Bỏ qua thời gian chờ đổi skin", "Bypass skin change cooldown", "/skin", 2),
         ("skinbridge.bypassdisabled", "Bỏ qua danh sách skin bị cấm", "Bypass disabled skins list", "/skin", 2),
@@ -204,7 +218,7 @@ mod tests {
     #[test]
     fn parse_real_skinsrestorer_config_yml_readonly() {
         let real_cfg_path =
-            PathBuf::from(r"d:\MC\MC_Soulshale_Test\run\plugins\SkinsRestorer\config.yml");
+            PathBuf::from(r"test_fixtures/plugins/SkinsRestorer\config.yml");
         assert!(
             real_cfg_path.is_file(),
             "expected real SkinsRestorer/config.yml at {}",
@@ -241,9 +255,9 @@ mod tests {
     #[test]
     fn texture_base64_decoding_and_profile_properties_roundtrip() {
         let hash = "5ba45a80b7abed8623b079392547a09a62576c4c2e58e07d31a1de65791d0afa";
-        let val_slim = sample_texture_value("FDxMinh", hash, true);
+        let val_slim = sample_texture_value("Alex", hash, true);
         let decoded = decode_texture_value(&val_slim).expect("decode slim texture");
-        assert_eq!(decoded.profile_name.as_deref(), Some("FDxMinh"));
+        assert_eq!(decoded.profile_name.as_deref(), Some("Alex"));
         assert_eq!(decoded.texture_id.as_deref(), Some(hash));
         assert_eq!(
             decoded.texture_url.as_deref(),
@@ -415,12 +429,12 @@ storage:
         std::fs::create_dir_all(sr.join("cache")).expect("cache dir");
         std::fs::create_dir_all(sr.join("cooldowns")).expect("cooldowns dir");
 
-        let val = sample_texture_value("FDxMinh", "deadbeef01", false);
+        let val = sample_texture_value("Alex", "deadbeef01", false);
 
         // v15 .player JSON
         std::fs::write(
             sr.join("players/1d0101f1-1ad5-4aee-98d5-116a49040eec.player"),
-            r#"{"uniqueId":"1d0101f1-1ad5-4aee-98d5-116a49040eec","lastKnownName":"FDxMinh","skinIdentifier":{"identifier":"FDxMinh","skinType":"PLAYER"}}"#,
+            r#"{"uniqueId":"1d0101f1-1ad5-4aee-98d5-116a49040eec","lastKnownName":"Alex","skinIdentifier":{"identifier":"Alex","skinType":"PLAYER"}}"#,
         )
         .expect("write v15 player");
 
@@ -432,7 +446,7 @@ storage:
             sr.join("skins/1d0101f1-1ad5-4aee-98d5-116a49040eec.playerskin"),
             serde_json::json!({
                 "uniqueId": "1d0101f1-1ad5-4aee-98d5-116a49040eec",
-                "lastKnownName": "FDxMinh",
+                "lastKnownName": "Alex",
                 "value": val,
                 "signature": "SIG_V15",
                 "timestamp": 1_798_036_833i64
@@ -450,7 +464,7 @@ storage:
 
         // .mojangcache
         std::fs::write(
-            sr.join("cache/FDxMinh.mojangcache"),
+            sr.join("cache/Alex.mojangcache"),
             r#"{"uniqueId":"1d0101f1-1ad5-4aee-98d5-116a49040eec","timestamp":1798036833}"#,
         )
         .expect("write mojangcache");
@@ -476,11 +490,11 @@ storage:
             .get_player_skin("1d0101f1-1ad5-4aee-98d5-116a49040eec")
             .expect("get player")
             .expect("player exists");
-        assert_eq!(rec.skin_identifier, "FDxMinh");
+        assert_eq!(rec.skin_identifier, "Alex");
         assert!(db.find_skin_by_name("vipskin").expect("legacy").is_some());
 
         // Read-only import verification against real MC_Soulshale_Test SkinsRestorer folder
-        let real_sr = PathBuf::from(r"d:\MC\MC_Soulshale_Test\run\plugins\SkinsRestorer");
+        let real_sr = PathBuf::from(r"test_fixtures/plugins/SkinsRestorer");
         if real_sr.is_dir() {
             let db2 = SkinStorage::open(&dir.join("real_import.db")).expect("open db2");
             let (real_rep, recs) =

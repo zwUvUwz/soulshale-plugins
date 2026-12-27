@@ -90,9 +90,7 @@ impl ConcurrentPlugin for SafeTrade {
                         if let Some(s) = snapshot {
                             let a_on = online.iter().any(|p| uuid_eq(p.uuid(), s.side_a.player));
                             let b_on = online.iter().any(|p| uuid_eq(p.uuid(), s.side_b.player));
-                            let fa = gui::count_free_inventory_slots(ctx, s.side_a.player);
-                            let fb = gui::count_free_inventory_slots(ctx, s.side_b.player);
-                            (a_on && b_on, fa, fb)
+                            (a_on && b_on, 36usize, 36usize)
                         } else {
                             (false, 0, 0)
                         }

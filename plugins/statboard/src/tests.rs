@@ -30,7 +30,7 @@ fn temp_db_path(label: &str) -> PathBuf {
 
 #[test]
 fn real_lab_config_and_db_readonly() {
-    let lab_dir = Path::new(r"test_fixtures/plugins/PlayerStats");
+    let lab_dir = Path::new(r"test_fixtures/plugins\PlayerStats");
     let cfg_path = lab_dir.join("config.yml");
     let db_path = lab_dir.join("playerstats.db");
     if !cfg_path.is_file() || !db_path.is_file() {

@@ -17,14 +17,14 @@ use crate::format::{
 };
 
 /// Permission to view one's own statistics (default: allowed).
-pub const PERM_VIEW_SELF: &str = "playerstats.view.self";
+pub const PERM_VIEW_SELF: &str = "statboard.view.self";
 /// Permission to view another player's statistics (default: OP).
-pub const PERM_VIEW_OTHER: &str = "playerstats.view.other";
+pub const PERM_VIEW_OTHER: &str = "statboard.view.other";
 /// Permission for admin subcommands (`reload`, `status`) (default: OP).
-pub const PERM_ADMIN: &str = "playerstats.admin";
+pub const PERM_ADMIN: &str = "statboard.admin";
 
-const ROOT_COMMANDS: &[&str] = &["stb", "statboard", "stats"];
-const HELP_COMMANDS: &[&str] = &["statboardhelp"];
+const ROOT_COMMANDS: &[&str] = &["stb", "statboard", "stats", "playerstats", "ps"];
+const HELP_COMMANDS: &[&str] = &["statboardhelp", "playerstatshelp", "pshelp"];
 const TOP_METRICS: &[&str] = &[
     "playtime",
     "blocks_broken",
@@ -38,11 +38,14 @@ const TOP_METRICS: &[&str] = &[
     "joins",
 ];
 
-/// Registers `playerstats.view.self`, `playerstats.view.other`, and `playerstats.admin`.
+/// Registers `statboard.*` (and legacy `playerstats.*` compat) permissions.
 pub fn register_permissions(load: &mut Load<StatBoard, Concurrent>) -> Result<()> {
     load.permission(PERM_VIEW_SELF, PermissionDefault::True)?;
     load.permission(PERM_VIEW_OTHER, PermissionDefault::Op)?;
     load.permission(PERM_ADMIN, PermissionDefault::Op)?;
+    load.permission("playerstats.view.self", PermissionDefault::True)?;
+    load.permission("playerstats.view.other", PermissionDefault::Op)?;
+    load.permission("playerstats.admin", PermissionDefault::Op)?;
     Ok(())
 }
 
@@ -85,10 +88,18 @@ fn has_perm(inv: &Invocation<'_>, node: &str) -> bool {
     match inv.sender() {
         Sender::Player(u) => {
             let p = Player::new(u);
+            let legacy = node
+                .strip_prefix("statboard.")
+                .map(|rest| format!("playerstats.{rest}"));
             p.has_permission(PERM_ADMIN).unwrap_or(false)
+                || p.has_permission("playerstats.admin").unwrap_or(false)
                 || p.has_permission(node).unwrap_or(false)
+                || legacy
+                    .as_deref()
+                    .is_some_and(|l| p.has_permission(l).unwrap_or(false))
         }
         Sender::Console | Sender::CommandBlock(_, _) | Sender::Entity(_) => true,
+        _ => true,
     }
 }
 

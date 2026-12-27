@@ -2051,7 +2051,7 @@
       nametagdisplay: { cmd: "/nt", vi: "Hiển thị prefix/suffix trên đầu nhân vật", en: "Above-head nametag prefix/suffix display" },
       scriptcore: { cmd: "/sc", vi: "Thực thi script sự kiện & tự động hóa", en: "Event scripting & automation engine" },
       worldmgr: { cmd: "/wm", vi: "Quản lý đa thế giới, tải, tạo & dịch chuyển", en: "Multi-world manager & generator tools" },
-      community: { cmd: "/community", vi: "Tính năng cộng đồng mẫu (demo)", en: "Sample community integration (demo)" },
+      alex: { cmd: "/alex", vi: "Tính năng đặc quyền nội bộ của ExampleServer", en: "Core ExampleServer server integration" },
       minecraft: { cmd: "/...", vi: "Quyền lệnh mặc định của Minecraft Vanilla", en: "Vanilla Minecraft built-in commands" },
       wildcard: { cmd: "*", vi: "Quyền ký tự đại diện toàn cục (cấp toàn bộ quyền)", en: "Global wildcard permission (grants all nodes)" }
     },
@@ -2172,8 +2172,8 @@
       "glowfx.use": { cmd: "/glow", vi: "Chọn màu viền phát sáng cho nhân vật", en: "Select colored glow outline" },
       "nametagdisplay.admin": { cmd: "/nt reload", vi: "Tải lại hiển thị nametag trên đầu", en: "Reload above-head nametag displays" },
       "scriptcore.admin": { cmd: "/sc reload", vi: "Nạp lại và chạy script tự động", en: "Reload and execute server scripts" },
-      "community.member": { cmd: "/community", vi: "Quyền thành viên mẫu (demo)", en: "Sample community member access (demo)" },
-      "community.staff": { cmd: "/community staff", vi: "Quyền công cụ hỗ trợ mẫu (demo)", en: "Sample staff utilities (demo)" },
+      "alex.member": { cmd: "/alex", vi: "Quyền thành viên chính thức ExampleServer", en: "Core ExampleServer member access" },
+      "alex.staff": { cmd: "/alex staff", vi: "Quyền công cụ hỗ trợ đội ngũ ExampleServer", en: "ExampleServer staff utilities" },
       // minecraft
       "minecraft.command.gamemode": { cmd: "/gamemode", vi: "Lệnh Vanilla đổi chế độ chơi", en: "Vanilla gamemode command" },
       "minecraft.command.teleport": { cmd: "/tp", vi: "Lệnh Vanilla dịch chuyển", en: "Vanilla teleport command" },
@@ -2221,13 +2221,13 @@
   function buildDemoState() {
     const now = Math.floor(Date.now() / 1000);
     return {
-      server: "community-demo",
+      server: "alex-demo",
       revision: 42,
       trusted_keys: 2,
       suggestions: Object.keys(PERM_CATALOG.nodes).concat([
         "adminsuite.*", "blockaudit.*", "permcore.*", "shopgui.sell", "shopgui.buy",
         "backpacks.size.medium", "wildrtp.world.world_nether", "wildrtp.world.world_the_end",
-        "community.events.join", "community.vip.queue", "chattags.tag.hero", "glowfx.color.emerald"
+        "alex.events.join", "alex.vip.queue", "chattags.tag.hero", "glowfx.color.emerald"
       ]),
       groups: [
         {
@@ -2281,7 +2281,7 @@
             { key: "adminsuite.mute", value: true, contexts: {} },
             { key: "adminsuite.tp", value: true, contexts: {} },
             { key: "stealthfilter.bypass", value: true, contexts: {} },
-            { key: "community.staff", value: true, contexts: {} }
+            { key: "alex.staff", value: true, contexts: {} }
           ]
         },
         {
@@ -2315,7 +2315,7 @@
           nodes: [
             { key: "weight.10", value: true, contexts: {} },
             { key: "prefix.10.&7[Member] &r", value: true, contexts: {} },
-            { key: "community.member", value: true, contexts: {} },
+            { key: "alex.member", value: true, contexts: {} },
             { key: "adminsuite.spawn", value: true, contexts: {} },
             { key: "adminsuite.home", value: true, contexts: {} },
             { key: "adminsuite.sethome", value: true, contexts: {} },
@@ -2343,7 +2343,7 @@
       ],
       users: [
         {
-          uuid: "7f4d8c21-9b1e-4a7d-8f02-11aa22bb33cc", username: "DemoAdmin", primary_group: "owner", online: true,
+          uuid: "7f4d8c21-9b1e-4a7d-8f02-11aa22bb33cc", username: "MinhAlex", primary_group: "owner", online: true,
           nodes: [
             { key: "group.owner", value: true, contexts: {} },
             { key: "meta.nickname.Minh", value: true, contexts: {} },
@@ -2392,12 +2392,12 @@
   function buildDemoActions() {
     const now = Math.floor(Date.now() / 1000);
     return [
-      { id: 101, time: now - 180, actor_name: "DemoAdmin", action_type: "G", acted_name: "vip", action: "set backpacks.size.large = true" },
+      { id: 101, time: now - 180, actor_name: "MinhAlex", action_type: "G", acted_name: "vip", action: "set backpacks.size.large = true" },
       { id: 102, time: now - 740, actor_name: "AdminZero", action_type: "U", acted_name: "LunaMod", action: "set chatcolor.gradient = true (14d)" },
-      { id: 103, time: now - 1900, actor_name: "DemoAdmin", action_type: "G", acted_name: "builder", action: "set adminsuite.fly = true (world=creative)" },
+      { id: 103, time: now - 1900, actor_name: "MinhAlex", action_type: "G", acted_name: "builder", action: "set adminsuite.fly = true (world=creative)" },
       { id: 104, time: now - 4200, actor_name: "AdminZero", action_type: "T", acted_name: "staff", action: "appended helper before mod" },
       { id: 105, time: now - 9600, actor_name: "Console", action_type: "G", acted_name: "default", action: "set treefeller.use = true" },
-      { id: 106, time: now - 18400, actor_name: "DemoAdmin", action_type: "G", acted_name: "admin", action: "set minecraft.command.op = false (server=survival)" }
+      { id: 106, time: now - 18400, actor_name: "MinhAlex", action_type: "G", acted_name: "admin", action: "set minecraft.command.op = false (server=survival)" }
     ];
   }
 
@@ -2418,7 +2418,7 @@
       { ts: now - 3200, target: "AdminZero", target_type: "user", node: "permcore.editor", result: "TRUE", origin: "group:admin", processor: "direct", contexts: { server: ["global"] }, trace: "user:AdminZero\n  └─ group:admin\n      └─ permcore.editor = true" },
       { ts: now - 2500, target: "AdminZero", target_type: "user", node: "minecraft.command.op", result: "FALSE", origin: "group:admin", processor: "context", contexts: { server: ["survival"] }, trace: "user:AdminZero\n  └─ group:admin (server=survival)\n      └─ minecraft.command.op = false" },
       { ts: now - 1600, target: "KhaBuilder", target_type: "user", node: "regionedit.wand", result: "TRUE", origin: "user:KhaBuilder", processor: "direct", contexts: { world: ["world"] }, trace: "user:KhaBuilder\n  └─ regionedit.wand = true (world=world)" },
-      { ts: now - 700, target: "DemoAdmin", target_type: "user", node: "chunkforge.admin", result: "TRUE", origin: "group:owner", processor: "wildcard", contexts: { server: ["global"] }, trace: "user:DemoAdmin\n  └─ group:owner\n      └─ * = true (wildcard match)" }
+      { ts: now - 700, target: "MinhAlex", target_type: "user", node: "chunkforge.admin", result: "TRUE", origin: "group:owner", processor: "wildcard", contexts: { server: ["global"] }, trace: "user:MinhAlex\n  └─ group:owner\n      └─ * = true (wildcard match)" }
     ]);
   }
 
@@ -2517,6 +2517,9 @@
     else if (mode === "connecting") { pill.className = "pill"; txt.textContent = t("statusConn"); }
     else { pill.className = "pill err"; txt.textContent = t("statusOffline"); }
   }
+
+  let wsConnected = false;
+  let wsConnectingTimer = null;
 
   function copyText(str) {
     if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -2720,6 +2723,10 @@
   }
 
   function showConnectScreen(errMsg) {
+    if (ws) { try { ws.close(); } catch {} ws = null; }
+    clearTimeout(reconnectTimer);
+    clearTimeout(wsConnectingTimer);
+    wsConnected = false;
     $("appRoot").classList.add("on-connect");
     $("connectScreen").style.display = "flex";
     ["view-editor", "view-verbose", "view-treeview"].forEach(id => $(id).classList.remove("active"));
@@ -2823,21 +2830,39 @@
     if (demoMode || !TOKEN) return;
     if (ws) { try { ws.close(); } catch {} }
     clearTimeout(reconnectTimer);
+    clearTimeout(wsConnectingTimer);
+    wsConnected = false;
     setWsPill("connecting");
+    wsConnectingTimer = setTimeout(() => {
+      if (!wsConnected && !demoMode) {
+        setWsPill("offline");
+      }
+    }, 5000);
     const proto = location.protocol === "https:" ? "wss:" : "ws:";
     try {
       ws = new WebSocket(`${proto}//${location.host}/ws?token=${encodeURIComponent(TOKEN)}`);
     } catch {
+      clearTimeout(wsConnectingTimer);
       setWsPill("offline");
       return;
     }
-    ws.onopen = () => setWsPill("live");
+    ws.onopen = () => {
+      clearTimeout(wsConnectingTimer);
+      wsConnected = true;
+      setWsPill("live");
+    };
     ws.onclose = () => {
-      if (demoMode) return;
+      clearTimeout(wsConnectingTimer);
+      wsConnected = false;
+      if (demoMode || !TOKEN) return;
       setWsPill("offline");
       reconnectTimer = setTimeout(connectWs, 4000);
     };
-    ws.onerror = () => { if (!demoMode) setWsPill("offline"); };
+    ws.onerror = () => {
+      clearTimeout(wsConnectingTimer);
+      wsConnected = false;
+      if (!demoMode) setWsPill("offline");
+    };
     ws.onmessage = (ev) => {
       try {
         const msg = JSON.parse(ev.data);
@@ -4190,8 +4215,9 @@
     demoMode = false;
     safeSet(_ss, "pc_token", tok);
     updateDemoBanner();
-    loadState(true);
-    connectWs();
+    loadState(true).then(() => {
+      if (TOKEN && !demoMode) connectWs();
+    });
   };
   $("tokenInput").onkeydown = (e) => { if (e.key === "Enter") $("connectTokenBtn").click(); };
   $("startDemoBtn").onclick = enableDemoMode;
@@ -4245,8 +4271,9 @@
   applyI18n();
   refreshSuggestions();
   if (TOKEN) {
-    loadState();
-    connectWs();
+    loadState().then(() => {
+      if (TOKEN && !demoMode) connectWs();
+    });
   } else {
     showConnectScreen("");
   }

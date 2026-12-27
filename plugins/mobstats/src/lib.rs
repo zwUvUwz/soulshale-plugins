@@ -76,6 +76,14 @@ impl MobStatsState {
         (mob_count, active_count, warns)
     }
 
+    /// Updates `adultsAlsoAffectBabies` live in memory.
+    pub fn set_adults_also_affect_babies(&self, val: bool) {
+        let mut guard = self.config.write();
+        let mut next = (**guard).clone();
+        next.adults_also_affect_babies = val;
+        *guard = Arc::new(next);
+    }
+
     /// Snapshot current config.
     #[must_use]
     pub fn config(&self) -> Arc<MobStatsConfig> {
@@ -164,7 +172,11 @@ impl ConcurrentPlugin for MobStats {
 type Cmd = Command<MobStats, soulshale_plugin::Concurrent>;
 
 fn register_commands(load: &mut Load<MobStats, soulshale_plugin::Concurrent>) -> Result<()> {
-    for label in ["ms", "mobstats"] {
+    for label in ["ms", "mobstats", "cma", "custommobattributes", "reloadcustommobattributes", "reloadcma", "rcma"] {
+        if matches!(label, "reloadcustommobattributes" | "reloadcma" | "rcma") {
+            load.command(Cmd::literal(label).executes(|plugin, _ctx, inv| cmd_reload(plugin, inv)))?;
+            continue;
+        }
         load.command(
             Cmd::literal(label)
                 .executes(|plugin, _ctx, inv| cmd_status(plugin, inv))
@@ -182,6 +194,42 @@ fn register_commands(load: &mut Load<MobStats, soulshale_plugin::Concurrent>) ->
                 .then(
                     Cmd::literal("version").executes(|plugin, _ctx, inv| cmd_version(plugin, inv)),
                 ),
+        )?;
+    }
+    for label in ["getmultiplier", "getmult"] {
+        load.command(
+            Cmd::literal(label).then(Cmd::argument("mob", ArgType::Word).executes(
+                |plugin, _ctx, inv| {
+                    let mob = inv.string("mob").unwrap_or_default();
+                    cmd_info(plugin, inv, mob)
+                },
+            )),
+        )?;
+    }
+    for label in ["adultsalsoaffectbabies", "adultsaffectbabies"] {
+        load.command(
+            Cmd::literal(label)
+                .executes(|plugin, _ctx, inv| {
+                    if !has_perm(inv.sender(), PERM_ADMIN) {
+                        let lang = plugin.state.lang();
+                        reply_plain(inv, &lang.prefixed("generell.noPermission", &[]))?;
+                        return Ok(0);
+                    }
+                    let cur = plugin.state.config().adults_also_affect_babies;
+                    inv.reply(&Text::plain(format!("adultsAlsoAffectBabies = {cur}")))?;
+                    Ok(1)
+                })
+                .then(Cmd::argument("value", ArgType::Bool).executes(|plugin, _ctx, inv| {
+                    if !has_perm(inv.sender(), PERM_ADMIN) {
+                        let lang = plugin.state.lang();
+                        reply_plain(inv, &lang.prefixed("generell.noPermission", &[]))?;
+                        return Ok(0);
+                    }
+                    let val = inv.bool("value").unwrap_or(true);
+                    plugin.state.set_adults_also_affect_babies(val);
+                    inv.reply(&Text::plain(format!("adultsAlsoAffectBabies set to {val}")))?;
+                    Ok(1)
+                })),
         )?;
     }
     Ok(())
@@ -412,9 +460,6 @@ fn apply_effective_stats(ent: &soulshale_plugin::EntityMut<'_>, stats: &Effectiv
         }
         let mult = stats.multiplier(attr);
         if (mult - 1.0).abs() > f64::EPSILON {
-            // ADD_MULTIPLIED_BASE: amount = (mult - 1.0), so final = base * mult.
-            // Do NOT call `remove_modifier` on a newly spawned entity: queued deferred removal of
-            // an absent modifier triggers a Soulshale `failed at the end of the step: not found` warn.
             let amount = mult - 1.0;
             if ent
                 .add_modifier(

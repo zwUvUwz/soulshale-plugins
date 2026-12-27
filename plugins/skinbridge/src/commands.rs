@@ -17,7 +17,7 @@ use crate::model::{
 };
 
 /// Admin command aliases for SkinBridge (no `sb` to avoid colliding with `tablistpro`).
-pub const ADMIN_ALIASES: &[&str] = &["skinbridge", "skins"];
+pub const ADMIN_ALIASES: &[&str] = &["skinbridge", "sr"];
 
 /// Registers all SkinsRestorer permission nodes with appropriate defaults.
 pub fn register_permissions(
@@ -40,6 +40,7 @@ pub fn register_permissions(
         "skinbridge.command.search",
         "skinbridge.command.random",
         "skinbridge.command.undo",
+        "skinbridge.command.gui",
         "skinbridge.ownskin",
     ] {
         load.permission(node, player_def)?;
@@ -88,7 +89,42 @@ pub fn build_skin_command() -> Command<SkinBridge, Concurrent> {
         )
 }
 
-/// Builds the `/sr` or `/skinsrestorer` Brigadier command tree.
+/// Builds the player `/skins [search]` Chest GUI command tree.
+pub fn build_skins_gui_command() -> Command<SkinBridge, Concurrent> {
+    Command::<SkinBridge, Concurrent>::literal("skins")
+        .executes(|plugin, _ctx, inv| {
+            let cfg = plugin.engine.config();
+            let Sender::Player(player) = inv.sender() else {
+                send_prefixed(inv, &cfg, "<red>Only players can open the /skins GUI.")?;
+                return Ok(0);
+            };
+            if !has_player_perm(inv, &cfg, "skinbridge.command.gui") {
+                send_prefixed(inv, &cfg, "<red>Missing permission: skinbridge.command.gui")?;
+                return Ok(0);
+            }
+            crate::gui::open_for_player(&plugin.engine, &plugin.gui_menus, player, 0, String::new());
+            Ok(1)
+        })
+        .then(
+            Command::<SkinBridge, Concurrent>::argument("query", ArgType::GreedyString)
+                .executes(|plugin, _ctx, inv| {
+                    let cfg = plugin.engine.config();
+                    let Sender::Player(player) = inv.sender() else {
+                        send_prefixed(inv, &cfg, "<red>Only players can open the /skins GUI.")?;
+                        return Ok(0);
+                    };
+                    if !has_player_perm(inv, &cfg, "skinbridge.command.gui") {
+                        send_prefixed(inv, &cfg, "<red>Missing permission: skinbridge.command.gui")?;
+                        return Ok(0);
+                    }
+                    let q = inv.string("query").unwrap_or("").trim().to_owned();
+                    crate::gui::open_for_player(&plugin.engine, &plugin.gui_menus, player, 0, q);
+                    Ok(1)
+                }),
+        )
+}
+
+/// Builds the `/sr` or `/skinbridge` Brigadier command tree.
 pub fn build_admin_command(alias: &str) -> Command<SkinBridge, Concurrent> {
     Command::<SkinBridge, Concurrent>::literal(alias)
         .requires("skinbridge.admincommand")

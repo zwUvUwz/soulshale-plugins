@@ -573,7 +573,7 @@ impl MotdState {
             extra_configs,
             plugin_settings,
             icons,
-            empty_sample: Text::plain("[]"),
+            empty_sample: Text::json("[]"),
             warnings,
         }
     }
@@ -697,35 +697,32 @@ mod tests {
             state.warnings
         );
         assert!(state.main.raw.motd_enabled);
-        assert!(state.main.raw.icon_enabled);
-        assert_eq!(state.main.raw.motds.len(), 2);
-        assert_eq!(state.main.raw.motds[0].line1, "<rainbow>MiniMOTD Default");
+        assert!(!state.main.raw.icon_enabled);
+        assert_eq!(state.main.raw.motds.len(), 1);
+        assert_eq!(
+            state.main.raw.motds[0].line1,
+            "          <gradient:#302736:#ee9ab0><bold>Example Server</bold></gradient> <color:#d95276>[1.21.x-26.x]</color>"
+        );
         assert_eq!(
             state.main.raw.motds[0].line2,
-            "MiniMessage <gradient:blue:red>Gradients"
+            " <color:#ffd0d1>Chào mừng đến với thế giới của Toki và ExampleServer!</color> <white>Chúc Alex chơi vui vẻ!</white>"
         );
-        assert_eq!(state.main.raw.motds[0].icon.as_deref(), Some("random"));
-        assert_eq!(state.main.raw.motds[1].line1, "<blue>Another <bold><red>MOTD");
-        assert_eq!(
-            state.main.raw.motds[1].line2,
-            "<italic><underlined><gradient:red:green>much wow"
-        );
+        assert_eq!(state.main.raw.motds[0].icon.as_deref(), Some("server-icon"));
 
         let pcs = &state.main.raw.player_count_settings;
         assert!(pcs.max_players_enabled);
-        assert_eq!(pcs.max_players, 69);
-        assert!(!pcs.disable_player_list_hover);
+        assert_eq!(pcs.max_players, 99);
+        assert!(pcs.disable_player_list_hover);
         assert!(!pcs.hide_player_count);
         assert!(!pcs.allow_exceeding_maximum);
         assert!(!pcs.fake_players.enabled);
         assert_eq!(pcs.fake_players.mode, FakePlayersMode::Percent(25.0));
-        assert!(!pcs.just_x_more_settings.enabled);
+        assert!(pcs.just_x_more_settings.enabled);
         assert_eq!(pcs.just_x_more_settings.x_value, 3);
         assert!(pcs.servers.is_empty());
 
-        // Both default entries have no dynamic placeholders -> pre-compiled zero-alloc static_text
+        // ExampleServer MOTD has no dynamic placeholders -> pre-compiled zero-alloc static_text
         assert!(state.main.entries[0].motd.static_text.is_some());
-        assert!(state.main.entries[1].motd.static_text.is_some());
 
         // plugin_settings.conf checks
         assert!(state.plugin_settings.update_checker);
@@ -740,11 +737,11 @@ mod tests {
         );
         assert_eq!(
             state.plugin_settings.proxy_settings.virtual_host_configs[1],
-            ("survival.example.com:25565".to_owned(), "survival".to_owned())
+            ("skyblock.example.com:25565".to_owned(), "skyblock".to_owned())
         );
         assert_eq!(
             state.plugin_settings.proxy_settings.virtual_host_configs[2],
-            ("skyblock.example.com:25565".to_owned(), "skyblock".to_owned())
+            ("survival.example.com:25565".to_owned(), "survival".to_owned())
         );
     }
 }

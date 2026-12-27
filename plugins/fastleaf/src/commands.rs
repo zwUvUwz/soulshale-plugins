@@ -44,7 +44,7 @@ pub fn register_commands(load: &mut Load<FastLeaf, soulshale_plugin::Concurrent>
 fn has_perm(sender: Sender, node: &str) -> bool {
     match sender {
         Sender::Player(uuid) => has_player_perm(uuid, node),
-        Sender::Console | Sender::Entity(_) | Sender::CommandBlock(_, _) => true,
+        Sender::Console | Sender::Entity(_) | Sender::CommandBlock(_, _) | _ => true,
     }
 }
 

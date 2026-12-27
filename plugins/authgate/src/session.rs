@@ -6,6 +6,7 @@ use dashmap::DashMap;
 use uuid::Uuid as StdUuid;
 
 use crate::config::SparkLoginConfig;
+use crate::dialog::{PendingConfigure, PendingDialogScreen};
 use crate::storage::AccountRecord;
 
 /// Current epoch timestamp in milliseconds.
@@ -159,6 +160,8 @@ pub struct SessionManager {
     plugin_boot_ms: i64,
     pending_ips: DashMap<StdUuid, String>,
     states: DashMap<StdUuid, PlayerAuthState>,
+    pending_configure: DashMap<u64, PendingConfigure>,
+    post_join_notices: DashMap<StdUuid, &'static str>,
 }
 
 impl SessionManager {
@@ -173,7 +176,121 @@ impl SessionManager {
             plugin_boot_ms,
             pending_ips: DashMap::new(),
             states: DashMap::new(),
+            pending_configure: DashMap::new(),
+            post_join_notices: DashMap::new(),
         }
+    }
+
+    /// Records a pre-join Configuration-phase dialog session keyed by `connection`.
+    pub fn insert_pending_configure(&self, pending: PendingConfigure) {
+        self.pending_configure.insert(pending.connection, pending);
+    }
+
+    /// Returns a cloned snapshot of the active Configuration-phase session for `connection`.
+    pub fn get_pending_configure(&self, connection: u64) -> Option<PendingConfigure> {
+        self.pending_configure.get(&connection).map(|e| e.value().clone())
+    }
+
+    /// Removes and returns the Configuration-phase session for `connection`, if any.
+    pub fn remove_pending_configure(&self, connection: u64) -> Option<PendingConfigure> {
+        self.pending_configure.remove(&connection).map(|(_, v)| v)
+    }
+
+    /// Updates the displayed dialog screen for `connection`.
+    pub fn set_pending_screen(&self, connection: u64, screen: PendingDialogScreen) {
+        if let Some(mut entry) = self.pending_configure.get_mut(&connection) {
+            entry.screen = screen;
+        }
+    }
+
+    /// Marks `connection` busy while hashing/verifying or sleeping during brute-force delay.
+    /// Returns `false` if already busy or no longer pending.
+    pub fn try_mark_pending_busy(&self, connection: u64) -> bool {
+        let Some(mut entry) = self.pending_configure.get_mut(&connection) else {
+            return false;
+        };
+        if entry.busy {
+            return false;
+        }
+        entry.busy = true;
+        true
+    }
+
+    /// Clears the busy flag for `connection` so another dialog submission can run.
+    pub fn clear_pending_busy(&self, connection: u64) {
+        if let Some(mut entry) = self.pending_configure.get_mut(&connection) {
+            entry.busy = false;
+        }
+    }
+
+    /// Increments the failed login attempt counter for `connection` and returns the new count.
+    pub fn record_pending_attempt(&self, connection: u64, now_ms: i64) -> u32 {
+        if let Some(mut entry) = self.pending_configure.get_mut(&connection) {
+            entry.attempts = entry.attempts.saturating_add(1);
+            entry.last_attempt_ms = now_ms;
+            return entry.attempts;
+        }
+        1
+    }
+
+    /// Drains all active Configuration-phase sessions (used on plugin disable/reload).
+    pub fn drain_pending_configure(&self) -> Vec<PendingConfigure> {
+        let keys: Vec<u64> = self.pending_configure.iter().map(|e| *e.key()).collect();
+        let mut out = Vec::with_capacity(keys.len());
+        for key in keys {
+            if let Some((_, v)) = self.pending_configure.remove(&key) {
+                out.push(v);
+            }
+        }
+        out
+    }
+
+    /// Drains pending Configuration-phase sessions older than `timeout_ms`.
+    pub fn drain_expired_pending_configure(
+        &self,
+        now_ms: i64,
+        timeout_ms: i64,
+    ) -> Vec<PendingConfigure> {
+        let expired_keys: Vec<u64> = self
+            .pending_configure
+            .iter()
+            .filter(|e| now_ms.saturating_sub(e.value().started_at_ms) >= timeout_ms)
+            .map(|e| *e.key())
+            .collect();
+        let mut out = Vec::with_capacity(expired_keys.len());
+        for key in expired_keys {
+            if let Some((_, v)) = self.pending_configure.remove(&key) {
+                out.push(v);
+            }
+        }
+        out
+    }
+
+    /// Removes any pending Configuration-phase sessions matching `uuid` (e.g. admin unregister/reset).
+    pub fn take_pending_configure_by_uuid(&self, uuid: StdUuid) -> Vec<PendingConfigure> {
+        let keys: Vec<u64> = self
+            .pending_configure
+            .iter()
+            .filter(|e| e.value().uuid == uuid)
+            .map(|e| *e.key())
+            .collect();
+        let mut out = Vec::with_capacity(keys.len());
+        for key in keys {
+            if let Some((_, v)) = self.pending_configure.remove(&key) {
+                out.push(v);
+            }
+        }
+        out
+    }
+
+    /// Queues a locale key to send right after `PLAYER_JOIN` completes (e.g. `login.status.success`).
+    pub fn queue_post_join_notice(&self, uuid: StdUuid, locale_key: &'static str) {
+        self.post_join_notices.insert(uuid, locale_key);
+    }
+
+    /// Consumes a queued post-join locale notice key for `uuid`.
+    pub fn take_post_join_notice(&self, uuid: StdUuid) -> Option<&'static str> {
+        self.post_join_notices.remove(&uuid).map(|(_, key)| key)
     }
 
     /// Returns the plugin boot timestamp in epoch milliseconds.
@@ -244,6 +361,7 @@ impl SessionManager {
     pub fn remove(&self, uuid: StdUuid) {
         self.pending_ips.remove(&uuid);
         self.states.remove(&uuid);
+        self.post_join_notices.remove(&uuid);
     }
 
     /// Returns a cloned snapshot of `uuid`'s runtime auth state, if online/tracked.

@@ -72,22 +72,22 @@ pub fn register_permissions(
 pub fn register_commands(
     load: &mut Load<StealthFilter, soulshale_plugin::Concurrent>,
 ) -> Result<()> {
-    for alias in ["sf", "stealthfilter", "hide", "sf-hide", "stealthhide"] {
+    for alias in ["sf", "stealthfilter", "hide", "sf-hide", "sg-hide", "stealthhide"] {
         load.command(build_hide_tree(alias))?;
     }
-    for alias in ["blind", "sf-blind"] {
+    for alias in ["blind", "sf-blind", "sg-blind"] {
         load.command(build_blind_tree(alias))?;
     }
-    for alias in ["show", "sf-show", "unhide"] {
+    for alias in ["show", "sf-show", "sg-show", "unhide"] {
         load.command(build_show_tree(alias))?;
     }
-    for alias in ["unblind", "sf-unblind"] {
+    for alias in ["unblind", "sf-unblind", "sg-unblind"] {
         load.command(build_unblind_tree(alias))?;
     }
-    for alias in ["hidelist", "stealthlist", "dsan", "sf-hidelist"] {
+    for alias in ["hidelist", "stealthlist", "dsan", "sf-hidelist", "sg-hidelist"] {
         load.command(build_hidelist_tree(alias))?;
     }
-    for alias in ["hidemenu", "stealthmenu", "sf-menu", "sf-gui"] {
+    for alias in ["hidemenu", "stealthmenu", "sf-menu", "sg-menu", "sf-gui", "sg-gui"] {
         load.command(build_hidemenu_tree(alias))?;
     }
     for alias in [
@@ -96,6 +96,7 @@ pub fn register_commands(
         "antigrieftrap",
         "safetrap",
         "sf-trapsafety",
+        "sg-trapsafety",
     ] {
         load.command(build_trapsafety_tree(alias))?;
     }

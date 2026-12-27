@@ -380,7 +380,7 @@ fn parse_flat_yaml(raw: &str) -> Option<HashMap<String, String>> {
 
 fn builtin_en_us() -> HashMap<String, String> {
     let pairs = [
-        ("prefix", "&7[<g:#E8A230:#ECD32D>PlayerPoints&7] "),
+        ("prefix", "&7[<g:#E8A230:#ECD32D>PointLedger&7] "),
         ("currency-singular", "Point"),
         ("currency-plural", "Points"),
         ("currency-separator", ","),

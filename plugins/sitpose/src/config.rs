@@ -438,6 +438,14 @@ impl Default for LangBundle {
             "[P]&c Someone is already sitting here!".to_owned(),
         );
         messages.insert(
+            "action-sit-location-error".to_owned(),
+            "[P]&c You can't sit here!".to_owned(),
+        );
+        messages.insert(
+            "action-pose-kick-error".to_owned(),
+            "[P]&c Someone is already posing here!".to_owned(),
+        );
+        messages.insert(
             "action-sit-info".to_owned(),
             "&6Sneak&a to get up".to_owned(),
         );
@@ -482,6 +490,7 @@ impl LangBundle {
             .map(String::as_str)
             .unwrap_or(key);
         raw.replace("[P]", &self.prefix)
+            .replace("<lang:key.sneak>", "Sneak")
     }
 
     /// Renders a message key and replaces `%Placeholder%` pairs.
@@ -667,6 +676,9 @@ pub fn parse_config_yaml(yaml: &str) -> Result<SitPoseConfig, serde_yaml::Error>
             if let Some(v) = sit.max_distance {
                 cfg.sit.max_distance = v;
             }
+            if let Some(v) = sit.sit_message {
+                cfg.custom_message = v;
+            }
             if let Some(v) = sit.default_sit_mode {
                 cfg.sit.default_sit_mode = v;
             }
@@ -692,6 +704,9 @@ pub fn parse_config_yaml(yaml: &str) -> Result<SitPoseConfig, serde_yaml::Error>
             }
             if let Some(v) = ps.max_distance {
                 cfg.player_sit.max_distance = v;
+            }
+            if let Some(v) = ps.sit_message {
+                cfg.custom_message = cfg.custom_message || v;
             }
             if let Some(v) = ps.default_sit_mode {
                 cfg.player_sit.default_sit_mode = v;
@@ -815,6 +830,8 @@ struct RawSit {
     empty_hand_only: Option<bool>,
     #[serde(rename = "max-distance")]
     max_distance: Option<f64>,
+    #[serde(rename = "sit-message")]
+    sit_message: Option<bool>,
     #[serde(rename = "default-sit-mode")]
     default_sit_mode: Option<bool>,
 }
@@ -835,6 +852,8 @@ struct RawPlayerSit {
     empty_hand_only: Option<bool>,
     #[serde(rename = "max-distance")]
     max_distance: Option<f64>,
+    #[serde(rename = "sit-message")]
+    sit_message: Option<bool>,
     #[serde(rename = "default-sit-mode")]
     default_sit_mode: Option<bool>,
 }

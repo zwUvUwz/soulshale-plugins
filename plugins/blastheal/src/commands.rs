@@ -27,12 +27,15 @@ pub fn register_perm_meta() {
 
 type Cmd = Command<BlastHeal, soulshale_plugin::Concurrent>;
 
-/// Registers `/bh` and `/blastheal` with `reload`, `status`, and `version` subcommands.
+/// Registers `/bh`, `/blastheal`, `/creeperguard`, and `/cg` with `on`, `off`, `toggle`, `reload`, `status`, and `version`.
 pub fn register_commands(load: &mut Load<BlastHeal, soulshale_plugin::Concurrent>) -> Result<()> {
-    for root in ["bh", "blastheal"] {
+    for root in ["bh", "blastheal", "creeperguard", "cg"] {
         load.command(
             Cmd::literal(root)
                 .executes(|plugin, _ctx, inv| send_status(plugin, inv))
+                .then(Cmd::literal("on").executes(|plugin, _ctx, inv| cmd_set_enabled(plugin, inv, true)))
+                .then(Cmd::literal("off").executes(|plugin, _ctx, inv| cmd_set_enabled(plugin, inv, false)))
+                .then(Cmd::literal("toggle").executes(cmd_toggle))
                 .then(Cmd::literal("reload").executes(cmd_reload))
                 .then(Cmd::literal("status").executes(|plugin, _ctx, inv| send_status(plugin, inv)))
                 .then(Cmd::literal("version").executes(cmd_version)),
@@ -44,13 +47,35 @@ pub fn register_commands(load: &mut Load<BlastHeal, soulshale_plugin::Concurrent
 fn has_perm(sender: Sender, node: &str) -> bool {
     match sender {
         Sender::Player(uuid) => has_player_perm(uuid, node),
-        Sender::Console | Sender::Entity(_) | Sender::CommandBlock(_, _) => true,
+        Sender::Console | Sender::Entity(_) | Sender::CommandBlock(_, _) | _ => true,
     }
 }
 
 fn has_player_perm(player: Uuid, node: &str) -> bool {
     let p = Player::new(player);
     p.has_permission(PERM_ADMIN).unwrap_or(false) || p.has_permission(node).unwrap_or(false)
+}
+
+fn cmd_set_enabled(plugin: &BlastHeal, inv: &Invocation<'_>, enabled: bool) -> Result<i32> {
+    if !has_perm(inv.sender(), PERM_ADMIN) {
+        let _ = inv.reply(&Text::legacy_section(&plugin.i18n.raw("errors.no_perm_status")));
+        return Ok(0);
+    }
+    plugin.set_enabled(enabled);
+    let key = if enabled { "cmd.toggle.on" } else { "cmd.toggle.off" };
+    let _ = inv.reply(&Text::legacy_section(&plugin.i18n.raw(key)));
+    Ok(1)
+}
+
+fn cmd_toggle(plugin: &BlastHeal, _ctx: &Ctx<'_>, inv: &Invocation<'_>) -> Result<i32> {
+    if !has_perm(inv.sender(), PERM_ADMIN) {
+        let _ = inv.reply(&Text::legacy_section(&plugin.i18n.raw("errors.no_perm_status")));
+        return Ok(0);
+    }
+    let enabled = plugin.toggle_enabled();
+    let key = if enabled { "cmd.toggle.on" } else { "cmd.toggle.off" };
+    let _ = inv.reply(&Text::legacy_section(&plugin.i18n.raw(key)));
+    Ok(1)
 }
 
 fn cmd_reload(plugin: &BlastHeal, _ctx: &Ctx<'_>, inv: &Invocation<'_>) -> Result<i32> {

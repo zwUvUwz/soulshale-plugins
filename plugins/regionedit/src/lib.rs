@@ -160,16 +160,16 @@ impl ConcurrentPlugin for RegionEdit {
     }
 
     fn enable(&self, _ctx: &Ctx<'_>) -> Result<()> {
-        abi_support::perms::register_perm_meta("worldedit.wand", "Nhận và sử dụng công cụ chọn vùng (wand)", "Get and use the selection wand", "//wand", 2);
-        abi_support::perms::register_perm_meta("worldedit.selection.*", "Tất cả lệnh chọn vùng (pos1/pos2/expand/shift)", "All region selection commands", "//pos1", 2);
-        abi_support::perms::register_perm_meta("worldedit.region.*", "Tất cả lệnh chỉnh sửa vùng (set/replace/walls)", "All region editing commands", "//set", 2);
-        abi_support::perms::register_perm_meta("worldedit.clipboard.*", "Tất cả lệnh bảng tạm (copy/cut/paste/rotate)", "All clipboard commands", "//copy", 2);
-        abi_support::perms::register_perm_meta("worldedit.history.*", "Hoàn tác và làm lại thao tác (undo/redo)", "Undo and redo history commands", "//undo", 2);
-        abi_support::perms::register_perm_meta("worldedit.schematic.*", "Lưu và tải schematic", "Save and load schematics", "//schem", 2);
-        abi_support::perms::register_perm_meta("worldedit.generation.*", "Tạo hình học (sphere/cyl/pyramid)", "Shape generation commands", "//sphere", 2);
-        abi_support::perms::register_perm_meta("worldedit.navigation.*", "Di chuyển nhanh (thru/jump/unstuck)", "Navigation helper commands", "//thru", 2);
-        abi_support::perms::register_perm_meta("worldedit.admin", "Quyền quản trị RegionEdit", "Administer RegionEdit", "/re", 2);
-        abi_support::perms::register_perm_meta("worldedit.*", "Toàn bộ quyền RegionEdit", "All RegionEdit permissions", "/re", 2);
+        abi_support::perms::register_perm_meta("regionedit.wand", "Nhận và sử dụng công cụ chọn vùng (wand)", "Get and use the selection wand", "//wand", 2);
+        abi_support::perms::register_perm_meta("regionedit.selection.*", "Tất cả lệnh chọn vùng (pos1/pos2/expand/shift)", "All region selection commands", "//pos1", 2);
+        abi_support::perms::register_perm_meta("regionedit.region.*", "Tất cả lệnh chỉnh sửa vùng (set/replace/walls/drain)", "All region editing commands", "//set", 2);
+        abi_support::perms::register_perm_meta("regionedit.clipboard.*", "Tất cả lệnh bảng tạm (copy/cut/paste/rotate)", "All clipboard commands", "//copy", 2);
+        abi_support::perms::register_perm_meta("regionedit.history.*", "Hoàn tác và làm lại thao tác (undo/redo)", "Undo and redo history commands", "//undo", 2);
+        abi_support::perms::register_perm_meta("regionedit.schematic.*", "Lưu và tải schematic", "Save and load schematics", "//schem", 2);
+        abi_support::perms::register_perm_meta("regionedit.generation.*", "Tạo hình học (sphere/cyl/pyramid)", "Shape generation commands", "//sphere", 2);
+        abi_support::perms::register_perm_meta("regionedit.navigation.*", "Di chuyển nhanh (thru/jump/unstuck)", "Navigation helper commands", "/thru", 2);
+        abi_support::perms::register_perm_meta("regionedit.admin", "Quyền quản trị RegionEdit", "Administer RegionEdit", "/re", 2);
+        abi_support::perms::register_perm_meta("regionedit.*", "Toàn bộ quyền RegionEdit", "All RegionEdit permissions", "/re", 2);
         let rt = self.runtime();
         if let Some(ref warn) = rt.load_warning {
             soulshale_plugin::warn!("{PLUGIN_ID}: {warn}");

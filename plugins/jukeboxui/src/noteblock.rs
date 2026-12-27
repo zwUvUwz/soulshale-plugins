@@ -83,13 +83,24 @@ pub fn is_available() -> bool {
     find_service().is_some()
 }
 
-/// Starts playing `path` for `player` at `volume` (`0..=100`).
+/// Starts playing `path` for `player` at `volume` (`0..=100`) without looping.
 #[must_use]
 pub fn play_song_file(player: Uuid, path: &str, volume: u8) -> AudioResult<()> {
+    play_song_file_with_loop(player, path, volume, false)
+}
+
+/// Starts playing `path` for `player` at `volume` (`0..=100`) with optional looping.
+#[must_use]
+pub fn play_song_file_with_loop(
+    player: Uuid,
+    path: &str,
+    volume: u8,
+    loop_song: bool,
+) -> AudioResult<()> {
     let Some(svc) = find_service() else {
         return AudioResult::Unavailable;
     };
-    play_song_file_with(svc, player, path, volume)
+    play_song_file_with_mode(svc, player, path, volume, loop_song)
 }
 
 /// Direct vtable call for [`play_song_file`] (also used in unit tests).
@@ -100,6 +111,18 @@ pub fn play_song_file_with(
     path: &str,
     volume: u8,
 ) -> AudioResult<()> {
+    play_song_file_with_mode(svc, player, path, volume, false)
+}
+
+/// Direct vtable call for [`play_song_file_with_loop`].
+#[must_use]
+pub fn play_song_file_with_mode(
+    svc: &NoteBlockLibServiceV1,
+    player: Uuid,
+    path: &str,
+    volume: u8,
+    loop_song: bool,
+) -> AudioResult<()> {
     let uuid_bytes = uuid_to_bytes(player);
     let path_bytes = path.as_bytes();
     let vol_f32 = f32::from(volume.min(100)) / 100.0;
@@ -109,7 +132,7 @@ pub fn play_song_file_with(
         path_bytes.as_ptr(),
         path_bytes.len(),
         vol_f32,
-        0,
+        u8::from(loop_song),
     );
     map_bool_flag(ok)
 }

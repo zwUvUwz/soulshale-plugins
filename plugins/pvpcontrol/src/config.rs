@@ -197,6 +197,32 @@ impl Default for DisableOnHitConfig {
 /// Full configuration parsed from `PvPManager/config.yml`.
 #[derive(Clone, Debug)]
 pub struct PvpConfig {
+    /// Command list executed when tagged.
+    pub commands_on_tag: Vec<String>,
+    /// Command list executed when untagged.
+    pub commands_on_untag: Vec<String>,
+    /// Whether `PvP Toggle.State Cooldown` is enabled.
+    pub state_cooldown_enabled: bool,
+    /// Delay in seconds before `/pvp` toggle takes effect.
+    pub state_cooldown_secs: u64,
+    /// Whether global PvP is enabled (toggled by `/pvpglobal on|off`).
+    pub global_pvp_enabled: bool,
+    /// Auto-soup healing amount (`0` = disabled).
+    pub auto_soup_health: f64,
+    /// Whether `Combat Tag.Actions Blocked.EnderPearls` is enabled.
+    pub block_ender_pearls: bool,
+    /// Whether `Combat Tag.Actions Blocked.ChorusFruits` is enabled.
+    pub block_chorus_fruits: bool,
+    /// Whether `Combat Tag.Actions Blocked.Eat` is enabled.
+    pub block_eat: bool,
+    /// Whether `Combat Tag.Actions Blocked.Open Inventory` is enabled.
+    pub block_open_inventory: bool,
+    /// Whether `Combat Tag.Actions Blocked.Enter Portal` is enabled.
+    pub block_enter_portal: bool,
+    /// Whether `Newbie Protection.Block Place Blocks` is enabled.
+    pub newbie_block_place: bool,
+    /// Whether `Newbie Protection.Block Break Blocks` is enabled.
+    pub newbie_block_break: bool,
     /// Locale identifier (e.g. `"EN"`).
     pub locale: String,
     /// Auto-respawn players on death.
@@ -286,6 +312,19 @@ pub struct PvpConfig {
 impl Default for PvpConfig {
     fn default() -> Self {
         Self {
+            commands_on_tag: Vec::new(),
+            commands_on_untag: Vec::new(),
+            state_cooldown_enabled: false,
+            state_cooldown_secs: 30,
+            global_pvp_enabled: true,
+            auto_soup_health: 0.0,
+            block_ender_pearls: false,
+            block_chorus_fruits: false,
+            block_eat: false,
+            block_open_inventory: false,
+            block_enter_portal: true,
+            newbie_block_place: false,
+            newbie_block_break: false,
             locale: "EN".to_owned(),
             auto_respawn: true,
             deaths_while_tagged_count_pvp: true,
@@ -706,6 +745,18 @@ pub fn parse_config_yaml(raw: &str) -> Result<PvpConfig, serde_yaml::Error> {
         if let Some(b) = get_bool(ct, &["Duel Mode"]) {
             cfg.duel_mode = b;
         }
+        if let Some(list) = get_str_list(ct, &["Commands On Tag"]) {
+            cfg.commands_on_tag = list
+                .into_iter()
+                .filter(|c| !c.contains("examplecommand"))
+                .collect();
+        }
+        if let Some(list) = get_str_list(ct, &["Commands On Untag"]) {
+            cfg.commands_on_untag = list
+                .into_iter()
+                .filter(|c| !c.contains("examplecommand"))
+                .collect();
+        }
         if let Some(ab) = get_map(ct, &["Display", "Action Bar"]) {
             if let Some(b) = get_bool(ab, &["Enabled"]) {
                 cfg.action_bar.enabled = b;
@@ -729,6 +780,21 @@ pub fn parse_config_yaml(raw: &str) -> Result<PvpConfig, serde_yaml::Error> {
             }
             if let Some(b) = get_bool(blk, &["Teleport"]) {
                 cfg.block_teleport_in_combat = b;
+            }
+            if let Some(b) = get_bool(blk, &["EnderPearls"]) {
+                cfg.block_ender_pearls = b;
+            }
+            if let Some(b) = get_bool(blk, &["ChorusFruits"]) {
+                cfg.block_chorus_fruits = b;
+            }
+            if let Some(b) = get_bool(blk, &["Eat"]) {
+                cfg.block_eat = b;
+            }
+            if let Some(b) = get_bool(blk, &["Open Inventory"]) {
+                cfg.block_open_inventory = b;
+            }
+            if let Some(b) = get_bool(blk, &["Enter Portal"]) {
+                cfg.block_enter_portal = b;
             }
             if let Some(b) = get_bool(blk, &["Elytra", "Block Gliding"]) {
                 cfg.block_elytra_gliding = b;
@@ -781,6 +847,12 @@ pub fn parse_config_yaml(raw: &str) -> Result<PvpConfig, serde_yaml::Error> {
         if let Some(n) = get_u64(pt, &["Cooldown"]) {
             cfg.pvp_toggle_cooldown_secs = n;
         }
+        if let Some(b) = get_bool(pt, &["State Cooldown", "Enabled"]) {
+            cfg.state_cooldown_enabled = b;
+        }
+        if let Some(n) = get_u64(pt, &["State Cooldown", "Time"]) {
+            cfg.state_cooldown_secs = n;
+        }
     }
 
     if let Some(nb) = get_map(&doc, &["Newbie Protection"]) {
@@ -795,6 +867,12 @@ pub fn parse_config_yaml(raw: &str) -> Result<PvpConfig, serde_yaml::Error> {
         }
         if let Some(b) = get_bool(nb, &["Protect From Everything"]) {
             cfg.newbie_protect_from_everything = b;
+        }
+        if let Some(b) = get_bool(nb, &["Block Place Blocks"]) {
+            cfg.newbie_block_place = b;
+        }
+        if let Some(b) = get_bool(nb, &["Block Break Blocks"]) {
+            cfg.newbie_block_break = b;
         }
         if let Some(list) = get_str_list(nb, &["Command Blacklist"]) {
             cfg.newbie_command_blacklist = list
@@ -845,6 +923,9 @@ pub fn parse_config_yaml(raw: &str) -> Result<PvpConfig, serde_yaml::Error> {
         }
         if let Some(b) = get_bool(os, &["Protection Messages to Action Bar"]) {
             cfg.protection_messages_to_actionbar = b;
+        }
+        if let Some(f) = get_f64(os, &["Auto Soup", "Health"]) {
+            cfg.auto_soup_health = f;
         }
     }
 

@@ -11,8 +11,8 @@ use soulshale_plugin::{Concurrent, Invocation, Load, PermissionDefault, Player, 
 
 use crate::ShopGui;
 use crate::gui::{
-    RuntimeState, count_player_items, execute_transaction, open_main_menu, open_section_menu,
-    open_sell_gui,
+    RuntimeState, count_player_items, execute_transaction, open_main_menu, open_search_menu,
+    open_section_menu, open_sell_gui,
 };
 use crate::text::{normalize_item_id, to_text};
 
@@ -164,7 +164,13 @@ fn handle_shop(state: &Arc<RuntimeState>, inv: &Invocation<'_>, section: Option<
         .map(str::to_owned);
     if let Err(e) = scheduler::run_on(Owner::of_entity(uuid), 0, move |pctx| {
         let res = match sec_owned.as_deref() {
-            Some(sec) => open_section_menu(&st, pctx, uuid, sec, 0),
+            Some(sec) => {
+                if let Some(rest) = sec.strip_prefix("search ").or_else(|| sec.strip_prefix("SEARCH ")) {
+                    open_search_menu(&st, pctx, uuid, rest.trim())
+                } else {
+                    open_section_menu(&st, pctx, uuid, sec, 0)
+                }
+            }
             None => open_main_menu(&st, pctx, uuid),
         };
         if let Err(err) = res {
@@ -258,7 +264,7 @@ fn handle_admin(state: &Arc<RuntimeState>, inv: &Invocation<'_>, raw_args: &str)
 
     match sub.as_str() {
         "version" => format!(
-            "&aShopGui v{} &7(1:1 native Rust EconomyShopGUI-Premium replacement)",
+            "&aShopGui v{} &7(Native Rust Soulshale shop plugin)",
             env!("CARGO_PKG_VERSION")
         ),
         "status" => {

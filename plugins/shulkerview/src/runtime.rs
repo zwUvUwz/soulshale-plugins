@@ -527,14 +527,17 @@ pub fn register_events(load: &mut Load<crate::ShulkerView, Concurrent>) -> Resul
             };
             ShulkerSourceSlot { inv_slot: s }
         };
-        if open_shulker_at_slot(&plugin.state, ctx, player, slot) {
-            e.cancel();
-        }
+        e.cancel();
+        let st = Arc::clone(&plugin.state);
+        abi_support::menu::defer_on_player(player, move |pctx| {
+            open_shulker_at_slot(&st, pctx, player, slot);
+            Ok(())
+        });
         Ok(())
     })?;
 
     // 2. Inventory clicks: handle both (a) opening from inventory and (b) strict anti-dupe inside view.
-    load.on::<event::InventoryClick>().handle(|plugin, ctx, e| {
+    load.on::<event::InventoryClick>().handle(|plugin, _ctx, e| {
         let player = e.player();
 
         // Case A: Player currently has a shulker box GUI open.
@@ -666,12 +669,11 @@ pub fn register_events(load: &mut Load<crate::ShulkerView, Concurrent>) -> Resul
             };
             if let Some(inv_slot) = mapped {
                 e.cancel();
-                open_shulker_at_slot(
-                    &plugin.state,
-                    ctx,
-                    player,
-                    ShulkerSourceSlot { inv_slot },
-                );
+                let st = Arc::clone(&plugin.state);
+                abi_support::menu::defer_on_player(player, move |pctx| {
+                    open_shulker_at_slot(&st, pctx, player, ShulkerSourceSlot { inv_slot });
+                    Ok(())
+                });
             }
         }
         Ok(())

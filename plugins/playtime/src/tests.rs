@@ -1,5 +1,5 @@
 //! Unit tests for `playtime`, including read-only verification of all real lab YAML files
-//! in `test_fixtures/plugins/PlayTime\`.
+//! in `test_fixtures/plugins\PlayTime\`.
 
 use std::collections::HashSet;
 use std::path::Path;
@@ -33,7 +33,7 @@ impl PermissionChecker for MockPerms {
 }
 
 fn lab_dir() -> &'static Path {
-    Path::new(r"test_fixtures/plugins/PlayTime")
+    Path::new(r"test_fixtures/plugins\PlayTime")
 }
 
 #[test]

@@ -795,7 +795,7 @@ fn cmd_version(plugin: &PointLedger, inv: &Invocation<'_>) -> Result<i32> {
     let accounts = plugin.storage().account_count().unwrap_or(0);
     let prefix = rt.locale.prefix();
     let msg = format!(
-        "{prefix}&ePointLedger &bv{} &7(PlayerPoints-3.3.5 1:1 parity, service &fpointledger.v1&7, locale=&b{}&7, accounts=&b{}&7)",
+        "{prefix}&ePointLedger &bv{} &7(service &fpointledger.v1&7, locale=&b{}&7, accounts=&b{}&7)",
         env!("CARGO_PKG_VERSION"),
         rt.locale.locale_name(),
         accounts

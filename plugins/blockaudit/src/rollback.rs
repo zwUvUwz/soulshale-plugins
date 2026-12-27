@@ -284,7 +284,7 @@ impl RollbackManager {
             send_feedback(
                 reply_player,
                 &format!(
-                    "&3CoreProtect &f- {} started on \"{}\". (&7{} blocks across {} chunks&f)",
+                    "&3BlockAudit &f- {} started on \"{}\". (&7{} blocks across {} chunks&f)",
                     mode.label(),
                     label,
                     total_blocks,
@@ -349,7 +349,7 @@ impl RollbackManager {
                                     send_feedback(
                                         reply_player,
                                         &format!(
-                                            "&3CoreProtect &f- {} completed for \"{}\".",
+                                            "&3BlockAudit &f- {} completed for \"{}\".",
                                             mode.label(),
                                             label_ref
                                         ),
@@ -367,7 +367,7 @@ impl RollbackManager {
                                     send_feedback(
                                         reply_player,
                                         &format!(
-                                            "&3CoreProtect &c- {} applied {total_applied} blocks, but DB update failed: {e}",
+                                            "&3BlockAudit &c- {} applied {total_applied} blocks, but DB update failed: {e}",
                                             mode.label()
                                         ),
                                     );

@@ -20,5 +20,9 @@ cmd:
   ecloud_unknown: "Không rõ expansion '{id}'."
   ecloud_download_builtin: "Expansion '{id}' đã được tích hợp sẵn và đang bật."
   ecloud_download_disabled: "Tính năng tải từ xa eCloud đang tắt; '{id}' không nằm trong gói expansion tích hợp."
+  ecloud_native_noop: "PlaceholderHub chạy ở chế độ native cục bộ; không dùng cache/cập nhật eCloud từ xa."
+  ecloud_refresh: "Đã làm mới danh sách expansion native cục bộ: {count} expansion đang bật."
+  ecloud_placeholders: "[{id}] {description}"
+  dump: "Báo cáo PlaceholderHub v{version} | cfg={src} | max_depth={max_depth} | expansions={enabled}/{total}: {list}"
 help:
-  usage: "PlaceholderHub v{version} ({count} expansion) — /ph <help|list|info <exp>|parse <me|player|--null> <text>|reload|version|register <exp>|unregister <exp>|ecloud>"
+  usage: "PlaceholderHub v{version} ({count} expansion) — /ph <help|list|info <exp>|parse <me|player|--null> <text>|reload|version|dump|register <exp>|unregister <exp>|ecloud>"

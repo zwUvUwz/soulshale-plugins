@@ -342,6 +342,84 @@ impl StatsEngine {
         Ok(rec)
     }
 
+    /// Deducts up to `points` from a player's available points (clamped at 0).
+    pub fn take_points(
+        &self,
+        uuid: Uuid,
+        player_name: Option<&str>,
+        points: i32,
+    ) -> Result<(PlayerRecord, i32), String> {
+        if points <= 0 {
+            return Err("points must be positive".to_owned());
+        }
+        let mut rec = self.get_or_create_player(uuid, player_name);
+        let taken = points.min(rec.available_points.max(0));
+        rec.available_points = (rec.available_points - taken).max(0);
+        rec.last_updated = now_ms();
+        let key = rec.uuid.clone();
+        self.store
+            .save_player(&rec)
+            .map_err(|e| format!("failed to persist points: {e}"))?;
+        self.cache.insert(key, rec.clone());
+        Ok((rec, taken))
+    }
+
+    /// Sets a player's available points to `points` (`>= 0`).
+    pub fn set_points(
+        &self,
+        uuid: Uuid,
+        player_name: Option<&str>,
+        points: i32,
+    ) -> Result<PlayerRecord, String> {
+        if points < 0 {
+            return Err("points must be non-negative".to_owned());
+        }
+        let mut rec = self.get_or_create_player(uuid, player_name);
+        rec.available_points = points;
+        rec.last_updated = now_ms();
+        let key = rec.uuid.clone();
+        self.store
+            .save_player(&rec)
+            .map_err(|e| format!("failed to persist points: {e}"))?;
+        self.cache.insert(key, rec.clone());
+        Ok(rec)
+    }
+
+    /// Synchronizes a player's mcMMO milestones and formula-expected points, returning total points awarded.
+    pub fn sync_player(&self, uuid: Uuid, player_name: Option<&str>) -> Result<(i32, PlayerRecord), String> {
+        if !self.skills.is_available() {
+            return Err("rpgskills.v1 unavailable".to_owned());
+        }
+        let claimed = self.claim_milestones(uuid, player_name)?;
+        let milestone_pts: i32 = claimed.iter().map(|c| c.points).sum();
+        let expected = self.expected_formula_points(uuid);
+        let mut rec = self.get_or_create_player(uuid, player_name);
+        let formula_delta = (expected - rec.total_earned_points).max(0);
+        if formula_delta > 0 {
+            rec.available_points = rec.available_points.saturating_add(formula_delta);
+            rec.total_earned_points = rec.total_earned_points.saturating_add(formula_delta);
+            rec.last_updated = now_ms();
+            let key = rec.uuid.clone();
+            self.store
+                .save_player(&rec)
+                .map_err(|e| format!("failed to persist sync: {e}"))?;
+            self.cache.insert(key, rec.clone());
+        }
+        Ok((milestone_pts + formula_delta, rec))
+    }
+
+    /// Lists all currently cached online player UUIDs and names for `/mcmmostats syncall`.
+    #[must_use]
+    pub fn cached_players(&self) -> Vec<(Uuid, String)> {
+        self.cache
+            .iter()
+            .filter_map(|e| {
+                let uuid = crate::storage::parse_uuid(&e.uuid)?;
+                Some((uuid, e.player_name.clone()))
+            })
+            .collect()
+    }
+
     /// Allocates up to `requested` points into `stat_id` (clamped by available points and cap).
     pub fn allocate(
         &self,

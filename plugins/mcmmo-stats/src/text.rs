@@ -1,12 +1,24 @@
 //! Lightweight MiniMessage -> legacy `§` formatting helper and stat attribute applicator.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use soulshale_plugin::abi::entities::attribute_op;
 use soulshale_plugin::prelude::*;
 
 use crate::engine::StatsEngine;
+
+/// Schedules [`apply_player_attributes`] on `player_uuid`'s own tick context at delay 0.
+///
+/// Running outside event handlers avoids both `WrongOwner` errors (when invoked from
+/// admin commands targeting another player) and deferred write-behind warnings such as
+/// `entities::remove_modifier: not found` or synchronous plugin re-entrancy.
+pub fn schedule_apply_player_attributes(engine: Arc<StatsEngine>, player_uuid: Uuid) {
+    abi_support::menu::defer_on_player(player_uuid, move |pctx| {
+        apply_player_attributes(pctx, &engine, player_uuid);
+        Ok(())
+    });
+}
 
 /// Namespaced modifier ID prefix used for all `mcmmo-stats` attribute modifiers.
 pub const MODIFIER_PREFIX: &str = "mcmmostats:";

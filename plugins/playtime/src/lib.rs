@@ -97,6 +97,8 @@ impl ConcurrentPlugin for PlayTime {
         abi_support::perms::register_perm_meta("playtime.toprange", "Xem bảng xếp hạng thời gian chơi theo khoảng ngày", "View playtime leaderboard for a date range", "/pt", 2);
         abi_support::perms::register_perm_meta("playtime.rewards", "Mở và nhận thưởng mốc thời gian chơi", "Open and claim playtime milestone rewards", "/pt", 1);
         abi_support::perms::register_perm_meta("playtime.streaks", "Xem và nhận thưởng chuỗi ngày đăng nhập", "View and claim login streak rewards", "/pt", 1);
+        abi_support::perms::register_perm_meta("playtime.resetplaytime", "Đặt lại thời gian chơi của người chơi", "Reset a player's playtime", "/pt resetplaytime", 2);
+        abi_support::perms::register_perm_meta("playtime.clearrewards", "Xóa dữ liệu phần thưởng của người chơi", "Clear a player's reward data", "/pt clearrewards", 2);
         abi_support::perms::register_perm_meta("playtime.admin", "Quyền quản trị PlayTime", "Administer PlayTime plugin", "/pt", 2);
         abi_support::perms::register_perm_meta("playtime.reload", "Tải lại cấu hình PlayTime", "Reload PlayTime configuration", "/pt", 2);
         let b = self.state.bundle();

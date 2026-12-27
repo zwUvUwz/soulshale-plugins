@@ -376,7 +376,7 @@ impl InvRestoreGui {
     /// Handles a click inside any tracked `invrestore` plugin menu.
     pub fn handle_click(
         &self,
-        ctx: &Ctx<'_>,
+        _ctx: &Ctx<'_>,
         storage: &std::sync::Arc<BackupStorage>,
         cfg: &AxConfig,
         viewer: soulshale_plugin::abi::Uuid,
@@ -509,17 +509,20 @@ impl InvRestoreGui {
                                     .send(Text::plain("Invalid player UUID in backup record."));
                                 return Ok(());
                             };
-                            if restore_to_player(ctx, target_id, &snap, restore_xp) {
-                                let mode = if restore_xp { "all items + XP" } else { "items only" };
-                                let _ = Player::new(viewer).send(Text::plain(format!(
-                                    "Restored backup #{} ({mode}) for {}.",
-                                    snap.id, snap.player_name
-                                )));
-                            } else {
-                                let _ = Player::new(viewer).send(Text::plain(
-                                    "Player must be online in the same owner to restore directly.",
-                                ));
-                            }
+                            abi_support::menu::defer_on_player(target_id, move |tctx| {
+                                if restore_to_player(tctx, target_id, &snap, restore_xp) {
+                                    let mode = if restore_xp { "all items + XP" } else { "items only" };
+                                    let _ = Player::new(viewer).send(Text::plain(format!(
+                                        "Restored backup #{} ({mode}) for {}.",
+                                        snap.id, snap.player_name
+                                    )));
+                                } else {
+                                    let _ = Player::new(viewer).send(Text::plain(
+                                        "Player must be online to restore directly.",
+                                    ));
+                                }
+                                Ok(())
+                            });
                         }
                         _ => {
                             let _ = Player::new(viewer)
@@ -544,12 +547,15 @@ impl InvRestoreGui {
                 }
                 SLOT_EXPORT_SHULKER => {
                     if let Ok(Some(snap)) = storage.get_backup(backup_id) {
-                        let given =
-                            export_shulker_to_player(ctx, viewer, &snap, &cfg.chrono_date_format());
-                        let _ = Player::new(viewer).send(Text::plain(format!(
-                            "Exported backup #{} into {given} shulker box(es).",
-                            snap.id
-                        )));
+                        let fmt = cfg.chrono_date_format();
+                        abi_support::menu::defer_on_player(viewer, move |pctx| {
+                            let given = export_shulker_to_player(pctx, viewer, &snap, &fmt);
+                            let _ = Player::new(viewer).send(Text::plain(format!(
+                                "Exported backup #{} into {given} shulker box(es).",
+                                snap.id
+                            )));
+                            Ok(())
+                        });
                     }
                 }
                 SLOT_DELETE => {
@@ -566,16 +572,22 @@ impl InvRestoreGui {
                         let _ = Player::new(viewer)
                             .send(Text::plain(format!("Deleted backup #{backup_id}.")));
                     }
-                    self.open_list(
-                        ctx,
-                        viewer,
-                        storage,
-                        cfg,
-                        &target_uuid,
-                        &target_name,
-                        reason_filter.as_deref(),
-                        page,
-                    )?;
+                    let st = std::sync::Arc::clone(storage);
+                    let cfg_c = cfg.clone();
+                    let gui_c = self.clone_sessions();
+                    abi_support::menu::defer_on_player(viewer, move |pctx| {
+                        let _ = gui_c.open_list(
+                            pctx,
+                            viewer,
+                            &st,
+                            &cfg_c,
+                            &target_uuid,
+                            &target_name,
+                            reason_filter.as_deref(),
+                            page,
+                        );
+                        Ok(())
+                    });
                 }
                 _ => {}
             },

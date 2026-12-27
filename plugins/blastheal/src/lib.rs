@@ -69,6 +69,18 @@ impl BlastHealState {
         self.config.read().clone()
     }
 
+    /// Updates the master `creeperguard-enabled` switch live at runtime.
+    pub fn set_enabled(&self, enabled: bool) {
+        self.config.write().creeperguard_enabled = enabled;
+    }
+
+    /// Toggles the master `creeperguard-enabled` switch and returns the new value.
+    pub fn toggle_enabled(&self) -> bool {
+        let mut cfg = self.config.write();
+        cfg.creeperguard_enabled = !cfg.creeperguard_enabled;
+        cfg.creeperguard_enabled
+    }
+
     /// Reloads `config.yml` from disk and returns any warning message.
     pub fn reload_config(&self) -> Option<String> {
         let (cfg, warning) = load_config(&self.config_dir);
@@ -167,6 +179,16 @@ impl BlastHeal {
     /// Returns a cloned snapshot of the current config.
     pub fn config(&self) -> BlastHealConfig {
         self.state.config()
+    }
+
+    /// Sets `creeperguard-enabled` live at runtime.
+    pub fn set_enabled(&self, enabled: bool) {
+        self.state.set_enabled(enabled);
+    }
+
+    /// Toggles `creeperguard-enabled` live at runtime and returns the new state.
+    pub fn toggle_enabled(&self) -> bool {
+        self.state.toggle_enabled()
     }
 
     /// Reloads `config.yml` and language files from disk.

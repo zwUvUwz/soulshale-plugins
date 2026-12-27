@@ -510,6 +510,23 @@ pub fn register_events(load: &mut Load<crate::JukeBoxUi, Concurrent>) -> Result<
         Ok(())
     })?;
 
+    load.on::<event::PlayerJoin>().handle(|plugin, _ctx, e| {
+        let bundle = plugin.state.bundle();
+        let player = e.player();
+        let prefs = plugin.state.get_prefs(player);
+        if bundle.config.force_join_music || prefs.join || bundle.config.radio_on_join {
+            if bundle.config.reload_on_join
+                && let Some(ref key) = prefs.song
+                && let Some(song) = plugin.state.songs().iter().find(|s| s.key == *key).cloned()
+            {
+                let _ = plugin.state.play_song(player, &song);
+            } else {
+                let _ = plugin.state.play_random(player);
+            }
+        }
+        Ok(())
+    })?;
+
     Ok(())
 }
 

@@ -250,6 +250,18 @@ fn builtin_message(lang: &str, key: &str) -> Option<&'static str> {
         (false, "corelib.locale_missing") => {
             Some("!prefix!{gcw}Locale key not found: {gcs}[key]")
         }
+        (true, "corelib.cache_cleared") => {
+            Some("!prefix!{gcu}Đã xóa và nạp lại bộ nhớ đệm (ngôn ngữ=[keys], thế giới=[worlds], vật phẩm=[items])!")
+        }
+        (false, "corelib.cache_cleared") => {
+            Some("!prefix!{gcu}Cleared and reloaded caches (locale_keys=[keys], worlds=[worlds], items=[items])!")
+        }
+        (true, "corelib.compat_header") => {
+            Some("!prefix!{gcp}Kiểm tra tương thích CoreLib:")
+        }
+        (false, "corelib.compat_header") => {
+            Some("!prefix!{gcp}CoreLib compatibility check:")
+        }
         (true, "info.NoPermission") => Some("{gcw}Bạn không có quyền thực hiện lệnh này!"),
         (false, "info.NoPermission") => Some("{gcw}You don't have permission!"),
         _ => None,

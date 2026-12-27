@@ -122,31 +122,34 @@ pub fn register_permissions(
 pub fn register_commands(
     load: &mut Load<MorphDisguise, soulshale_plugin::Concurrent>,
 ) -> Result<()> {
-    for alias in ["disguise", "d", "dis"] {
+    for alias in ["disguise", "d", "dis", "disg"] {
         load.command(build_disguise_tree(alias))?;
     }
-    for alias in ["undisguise", "u", "und", "undis"] {
+    for alias in ["undisguise", "u", "und", "undis", "undisg"] {
         load.command(build_undisguise_tree(alias))?;
     }
-    for alias in ["disguiseplayer", "dplayer"] {
+    for alias in ["disguiseplayer", "dplayer", "displayer", "disgplayer"] {
         load.command(build_disguiseplayer_tree(alias))?;
     }
-    for alias in ["disguiseentity", "dentity"] {
+    for alias in ["disguiseentity", "dentity", "disentity", "disgentity"] {
         load.command(build_disguiseentity_tree(alias))?;
     }
-    for alias in ["undisguiseentity", "undentity"] {
+    for alias in ["undisguiseentity", "undentity", "undisentity", "undisgentity"] {
         load.command(build_undisguiseentity_tree(alias))?;
     }
-    for alias in ["disguiseviewself", "dvs"] {
+    for alias in ["undisguiseplayer", "undplayer", "undisplayer", "undisgplayer"] {
+        load.command(build_undisguiseplayer_tree(alias))?;
+    }
+    for alias in ["disguiseviewself", "dvs", "viewselfdisguise", "selfdisguise"] {
         load.command(build_viewself_tree(alias))?;
     }
     for alias in ["disguiselist", "dlist"] {
         load.command(build_list_tree(alias))?;
     }
-    for alias in ["disguisehelp", "dhelp"] {
+    for alias in ["disguisehelp", "dhelp", "dishelp", "disghelp"] {
         load.command(build_help_tree(alias))?;
     }
-    for alias in ["md", "morphdisguise"] {
+    for alias in ["md", "morphdisguise", "libsdisguises", "libsdisg", "ld"] {
         load.command(build_admin_tree(alias))?;
     }
     Ok(())
@@ -356,6 +359,47 @@ fn build_disguiseplayer_tree(alias: &str) -> Cmd {
         )
 }
 
+fn build_undisguiseplayer_tree(alias: &str) -> Cmd {
+    Cmd::literal(alias)
+        .requires(PERM_ADMIN)
+        .executes(|_plugin, _ctx, inv| {
+            inv.reply(&Text::mini(
+                "<red>Usage: /undisguiseplayer <player></red>",
+            ))?;
+            Ok(0)
+        })
+        .then(
+            Cmd::argument("target", ArgType::Word)
+                .suggests(|plugin, _ctx, _req| {
+                    Ok(plugin
+                        .registry
+                        .online_players()
+                        .into_iter()
+                        .map(|(_, n)| n)
+                        .collect())
+                })
+                .executes(|plugin, _ctx, inv| {
+                    let target_name = inv.string("target").unwrap_or_default();
+                    let Some(target_uuid) = plugin.registry.uuid_for_name(target_name) else {
+                        inv.reply(&Text::mini(&format!(
+                            "<red>Player not found: <white>{target_name}</white></red>"
+                        )))?;
+                        return Ok(0);
+                    };
+                    if plugin.registry.remove_disguise(target_uuid).is_some() {
+                        inv.reply(&Text::mini(&format!(
+                            "<green>Undisguised <white>{target_name}</white>.</green>"
+                        )))?;
+                    } else {
+                        inv.reply(&Text::mini(&format!(
+                            "<yellow><white>{target_name}</white> is not disguised.</yellow>"
+                        )))?;
+                    }
+                    Ok(1)
+                }),
+        )
+}
+
 fn build_disguiseentity_tree(alias: &str) -> Cmd {
     Cmd::literal(alias)
         .requires(PERM_ADMIN)
@@ -477,14 +521,15 @@ fn build_help_tree(alias: &str) -> Cmd {
     Cmd::literal(alias).executes(|_plugin, _ctx, inv| {
         inv.reply(&Text::mini(
             "<gold><bold>MorphDisguise</bold></gold> <gray>(Native Rust 1:1 LibsDisguises, zero packetevents)</gray>\n\
-             <yellow>/disguise <type|preset> [flags]</yellow> <gray>(/d, /dis)</gray>\n\
-             <yellow>/undisguise [player]</yellow> <gray>(/u, /und, /undis)</gray>\n\
-             <yellow>/disguiseplayer <player> <type> [flags]</yellow> <gray>(/dplayer)</gray>\n\
-             <yellow>/disguiseentity <type> [flags]</yellow> <gray>(/dentity)</gray>\n\
-             <yellow>/undisguiseentity</yellow> <gray>(/undentity)</gray>\n\
+             <yellow>/disguise <type|preset> [flags]</yellow> <gray>(/d, /dis, /disg)</gray>\n\
+             <yellow>/undisguise [player]</yellow> <gray>(/u, /und, /undis, /undisg)</gray>\n\
+             <yellow>/disguiseplayer <player> <type> [flags]</yellow> <gray>(/dplayer, /displayer)</gray>\n\
+             <yellow>/undisguiseplayer <player></yellow> <gray>(/undplayer, /undisplayer)</gray>\n\
+             <yellow>/disguiseentity <type> [flags]</yellow> <gray>(/dentity, /disentity)</gray>\n\
+             <yellow>/undisguiseentity</yellow> <gray>(/undentity, /undisentity)</gray>\n\
              <yellow>/disguiseviewself</yellow> <gray>(/dvs)</gray>\n\
              <yellow>/disguiselist</yellow> <gray>(/dlist)</gray>\n\
-             <yellow>/libsdisguises <reload|status|version|list|prefs></yellow> <gray>(/ld)</gray>",
+             <yellow>/morphdisguise <reload|status|version|list|prefs></yellow> <gray>(/md, /ld)</gray>",
         ))?;
         Ok(1)
     })

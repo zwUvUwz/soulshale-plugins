@@ -33,4 +33,4 @@ cmd:
   meta_add_usage: "&cCách dùng: /dm meta <người_chơi> <add|subtract> <key> <type> <số>"
   meta_updated: "&aĐã cập nhật meta '&e{key}&a' = &f{value} &acho &e{player}&a."
 help:
-  text: "&6&lMenuCraft &7(Thay thế DeluxeMenus 1:1):\n&e/dm open <menu> [người_chơi] [tham_số...] &7- Mở menu\n&e/dm list &7- Xem danh sách menu đã nạp\n&e/dm reload [menu] &7- Tải lại cấu hình và menu\n&e/dm execute <người_chơi> <hành_động> &7- Chạy hành động cho người chơi\n&e/dm meta <người_chơi> <set|add|subtract|remove|show> ... &7- Quản lý meta người chơi\n&e/dm dump &7- Xem thông tin chẩn đoán"
+  text: "&6&lMenuCraft &7(Hệ thống menu GUI):\n&e/mc open <menu> [người_chơi] [tham_số...] &7- Mở menu\n&e/mc list &7- Xem danh sách menu đã nạp\n&e/mc reload [menu] &7- Tải lại cấu hình và menu\n&e/mc execute <người_chơi> <hành_động> &7- Chạy hành động cho người chơi\n&e/mc meta <người_chơi> <set|add|subtract|remove|show> ... &7- Quản lý meta người chơi\n&e/mc dump &7- Xem thông tin chẩn đoán"

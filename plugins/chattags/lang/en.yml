@@ -9,7 +9,7 @@ errors:
   custom_tag_length: "&cCustom tag must be 1-128 non-empty characters."
   reload_failed: "&cReload failed: {err}"
 cmd:
-  version: "&6ChatTags &fv{version} &7(Native Rust Soulshale 1:1 AlonsoTagsPro replacement — ZERO ProtocolLib, ZERO NBTAPI)"
+  version: "&6ChatTags &fv{version} &7(Native Rust Soulshale plugin)"
   open_console_usage: "&cUsage from console: /tags open <player>"
   list_header: "&6&lChatTags &7(Page {page}/{total_pages}, {total} total):"
   badge_active: "&a[ACTIVE]"

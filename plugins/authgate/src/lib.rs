@@ -12,6 +12,7 @@
 pub mod commands;
 pub mod config;
 pub mod crypto;
+pub mod dialog;
 pub mod error;
 pub mod guard;
 pub mod locale;
@@ -30,6 +31,7 @@ use soulshale_plugin::prelude::*;
 use soulshale_plugin::scheduler::TaskId;
 
 use crate::config::{DEFAULT_PLUGIN_CONFIG_TOML, PluginConfig, SparkLoginConfig};
+use crate::dialog::DialogListenerHandle;
 use crate::locale::LocaleRegistry;
 use crate::service::AuthServiceState;
 use crate::session::SessionManager;
@@ -84,6 +86,8 @@ pub struct AuthGate {
     storage: Arc<AuthStorage>,
     sessions: Arc<SessionManager>,
     watchdog_task: Mutex<Option<TaskId>>,
+    pending_watchdog_task: Mutex<Option<TaskId>>,
+    dialog_listener: DialogListenerHandle,
 }
 
 impl AuthGate {
@@ -145,6 +149,8 @@ impl ConcurrentPlugin for AuthGate {
             storage,
             sessions,
             watchdog_task: Mutex::new(None),
+            pending_watchdog_task: Mutex::new(None),
+            dialog_listener: DialogListenerHandle::default(),
         })
     }
 
@@ -153,6 +159,24 @@ impl ConcurrentPlugin for AuthGate {
         let rt = self.runtime();
         if let Some(ref warn) = rt.load_warning {
             soulshale_plugin::warn!("{PLUGIN_ID}: {warn}");
+        }
+        match dialog::register_packet_listener(self) {
+            Ok(listener_id) => {
+                self.dialog_listener.set(listener_id);
+            }
+            Err(e) => {
+                soulshale_plugin::error!(
+                    "{PLUGIN_ID}: failed to register configuration custom_click_action listener: {e}"
+                );
+            }
+        }
+        match dialog::start_pending_watchdog(Arc::clone(&self.sessions), self.runtime_handle()) {
+            Ok(task_id) => {
+                *self.pending_watchdog_task.lock() = Some(task_id);
+            }
+            Err(e) => {
+                soulshale_plugin::warn!("{PLUGIN_ID}: failed to start pending dialog watchdog: {e}");
+            }
         }
         match guard::start_watchdog(self) {
             Ok(task_id) => {
@@ -164,7 +188,7 @@ impl ConcurrentPlugin for AuthGate {
         }
         let accounts = self.storage.account_count().unwrap_or(0);
         soulshale_plugin::info!(
-            "{PLUGIN_ID} v{} enabled (db={}, lang={}, hash={}, accounts={}, service={}, timeout={}s)",
+            "{PLUGIN_ID} v{} enabled (db={}, lang={}, hash={}, accounts={}, service={}, timeout={}s, mode=pre-join-dialog+legacy-fallback)",
             env!("CARGO_PKG_VERSION"),
             rt.db_path.display(),
             rt.locale.language(),
@@ -177,6 +201,11 @@ impl ConcurrentPlugin for AuthGate {
     }
 
     fn disable(&self, _ctx: &Ctx<'_>) -> Result<()> {
+        self.dialog_listener.unsubscribe();
+        dialog::disconnect_all_pending(self);
+        if let Some(task_id) = self.pending_watchdog_task.lock().take() {
+            let _ = task_id.cancel();
+        }
         if let Some(task_id) = self.watchdog_task.lock().take() {
             let _ = task_id.cancel();
         }

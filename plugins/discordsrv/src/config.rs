@@ -257,6 +257,12 @@ pub struct MessagesConfig {
     pub server_startup_message: String,
     /// Message sent to Discord when the server stops (`DiscordChatChannelServerShutdownMessage`).
     pub server_shutdown_message: String,
+    /// Embed color for server startup message (defaults to green `#00ff00`).
+    pub server_startup_color: u32,
+    /// Embed color for server shutdown message (defaults to red `#ff0000`).
+    pub server_shutdown_color: u32,
+    /// Whether to wrap server startup/shutdown messages in embeds (matches Server DiscordSRV UX).
+    pub server_lifecycle_as_embed: bool,
 }
 
 impl Default for MessagesConfig {
@@ -273,21 +279,24 @@ impl Default for MessagesConfig {
             list_player_format: "%displayname%".to_owned(),
             list_separator: ", ".to_owned(),
             discord_command_format: "&bJoin us on Discord at {INVITE}&b.".to_owned(),
-            server_startup_message: ":white_check_mark: **Server has started**".to_owned(),
-            server_shutdown_message: ":octagonal_sign: **Server has stopped**".to_owned(),
+            server_startup_message: ":white_check_mark: **Máy chủ đã khởi động**".to_owned(),
+            server_shutdown_message: ":octagonal_sign: **Máy chủ đã dừng**".to_owned(),
+            server_startup_color: 0x00FF00,
+            server_shutdown_color: 0xFF0000,
+            server_lifecycle_as_embed: true,
             join_message: EmbedTemplate {
                 color: 0x00FF00,
-                author_name: "%username% joined the server".to_owned(),
+                author_name: "%username% đã tham gia máy chủ".to_owned(),
                 ..EmbedTemplate::default()
             },
             first_join_message: EmbedTemplate {
                 color: 0xFFD700,
-                author_name: "%username% joined for the first time".to_owned(),
+                author_name: "%username% đã tham gia máy chủ lần đầu tiên".to_owned(),
                 ..EmbedTemplate::default()
             },
             leave_message: EmbedTemplate {
                 color: 0xFF0000,
-                author_name: "%username% left the server".to_owned(),
+                author_name: "%username% đã rời máy chủ".to_owned(),
                 ..EmbedTemplate::default()
             },
             death_message: EmbedTemplate {
@@ -297,7 +306,7 @@ impl Default for MessagesConfig {
             },
             advancement_message: EmbedTemplate {
                 color: 0xFFD700,
-                author_name: "%username% made the advancement %achievement%!".to_owned(),
+                author_name: "%username% đã đạt được thành tựu %achievement%! tại %world%".to_owned(),
                 timestamp: true,
                 ..EmbedTemplate::default()
             },
@@ -861,9 +870,12 @@ impl DiscordSrvConfig {
     }
 
     /// Resolves avatar URL for a player.
+    ///
+    /// Uses `mc-heads.net` by default because offline-mode UUIDs (v3) return HTTP 404 on
+    /// `crafatar.com`, which breaks Discord embed icons or triggers validation warnings.
     pub fn player_avatar_url(&self, username: &str, uuid: &str) -> String {
         let base = if self.avatar_url.trim().is_empty() {
-            "https://crafatar.com/avatars/{uuid-nodashes}?size={size}&overlay"
+            "https://mc-heads.net/avatar/{username}/{size}"
         } else {
             self.avatar_url.as_str()
         };

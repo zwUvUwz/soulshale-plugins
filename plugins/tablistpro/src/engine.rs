@@ -36,6 +36,19 @@ const SIDEBAR_OBJECTIVE: &str = "tab_sidebar";
 /// Playerlist objective name used when `playerlist-objective.enabled` is true.
 const PLAYERLIST_OBJECTIVE: &str = "tab_plist";
 
+/// Invisible unique scoreboard entry names (up to 15 sidebar lines).
+/// Using color-code reset pairs guarantees internal identifiers like `tab_sb_06`
+/// can NEVER leak onto any Java, Bedrock, or legacy client.
+const SIDEBAR_HOLDERS: [&str; 15] = [
+    "§0§r", "§1§r", "§2§r", "§3§r", "§4§r", "§5§r", "§6§r", "§7§r", "§8§r", "§9§r", "§a§r", "§b§r",
+    "§c§r", "§d§r", "§e§r",
+];
+
+/// Returns the invisible unique scoreboard holder string for sidebar line `idx`.
+pub fn sidebar_holder(idx: usize) -> &'static str {
+    SIDEBAR_HOLDERS.get(idx).copied().unwrap_or("§f§r")
+}
+
 /// Loaded snapshot of configuration + compiled animation engine swapped atomically on reload.
 #[derive(Clone, Debug)]
 pub struct LoadedBundle {
@@ -985,11 +998,11 @@ impl TabEngine {
 
             let count = next_state.lines.len();
             for (idx, (left_json, right_opt)) in next_state.lines.iter().enumerate() {
-                let holder = format!("tab_sb_{idx:02}");
+                let holder = sidebar_holder(idx);
                 let score = i32::try_from(count.saturating_sub(idx)).unwrap_or(0);
-                // Minecraft displays the raw holder name (`tab_sb_06`) if the display component is
-                // empty `""`. Substitute a single space so blank lines render cleanly.
-                let display = if left_json.is_empty() || left_json == r#"{"text":""}"# || left_json == r#""""# {
+                // Always substitute a single space for empty JSON components so blank
+                // lines preserve spacing cleanly without falling back to the holder entry.
+                let display = if is_empty_json_component(left_json) {
                     Text::plain(" ")
                 } else {
                     Text::json(left_json.clone())
@@ -1000,7 +1013,7 @@ impl TabEngine {
                 };
                 let _ = board.set_score_with(
                     SIDEBAR_OBJECTIVE,
-                    &holder,
+                    holder,
                     score,
                     Some(&display),
                     &fmt,
@@ -1008,8 +1021,8 @@ impl TabEngine {
             }
             // Clear any shrunk lines.
             for idx in count..prev_line_count {
-                let holder = format!("tab_sb_{idx:02}");
-                let _ = board.reset_score(Some(SIDEBAR_OBJECTIVE), &holder);
+                let holder = sidebar_holder(idx);
+                let _ = board.reset_score(Some(SIDEBAR_OBJECTIVE), holder);
             }
             self.metrics.packets_sent.fetch_add(1, Ordering::Relaxed);
         } else {
@@ -1150,6 +1163,15 @@ impl TabEngine {
             self.metrics.packets_sent.fetch_add(1, Ordering::Relaxed);
         }
     }
+}
+
+/// Returns `true` if a serialized JSON text component is empty or represents `""`.
+fn is_empty_json_component(json: &str) -> bool {
+    let trimmed = json.trim();
+    trimmed.is_empty()
+        || trimmed == r#"{"text":""}"#
+        || trimmed == r#""""#
+        || trimmed == "null"
 }
 
 /// Toggle mode for `/tab scoreboard` and `/tab bossbar`.

@@ -174,7 +174,7 @@ fn dispatch(state: &Arc<TradeState>, ctx: &Ctx<'_>, inv: &Invocation<'_>, raw: &
         }
         "version" => {
             reply_legacy(inv, &bundle.prefixed(&format!(
-                "&fSafeTrade &bv{} &7(1:1 native Rust AxTrade replacement)",
+                "&fSafeTrade &bv{} &7(native Rust Soulshale plugin)",
                 env!("CARGO_PKG_VERSION")
             )));
         }

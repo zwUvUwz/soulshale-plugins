@@ -24,9 +24,9 @@ pub fn register_permissions(load: &mut Load<XpClumps, Concurrent>) -> Result<()>
     Ok(())
 }
 
-/// Registers `/xpc` and `/xpclumps` with subcommands `reload`, `status`, and `version`.
+/// Registers `/xpc`, `/xpclumps`, and `/clumps` with subcommands `reload`, `status`, `version`, and Clumps 6.0 `showconfig` / `set-*` / `toggle-*`.
 pub fn register_commands(load: &mut Load<XpClumps, Concurrent>) -> Result<()> {
-    for root in ["xpc", "xpclumps"] {
+    for root in ["xpc", "xpclumps", "clumps"] {
         let cmd = Command::<XpClumps, Concurrent>::literal(root)
             .executes(|plugin, _ctx, inv| {
                 let reply = format_status(&plugin.state, inv);
@@ -54,22 +54,130 @@ pub fn register_commands(load: &mut Load<XpClumps, Concurrent>) -> Result<()> {
 
 fn suggest_subcommands(remaining: &str) -> Vec<String> {
     let prefix = remaining.trim().to_ascii_lowercase();
-    ["reload", "status", "version"]
-        .into_iter()
-        .filter(|s| s.starts_with(&prefix))
-        .map(str::to_owned)
-        .collect()
+    [
+        "reload",
+        "status",
+        "showconfig",
+        "version",
+        "set-merge-radius",
+        "set-min-xp-to-merge",
+        "set-merge-interval",
+        "set-xp-boost-multiplier",
+        "toggle-merging",
+        "toggle-instant-collect",
+        "toggle-xp-boost",
+        "toggle-merge-animations",
+        "toggle-orb-duplication",
+    ]
+    .into_iter()
+    .filter(|s| s.starts_with(&prefix))
+    .map(str::to_owned)
+    .collect()
 }
 
 fn dispatch_command(state: &Arc<RuntimeState>, inv: &Invocation<'_>, raw_args: &str) -> String {
-    let sub = raw_args
-        .split_whitespace()
-        .next()
-        .unwrap_or("")
-        .to_ascii_lowercase();
+    let mut parts = raw_args.split_whitespace();
+    let sub = parts.next().unwrap_or("").to_ascii_lowercase();
+    let arg = parts.next();
 
     match sub.as_str() {
-        "" | "status" => format_status(state, inv),
+        "" | "status" | "showconfig" => format_status(state, inv),
+        "set-merge-radius" => {
+            if !has_perm_or_console(inv, PERM_ADMIN) {
+                return state.i18n.raw("errors.no_perm");
+            }
+            let Some(Ok(val)) = arg.map(str::parse::<f64>) else {
+                return "&cUsage: /clumps set-merge-radius <value>".to_owned();
+            };
+            state.update_config(|c| c.merge_radius = val);
+            format!("&aUpdated merge-radius to &f{val:.2}&a.")
+        }
+        "set-min-xp-to-merge" => {
+            if !has_perm_or_console(inv, PERM_ADMIN) {
+                return state.i18n.raw("errors.no_perm");
+            }
+            let Some(Ok(val)) = arg.map(str::parse::<i32>) else {
+                return "&cUsage: /clumps set-min-xp-to-merge <value>".to_owned();
+            };
+            state.update_config(|c| c.min_xp_to_merge = val);
+            format!("&aUpdated min-xp-to-merge to &f{val}&a.")
+        }
+        "set-merge-interval" => {
+            if !has_perm_or_console(inv, PERM_ADMIN) {
+                return state.i18n.raw("errors.no_perm");
+            }
+            let Some(Ok(val)) = arg.map(str::parse::<u64>) else {
+                return "&cUsage: /clumps set-merge-interval <seconds>".to_owned();
+            };
+            state.update_config(|c| c.merge_interval_seconds = val);
+            schedule_merge_tasks(state);
+            format!("&aUpdated merge-interval-seconds to &f{val}s&a.")
+        }
+        "set-xp-boost-multiplier" => {
+            if !has_perm_or_console(inv, PERM_ADMIN) {
+                return state.i18n.raw("errors.no_perm");
+            }
+            let Some(Ok(val)) = arg.map(str::parse::<f64>) else {
+                return "&cUsage: /clumps set-xp-boost-multiplier <value>".to_owned();
+            };
+            state.update_config(|c| c.xp_boost_multiplier = val);
+            format!("&aUpdated xp-boost-multiplier to &f{val:.2}x&a.")
+        }
+        "toggle-merging" => {
+            if !has_perm_or_console(inv, PERM_ADMIN) {
+                return state.i18n.raw("errors.no_perm");
+            }
+            let mut now = false;
+            state.update_config(|c| {
+                c.enable_merging = !c.enable_merging;
+                now = c.enable_merging;
+            });
+            format!("&aenable-merging = &f{now}")
+        }
+        "toggle-instant-collect" => {
+            if !has_perm_or_console(inv, PERM_ADMIN) {
+                return state.i18n.raw("errors.no_perm");
+            }
+            let mut now = false;
+            state.update_config(|c| {
+                c.enable_instant_collect = !c.enable_instant_collect;
+                now = c.enable_instant_collect;
+            });
+            format!("&aenable-instant-collect = &f{now}")
+        }
+        "toggle-xp-boost" => {
+            if !has_perm_or_console(inv, PERM_ADMIN) {
+                return state.i18n.raw("errors.no_perm");
+            }
+            let mut now = false;
+            state.update_config(|c| {
+                c.enable_xp_boost = !c.enable_xp_boost;
+                now = c.enable_xp_boost;
+            });
+            format!("&aenable-xp-boost = &f{now}")
+        }
+        "toggle-merge-animations" => {
+            if !has_perm_or_console(inv, PERM_ADMIN) {
+                return state.i18n.raw("errors.no_perm");
+            }
+            let mut now = false;
+            state.update_config(|c| {
+                c.enable_merge_animations = !c.enable_merge_animations;
+                now = c.enable_merge_animations;
+            });
+            format!("&aenable-merge-animations = &f{now}")
+        }
+        "toggle-orb-duplication" => {
+            if !has_perm_or_console(inv, PERM_ADMIN) {
+                return state.i18n.raw("errors.no_perm");
+            }
+            let mut now = false;
+            state.update_config(|c| {
+                c.prevent_orb_duplication = !c.prevent_orb_duplication;
+                now = c.prevent_orb_duplication;
+            });
+            format!("&aprevent-orb-duplication = &f{now}")
+        }
         "reload" => {
             if !has_perm_or_console(inv, PERM_RELOAD) && !has_perm_or_console(inv, PERM_ADMIN) {
                 return state.i18n.raw("errors.no_perm");

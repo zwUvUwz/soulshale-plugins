@@ -1480,7 +1480,7 @@ fn handle_edit_warp_button(
             defer_open_screen(state, player, Screen::EditWarp { warp_id }, history);
         }
         "location" => {
-            if let Ok(loc) = ctx.player(player).location()
+            if let Ok(loc) = Player::new(player).position()
                 && let Some(world_name) = super::world_folder_name(loc.world)
             {
                 if bundle.config.is_world_disallowed(&world_name) {

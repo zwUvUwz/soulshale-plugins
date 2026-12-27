@@ -135,6 +135,8 @@ impl PlayerProfile {
 /// Reason a PvP attack was denied.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AttackDenyReason {
+    /// PvP is disabled globally via `/pvpglobal off`.
+    GlobalDisabled,
     /// PvP is disabled globally in this world (`pmr_worlds.pvp = 0` or `forcepvp = OFF`).
     WorldDisabled,
     /// Attacker has newbie protection.
@@ -221,6 +223,7 @@ pub struct PvpEngine {
     worlds: DashMap<String, WorldRow>,
     kill_history: DashMap<(u128, u128), VecDeque<i64>>,
     ip_kill_history: DashMap<(u128, String), VecDeque<i64>>,
+    global_pvp: std::sync::atomic::AtomicBool,
     load_warnings: RwLock<Vec<String>>,
 }
 
@@ -278,6 +281,7 @@ impl PvpEngine {
                 warnings.push(format!("failed to load pmr_worlds: {err}"));
             }
         }
+        let initial_global = config.global_pvp_enabled;
         Self {
             data_dir,
             config_dir: RwLock::new(config_dir),
@@ -290,6 +294,7 @@ impl PvpEngine {
             worlds,
             kill_history: DashMap::new(),
             ip_kill_history: DashMap::new(),
+            global_pvp: std::sync::atomic::AtomicBool::new(initial_global),
             load_warnings: RwLock::new(warnings),
         }
     }
@@ -638,6 +643,44 @@ impl PvpEngine {
         p.override_enabled
     }
 
+    /// Returns whether global PvP is enabled (controlled by `/pvpglobal on|off`).
+    #[must_use]
+    pub fn is_global_pvp_enabled(&self) -> bool {
+        self.global_pvp.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// Sets global PvP state (controlled by `/pvpglobal on|off`).
+    pub fn set_global_pvp_enabled(&self, enabled: bool) {
+        self.global_pvp
+            .store(enabled, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Grants temporary PvP protection (`pvpgrant`) to `uuid` for `minutes`.
+    pub fn grant_protection(&self, uuid: Uuid, minutes: u64, now_ms: i64) -> Option<u64> {
+        let mut p = self.profiles.get_mut(&uuid.to_u128())?;
+        if p.row.pvpgrant_timeleft > 0 {
+            return None;
+        }
+        let secs = minutes.saturating_mul(60);
+        let ms = i64::try_from(secs.saturating_mul(1000)).unwrap_or(0);
+        p.row.pvpgrant_timeleft = ms;
+        p.row.last_seen = now_ms;
+        let _ = self.store.upsert_user(&p.row);
+        Some(secs)
+    }
+
+    /// Removes temporary PvP protection (`pvpungrant`) from `uuid`.
+    pub fn ungrant_protection(&self, uuid: Uuid, now_ms: i64) -> bool {
+        let Some(mut p) = self.profiles.get_mut(&uuid.to_u128()) else {
+            return false;
+        };
+        let had = p.row.pvpgrant_timeleft > 0;
+        p.row.pvpgrant_timeleft = 0;
+        p.row.last_seen = now_ms;
+        let _ = self.store.upsert_user(&p.row);
+        had
+    }
+
     /// Checks whether a PvP hit from `attacker` to `victim` is permitted.
     pub fn can_attack(
         &self,
@@ -657,6 +700,10 @@ impl PvpEngine {
         let attacker_prof = self.profiles.get(&attacker.to_u128());
         if attacker_prof.as_ref().is_some_and(|p| p.override_enabled) {
             return Ok(());
+        }
+
+        if !self.is_global_pvp_enabled() {
+            return Err(AttackDenyReason::GlobalDisabled);
         }
 
         if let Some(w) = self.worlds.get(&world_name.to_ascii_lowercase()) {
@@ -679,12 +726,12 @@ impl PvpEngine {
             if vp.teleport_protected_until_ms > now_ms {
                 return Err(AttackDenyReason::VictimTeleportProtected);
             }
-            if vp.is_newbie(now_ms) {
+            if vp.is_newbie(now_ms) || vp.row.pvpgrant_timeleft > 0 {
                 return Err(AttackDenyReason::VictimNewbie);
             }
         }
         if let Some(ref ap) = attacker_prof
-            && ap.is_newbie(now_ms)
+            && (ap.is_newbie(now_ms) || ap.row.pvpgrant_timeleft > 0)
         {
             return Err(AttackDenyReason::AttackerNewbie);
         }
@@ -860,6 +907,12 @@ impl PvpEngine {
                 entry.session_start_ms = now_ms;
                 let _ = self.store.upsert_user(&entry.row);
                 expired_newbies.push(entry.uuid);
+            }
+            if entry.row.pvpgrant_timeleft > 0 {
+                entry.row.pvpgrant_timeleft = (entry.row.pvpgrant_timeleft - 1_000).max(0);
+                if entry.row.pvpgrant_timeleft == 0 {
+                    let _ = self.store.upsert_user(&entry.row);
+                }
             }
         }
 

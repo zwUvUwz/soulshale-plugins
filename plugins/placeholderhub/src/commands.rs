@@ -22,6 +22,12 @@ pub const PERMISSIONS: &[(&str, PermissionDefault)] = &[
     ("placeholderapi.ecloud.list", PermissionDefault::Op),
     ("placeholderapi.ecloud.info", PermissionDefault::Op),
     ("placeholderapi.ecloud.download", PermissionDefault::Op),
+    ("placeholderapi.ecloud.status", PermissionDefault::Op),
+    ("placeholderapi.ecloud.clear", PermissionDefault::Op),
+    ("placeholderapi.ecloud.refresh", PermissionDefault::Op),
+    ("placeholderapi.ecloud.update", PermissionDefault::Op),
+    ("placeholderapi.ecloud.placeholders", PermissionDefault::Op),
+    ("placeholderapi.updatenotify", PermissionDefault::Op),
 ];
 
 /// Registers all `placeholderapi.*` permissions.
@@ -165,6 +171,50 @@ fn build_root(alias: &str) -> Command<PlaceholderHub, Concurrent> {
                 }),
         )
         .then(
+            Command::<PlaceholderHub, Concurrent>::literal("dump")
+                .requires("placeholderapi.admin")
+                .executes(|this, _ctx, inv| {
+                    let count = this.registry.enabled_count().to_string();
+                    let total = this.registry.total_count().to_string();
+                    let cfg = this.config.read();
+                    let src = cfg
+                        .source_path
+                        .as_ref()
+                        .map(|p| p.display().to_string())
+                        .unwrap_or_else(|| this.i18n.raw("cmd.reload_default_src"));
+                    let depth = cfg.max_depth.to_string();
+                    let list = this
+                        .registry
+                        .list_info()
+                        .into_iter()
+                        .map(|e| {
+                            format!(
+                                "{} v{} ({})",
+                                e.id,
+                                e.version,
+                                if e.enabled { "on" } else { "off" }
+                            )
+                        })
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    reply_line(
+                        inv,
+                        &this.i18n.get(
+                            "cmd.dump",
+                            &[
+                                ("version", env!("CARGO_PKG_VERSION")),
+                                ("src", &src),
+                                ("max_depth", &depth),
+                                ("enabled", &count),
+                                ("total", &total),
+                                ("list", &list),
+                            ],
+                        ),
+                    );
+                    Ok(1)
+                }),
+        )
+        .then(
             Command::<PlaceholderHub, Concurrent>::literal("register")
                 .requires("placeholderapi.register")
                 .then(
@@ -282,8 +332,9 @@ fn build_root(alias: &str) -> Command<PlaceholderHub, Concurrent> {
                     Ok(1)
                 })
                 .then(
-                    Command::<PlaceholderHub, Concurrent>::literal("status").executes(
-                        |this, _ctx, inv| {
+                    Command::<PlaceholderHub, Concurrent>::literal("status")
+                        .requires("placeholderapi.ecloud.status")
+                        .executes(|this, _ctx, inv| {
                             let total = this.registry.total_count().to_string();
                             let enabled = this.registry.enabled_count().to_string();
                             reply_line(
@@ -294,8 +345,58 @@ fn build_root(alias: &str) -> Command<PlaceholderHub, Concurrent> {
                                 ),
                             );
                             Ok(1)
-                        },
-                    ),
+                        }),
+                )
+                .then(
+                    Command::<PlaceholderHub, Concurrent>::literal("clear")
+                        .requires("placeholderapi.ecloud.clear")
+                        .executes(|this, _ctx, inv| {
+                            reply_line(inv, &this.i18n.raw("cmd.ecloud_native_noop"));
+                            Ok(1)
+                        }),
+                )
+                .then(
+                    Command::<PlaceholderHub, Concurrent>::literal("refresh")
+                        .requires("placeholderapi.ecloud.refresh")
+                        .executes(|this, _ctx, inv| {
+                            let count = this.registry.enabled_count().to_string();
+                            reply_line(inv, &this.i18n.get("cmd.ecloud_refresh", &[("count", &count)]));
+                            Ok(1)
+                        }),
+                )
+                .then(
+                    Command::<PlaceholderHub, Concurrent>::literal("update")
+                        .requires("placeholderapi.ecloud.update")
+                        .executes(|this, _ctx, inv| {
+                            reply_line(inv, &this.i18n.raw("cmd.ecloud_native_noop"));
+                            Ok(1)
+                        }),
+                )
+                .then(
+                    Command::<PlaceholderHub, Concurrent>::literal("placeholders")
+                        .requires("placeholderapi.ecloud.placeholders")
+                        .then(
+                            Command::<PlaceholderHub, Concurrent>::argument("expansion", ArgType::Word)
+                                .executes(|this, _ctx, inv| {
+                                    let id = inv.string("expansion").unwrap_or_default();
+                                    match this.registry.info(id) {
+                                        Some(info) => {
+                                            reply_line(
+                                                inv,
+                                                &this.i18n.get(
+                                                    "cmd.ecloud_placeholders",
+                                                    &[("id", &info.id), ("description", &info.description)],
+                                                ),
+                                            );
+                                            Ok(1)
+                                        }
+                                        None => {
+                                            reply_line(inv, &this.i18n.get("cmd.ecloud_unknown", &[("id", id)]));
+                                            Ok(0)
+                                        }
+                                    }
+                                }),
+                        ),
                 )
                 .then(
                     Command::<PlaceholderHub, Concurrent>::literal("list")

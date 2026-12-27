@@ -12,7 +12,9 @@ use soulshale_plugin::{Concurrent, Load, LockedSlots, Menu, Player, Uuid, event}
 
 use crate::config::StatDef;
 use crate::engine::{AllocateResult, StatsEngine};
-use crate::text::{apply_player_attributes, clear_player_modifiers, format_text, to_text};
+use crate::text::{
+    clear_player_modifiers, format_text, schedule_apply_player_attributes, to_text,
+};
 
 /// View type currently open for a player.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -109,22 +111,57 @@ fn play_ui_sound(player_uuid: Uuid, sound: &str, enabled: bool) {
 
 /// Opens the 54-slot main Stats Allocation GUI for `player_uuid`.
 pub fn open_main_gui(ctx: &Ctx<'_>, state: &RuntimeState, player_uuid: Uuid) -> Result<()> {
+    open_stats_gui(ctx, state, player_uuid, player_uuid, false)
+}
+
+/// Opens a read-only 54-slot view of `target_uuid`'s stats for `viewer_uuid`.
+pub fn open_view_gui(
+    ctx: &Ctx<'_>,
+    state: &RuntimeState,
+    viewer_uuid: Uuid,
+    target_uuid: Uuid,
+) -> Result<()> {
+    open_stats_gui(ctx, state, viewer_uuid, target_uuid, true)
+}
+
+fn open_stats_gui(
+    ctx: &Ctx<'_>,
+    state: &RuntimeState,
+    viewer_uuid: Uuid,
+    target_uuid: Uuid,
+    read_only: bool,
+) -> Result<()> {
     let bundle = state.engine.bundle();
     let gui = &bundle.gui;
-    let player_name = Player::new(player_uuid)
+    let player_name = Player::new(target_uuid)
         .name()
-        .unwrap_or_else(|_| "Player".to_owned());
-    let rec = state.engine.get_or_create_player(player_uuid, Some(&player_name));
-    let skills = state.engine.read_skill_levels(player_uuid);
-    let power_level = state.engine.power_level(player_uuid);
+        .unwrap_or_else(|_| {
+            state
+                .engine
+                .get_or_create_player(target_uuid, None)
+                .player_name
+        });
+    let rec = state.engine.get_or_create_player(target_uuid, Some(&player_name));
+    let skills = state.engine.read_skill_levels(target_uuid);
+    let power_level = state.engine.power_level(target_uuid);
     let used_points = rec.used_points();
     let currency = if bundle.main.economy.currency_name.trim().is_empty() {
-        "Xu".to_owned()
+        bundle.message("economy.default-currency", "Xu").to_owned()
     } else {
         bundle.main.economy.currency_name.clone()
     };
 
-    let mut menu = Menu::chest(gui.main_rows, to_text(&gui.main_title));
+    let title = if read_only {
+        bundle
+            .message(
+                "gui.main.title-view",
+                "<dark_gray>[<#54a0ff><bold>Hồ Sơ: {player_name}</bold></#54a0ff><dark_gray>] <gray>(Chế độ xem)",
+            )
+            .replace("{player_name}", &player_name)
+    } else {
+        gui.main_title.clone()
+    };
+    let mut menu = Menu::chest(gui.main_rows, to_text(&title));
     let mut actions = HashMap::new();
 
     for deco in &gui.main_decorations {
@@ -164,7 +201,7 @@ pub fn open_main_gui(ctx: &Ctx<'_>, state: &RuntimeState, player_uuid: Uuid) -> 
         }
         let bd = state
             .engine
-            .stat_breakdown(player_uuid, &def.id, &skills)
+            .stat_breakdown(target_uuid, &def.id, &skills)
             .unwrap_or(crate::engine::StatBreakdown {
                 stat_id: def.id.clone(),
                 allocated_points: 0,
@@ -176,6 +213,9 @@ pub fn open_main_gui(ctx: &Ctx<'_>, state: &RuntimeState, player_uuid: Uuid) -> 
         let name = gui.stat_card_name.replace("{stat_name}", &def.name);
         let mut lore = Vec::new();
         for line in &gui.stat_card_lore {
+            if read_only && (line.contains("Chuột") || line.contains("[+]") || line.contains("[++]") || line.contains("[+++]")) {
+                continue;
+            }
             if line.contains("{description}") {
                 for dl in &def.description {
                     lore.push(dl.clone());
@@ -195,27 +235,51 @@ pub fn open_main_gui(ctx: &Ctx<'_>, state: &RuntimeState, player_uuid: Uuid) -> 
         }
         if let Some(item) = build_item(&def.icon, &name, &lore) {
             menu = menu.set(def.slot, item);
-            actions.insert(def.slot, SlotAction::AllocateStat(def.id.clone()));
+            actions.insert(
+                def.slot,
+                if read_only {
+                    SlotAction::None
+                } else {
+                    SlotAction::AllocateStat(def.id.clone())
+                },
+            );
         }
     }
 
-    // Reset button
-    let reset_lore: Vec<String> = gui
-        .reset_button
-        .lore
-        .iter()
-        .map(|l| {
-            l.replace("{used_points}", &used_points.to_string())
-                .replace("{reset_cost}", &format_number(bundle.main.economy.reset_cost))
-                .replace("{currency}", &currency)
-        })
-        .collect();
-    for &slot in &gui.reset_button.slots {
-        if let Some(item) =
-            build_item(&gui.reset_button.material, &gui.reset_button.name, &reset_lore)
-        {
-            menu = menu.set(slot, item);
-            actions.insert(slot, SlotAction::OpenResetConfirm);
+    // Reset button (or read-only indicator in view mode)
+    if read_only {
+        let view_name = bundle.message(
+            "gui.main.view-only-card.name",
+            "<gradient:#f1c40f:#e67e22><bold>CHẾ ĐỘ XEM HỒ SƠ</bold></gradient>",
+        );
+        let view_lore = vec![
+            format!("<white>Bạn đang xem thông tin của: <yellow>{player_name}"),
+            "<gray>Hồ sơ này chỉ hỗ trợ xem trực quan.".to_owned(),
+        ];
+        for &slot in &gui.reset_button.slots {
+            if let Some(item) = build_item("SPYGLASS", view_name, &view_lore) {
+                menu = menu.set(slot, item);
+                actions.insert(slot, SlotAction::None);
+            }
+        }
+    } else {
+        let reset_lore: Vec<String> = gui
+            .reset_button
+            .lore
+            .iter()
+            .map(|l| {
+                l.replace("{used_points}", &used_points.to_string())
+                    .replace("{reset_cost}", &format_number(bundle.main.economy.reset_cost))
+                    .replace("{currency}", &currency)
+            })
+            .collect();
+        for &slot in &gui.reset_button.slots {
+            if let Some(item) =
+                build_item(&gui.reset_button.material, &gui.reset_button.name, &reset_lore)
+            {
+                menu = menu.set(slot, item);
+                actions.insert(slot, SlotAction::OpenResetConfirm);
+            }
         }
     }
 
@@ -231,11 +295,15 @@ pub fn open_main_gui(ctx: &Ctx<'_>, state: &RuntimeState, player_uuid: Uuid) -> 
         }
     }
 
-    let container_id = ctx.player(player_uuid).open(&menu)?;
+    let container_id = ctx.player(viewer_uuid).open(&menu)?;
     state.menus.open(
-        player_uuid,
+        viewer_uuid,
         container_id,
-        "mcmmostats_main",
+        if read_only {
+            "mcmmostats_view"
+        } else {
+            "mcmmostats_main"
+        },
         format!("minecraft:generic_9x{}", gui.main_rows),
         StatsMenuSession {
             kind: MenuKind::Main,
@@ -346,7 +414,7 @@ pub fn open_reset_confirm_gui(
 pub fn register_events(
     load: &mut Load<crate::McMmoStats, Concurrent>,
 ) -> Result<()> {
-    load.on::<event::InventoryClick>().handle(|plugin, ctx, ev| {
+    load.on::<event::InventoryClick>().handle(|plugin, _ctx, ev| {
         if ev.flags() & menu_flag::PLUGIN == 0 {
             return Ok(());
         }
@@ -407,7 +475,10 @@ pub fn register_events(
                     .reset_stats(player_uuid, player_name.as_deref())
                 {
                     Ok(refunded) => {
-                        apply_player_attributes(ctx, &plugin.state.engine, player_uuid);
+                        schedule_apply_player_attributes(
+                            std::sync::Arc::clone(&plugin.state.engine),
+                            player_uuid,
+                        );
                         let _ = Player::new(player_uuid).send(Text::legacy(&format_text(
                             &format!("<green>Đã tẩy toàn bộ chỉ số và hoàn lại <yellow>{refunded}</yellow> điểm tiềm năng!"),
                         )));
@@ -446,7 +517,10 @@ pub fn register_events(
                         new_stat_points,
                         available_remaining,
                     }) => {
-                        apply_player_attributes(ctx, &plugin.state.engine, player_uuid);
+                        schedule_apply_player_attributes(
+                            std::sync::Arc::clone(&plugin.state.engine),
+                            player_uuid,
+                        );
                         let sound = if allocated > 1 {
                             "entity.experience_orb.pickup"
                         } else {
@@ -497,7 +571,7 @@ pub fn register_events(
         Ok(())
     })?;
 
-    load.on::<event::PlayerJoin>().handle(|plugin, ctx, ev| {
+    load.on::<event::PlayerJoin>().handle(|plugin, _ctx, ev| {
         let player_uuid = ev.player();
         let name = Some(ev.name().to_owned());
         let _ = plugin
@@ -521,7 +595,7 @@ pub fn register_events(
                 let _ = Player::new(player_uuid).send(to_text(&msg));
             }
         }
-        apply_player_attributes(ctx, &plugin.state.engine, player_uuid);
+        schedule_apply_player_attributes(std::sync::Arc::clone(&plugin.state.engine), player_uuid);
         Ok(())
     })?;
 

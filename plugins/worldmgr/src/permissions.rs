@@ -36,6 +36,17 @@ pub const PERM_CMD_TIME: &str = "myworlds.command.time";
 pub const PERM_CMD_PORTAL: &str = "myworlds.command.portal";
 pub const PERM_CMD_GUI: &str = "myworlds.command.gui";
 pub const PERM_CMD_RELOAD: &str = "myworlds.command.reload";
+pub const PERM_CMD_HUNGER: &str = "myworlds.command.hunger";
+pub const PERM_CMD_BEDRESPAWN: &str = "myworlds.command.bedrespawn";
+pub const PERM_CMD_REMEMBERLASTPOS: &str = "myworlds.command.rememberlastpos";
+pub const PERM_CMD_ALLOWSPAWN: &str = "myworlds.command.allowspawn";
+pub const PERM_CMD_DENYSPAWN: &str = "myworlds.command.denyspawn";
+pub const PERM_CMD_SPAWNLOADED: &str = "myworlds.command.spawnloaded";
+pub const PERM_CMD_EVACUATE: &str = "myworlds.command.evacuate";
+pub const PERM_CMD_REJOIN: &str = "myworlds.command.rejoin";
+pub const PERM_CMD_ADVANCEMENTS: &str = "myworlds.command.advancements";
+pub const PERM_CMD_SETAUTOLOAD: &str = "myworlds.command.setautoload";
+pub const PERM_CMD_LISTGENERATORS: &str = "myworlds.command.listgenerators";
 
 /// Portal interaction/sign nodes.
 pub const PERM_PORTAL_CREATE: &str = "myworlds.portal.create";
@@ -72,6 +83,17 @@ pub fn register_permissions(load: &mut Load<WorldMgr, Concurrent>) -> Result<()>
         PERM_CMD_PORTAL,
         PERM_CMD_GUI,
         PERM_CMD_RELOAD,
+        PERM_CMD_HUNGER,
+        PERM_CMD_BEDRESPAWN,
+        PERM_CMD_REMEMBERLASTPOS,
+        PERM_CMD_ALLOWSPAWN,
+        PERM_CMD_DENYSPAWN,
+        PERM_CMD_SPAWNLOADED,
+        PERM_CMD_EVACUATE,
+        PERM_CMD_REJOIN,
+        PERM_CMD_ADVANCEMENTS,
+        PERM_CMD_SETAUTOLOAD,
+        PERM_CMD_LISTGENERATORS,
         PERM_PORTAL_CREATE,
         PERM_PORTAL_SIGN,
         PERM_KEEP_LAST_POS,
@@ -138,7 +160,7 @@ pub fn player_has_permission(player: Uuid, node: &str) -> bool {
 pub fn sender_has_permission(sender: Sender, node: &str) -> bool {
     match sender {
         Sender::Player(uuid) => player_has_permission(uuid, node),
-        Sender::Console | Sender::CommandBlock(_, _) | Sender::Entity(_) => true,
+        Sender::Console | Sender::CommandBlock(_, _) | Sender::Entity(_) | _ => true,
     }
 }
 

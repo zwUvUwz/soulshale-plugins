@@ -117,7 +117,7 @@ fn build_root_command(name: &str) -> Cmd {
         .then(Cmd::literal("status").executes(|plugin, _ctx, inv| handle_status(plugin, inv)))
         .then(Cmd::literal("version").executes(|_plugin, _ctx, inv| {
             inv.reply(&Text::plain(format!(
-                "InvRestore v{} (AxInventoryRestore 3.20.0 1:1 native Rust port)",
+                "InvRestore v{} (native Rust Soulshale plugin)",
                 env!("CARGO_PKG_VERSION")
             )))?;
             Ok(1)

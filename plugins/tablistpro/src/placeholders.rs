@@ -226,6 +226,18 @@ impl<'a> ResolveEnv<'a> {
             "date" => Some(self.date_str.to_owned()),
             "time" => Some(self.time_str.to_owned()),
             other => {
+                if let Some(fmt) = other
+                    .strip_prefix("server_time_")
+                    .or_else(|| other.strip_prefix("servertime_"))
+                {
+                    let pattern = fmt.trim();
+                    if !pattern.is_empty() && !pattern.starts_with('<') {
+                        return Some(format_java_time(
+                            pattern,
+                            self.state.config.placeholders.time_offset_hours,
+                        ));
+                    }
+                }
                 if let Some(prop) = other.strip_prefix("tab_") {
                     return self
                         .state
@@ -281,7 +293,7 @@ fn has_placeholder_token(text: &str) -> bool {
             && !token.bytes().any(|b| b.is_ascii_whitespace())
             && token
                 .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b':' | b'.'))
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b':' | b'.' | b'/'))
         {
             return true;
         }
@@ -313,13 +325,35 @@ pub fn format_java_time(java_pattern: &str, offset_hours: i64) -> String {
     now.format(&strftime).to_string()
 }
 
-/// Translates common Java `SimpleDateFormat` tokens (`yyyy`, `YY`, `MMM`, `MM`, `dd`, `HH`,
-/// `hh`, `h`, `mm`, `ss`, `a`) into `chrono` strftime tokens.
+/// Translates common Java `SimpleDateFormat` tokens (`yyyy`, `yy`, `YY`, `MMMM`, `MMM`,
+/// `MM`, `M`, `dd`, `d`, `HH`, `H`, `hh`, `h`, `mm`, `ss`, `a`, and `'literal'` escapes)
+/// into `chrono` strftime tokens.
 pub fn java_pattern_to_strftime(pattern: &str) -> String {
     let mut out = String::with_capacity(pattern.len() + 8);
     let chars: Vec<char> = pattern.chars().collect();
     let mut i = 0usize;
     while i < chars.len() {
+        // Quoted literal text in SimpleDateFormat (`'at'`, `''`).
+        if chars[i] == '\'' {
+            if i + 1 < chars.len() && chars[i + 1] == '\'' {
+                out.push('\'');
+                i += 2;
+                continue;
+            }
+            i += 1;
+            while i < chars.len() && chars[i] != '\'' {
+                if chars[i] == '%' {
+                    out.push_str("%%");
+                } else {
+                    out.push(chars[i]);
+                }
+                i += 1;
+            }
+            if i < chars.len() {
+                i += 1;
+            }
+            continue;
+        }
         let rest = &chars[i..];
         if rest.starts_with(&['y', 'y', 'y', 'y']) || rest.starts_with(&['Y', 'Y', 'Y', 'Y']) {
             out.push_str("%Y");
@@ -327,6 +361,9 @@ pub fn java_pattern_to_strftime(pattern: &str) -> String {
         } else if rest.starts_with(&['y', 'y']) || rest.starts_with(&['Y', 'Y']) {
             out.push_str("%y");
             i += 2;
+        } else if rest.starts_with(&['M', 'M', 'M', 'M']) {
+            out.push_str("%B");
+            i += 4;
         } else if rest.starts_with(&['M', 'M', 'M']) {
             out.push_str("%b");
             i += 3;
@@ -348,6 +385,15 @@ pub fn java_pattern_to_strftime(pattern: &str) -> String {
         } else if rest.starts_with(&['s', 's']) {
             out.push_str("%S");
             i += 2;
+        } else if chars[i] == 'M' && !is_ascii_alpha(chars.get(i.wrapping_sub(1)), i > 0) && !is_ascii_alpha(chars.get(i + 1), true) {
+            out.push_str("%-m");
+            i += 1;
+        } else if chars[i] == 'd' && !is_ascii_alpha(chars.get(i.wrapping_sub(1)), i > 0) && !is_ascii_alpha(chars.get(i + 1), true) {
+            out.push_str("%-d");
+            i += 1;
+        } else if chars[i] == 'H' && !is_ascii_alpha(chars.get(i.wrapping_sub(1)), i > 0) && !is_ascii_alpha(chars.get(i + 1), true) {
+            out.push_str("%-H");
+            i += 1;
         } else if chars[i] == 'h' {
             out.push_str("%-I");
             i += 1;
@@ -370,6 +416,11 @@ pub fn java_pattern_to_strftime(pattern: &str) -> String {
         }
     }
     out
+}
+
+#[inline]
+fn is_ascii_alpha(ch: Option<&char>, valid: bool) -> bool {
+    valid && ch.is_some_and(|c| c.is_ascii_alphabetic())
 }
 
 /// Returns `(used_mb, max_mb, free_mb)` of system memory cleanly without external crates.

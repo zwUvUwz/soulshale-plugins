@@ -11,7 +11,7 @@ use std::thread;
 
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Query, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -68,6 +68,8 @@ pub fn build_router(engine: Arc<PermEngine>) -> Router {
     let state = WebEditorState { engine };
     Router::new()
         .route("/", get(index_handler))
+        .route("/index.html", get(index_handler))
+        .route("/favicon.ico", get(|| async { StatusCode::NO_CONTENT }))
         .route("/health", get(health_handler))
         .route("/api/state", get(state_handler))
         .route("/api/users", get(users_handler))
@@ -120,9 +122,21 @@ pub fn spawn(engine: Arc<PermEngine>, bind: &str) -> Result<WebEditorHandle, Str
     })
 }
 
-async fn index_handler() -> Html<&'static str> {
+async fn index_handler() -> impl IntoResponse {
     let html = std::str::from_utf8(EDITOR_HTML).unwrap_or("<html><body>UTF-8 error</body></html>");
-    Html(html)
+    (
+        [
+            (
+                header::CONTENT_TYPE,
+                HeaderValue::from_static("text/html; charset=utf-8"),
+            ),
+            (
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("no-store, must-revalidate"),
+            ),
+        ],
+        Html(html),
+    )
 }
 
 async fn health_handler(State(state): State<WebEditorState>) -> impl IntoResponse {

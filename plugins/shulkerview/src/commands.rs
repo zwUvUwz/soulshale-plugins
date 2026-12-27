@@ -146,7 +146,7 @@ fn dispatch_command(
             ))
         }
         "version" => bundle.prefixed(&format!(
-            "&fShulkerView &7v&d{} &7(native Rust Soulshale replacement for AxShulkers)",
+            "&fShulkerView &7v&d{} &7(native Rust Soulshale plugin)",
             env!("CARGO_PKG_VERSION")
         )),
         "clearcache" => {

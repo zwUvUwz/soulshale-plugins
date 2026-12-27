@@ -1,6 +1,7 @@
 //! Commands and `gsit.*` permissions for `sitpose`:
-//! `/sit`, `/lay`, `/bellyflop`, `/spin`, `/crawl`, `/sittoggle`, `/crawltoggle`, `/psit`,
-//! and `/gsit <reload|status|version>`.
+//! `/sit` (`/gsit`), `/lay` (`/glay`), `/layback` (`/glayback`), `/bellyflop` (`/gbellyflop`),
+//! `/spin` (`/gspin`), `/crawl` (`/gcrawl`), `/sittoggle`, `/crawltoggle`, `/psit`,
+//! and `/sitpose` (`/sp`, `/gsitreload`, `/gsitrl`) `<reload|status|version>`.
 
 use soulshale_plugin::abi::{BlockPos, Location, Uuid};
 use soulshale_plugin::prelude::*;
@@ -12,51 +13,97 @@ use crate::engine::{PoseKind, SessionKind, StartOutcome, player_world_name};
 use crate::storage::ToggleKind;
 
 /// Permission for `/sit` (`default: true`).
-pub const PERM_SIT: &str = "gsit.sit";
+pub const PERM_SIT: &str = "sitpose.sit";
 /// Permission for right-click sitting on blocks (`default: true`).
-pub const PERM_SIT_CLICK: &str = "gsit.sitclick";
+pub const PERM_SIT_CLICK: &str = "sitpose.sitclick";
+/// Permission for toggling sit click-interactions (`default: true`).
+pub const PERM_SIT_TOGGLE: &str = "sitpose.sittoggle";
 /// Permission for `/lay` (`default: true`).
-pub const PERM_LAY: &str = "gsit.lay";
+pub const PERM_LAY: &str = "sitpose.lay";
+/// Permission for `/layback` (`default: true`).
+pub const PERM_LAYBACK: &str = "sitpose.layback";
 /// Permission for `/bellyflop` (`default: true`).
-pub const PERM_BELLYFLOP: &str = "gsit.bellyflop";
+pub const PERM_BELLYFLOP: &str = "sitpose.bellyflop";
 /// Permission for `/spin` (`default: true`).
-pub const PERM_SPIN: &str = "gsit.spin";
+pub const PERM_SPIN: &str = "sitpose.spin";
 /// Permission for `/crawl` (`default: true`).
-pub const PERM_CRAWL: &str = "gsit.crawl";
+pub const PERM_CRAWL: &str = "sitpose.crawl";
+/// Permission for toggling crawl double-sneak (`default: true`).
+pub const PERM_CRAWL_TOGGLE: &str = "sitpose.crawltoggle";
 /// Permission for `/psit` and clicking players (`default: true`).
-pub const PERM_PLAYER_SIT: &str = "gsit.playersit";
+pub const PERM_PLAYER_SIT: &str = "sitpose.playersit";
+/// Permission for toggling player-sit click-interactions (`default: true`).
+pub const PERM_PLAYER_SIT_TOGGLE: &str = "sitpose.playersittoggle";
 /// Admin wildcard permission (`default: op`).
-pub const PERM_ADMIN: &str = "gsit.admin";
-/// Permission for `/gsit reload` (`default: op`).
-pub const PERM_RELOAD: &str = "gsit.reload";
+pub const PERM_ADMIN: &str = "sitpose.admin";
+/// Permission for `/sitpose reload` / `/gsitreload` (`default: op`).
+pub const PERM_RELOAD: &str = "sitpose.reload";
 
-/// Registers all `gsit.*` permission nodes.
+/// Registers all `sitpose.*` (and legacy `gsit.*` compat) permission nodes.
 pub fn register_permissions(load: &mut Load<SitPose, soulshale_plugin::Concurrent>) -> Result<()> {
     for node in [
         PERM_SIT,
         PERM_SIT_CLICK,
+        PERM_SIT_TOGGLE,
         PERM_LAY,
+        PERM_LAYBACK,
         PERM_BELLYFLOP,
         PERM_SPIN,
         PERM_CRAWL,
+        PERM_CRAWL_TOGGLE,
         PERM_PLAYER_SIT,
+        PERM_PLAYER_SIT_TOGGLE,
+        "gsit.sit",
+        "gsit.sitclick",
+        "gsit.sittoggle",
+        "gsit.lay",
+        "gsit.layback",
+        "gsit.bellyflop",
+        "gsit.spin",
+        "gsit.crawl",
+        "gsit.crawltoggle",
+        "gsit.playersit",
+        "gsit.playersittoggle",
     ] {
         load.permission(node, PermissionDefault::True)?;
     }
-    load.permission(PERM_ADMIN, PermissionDefault::Op)?;
-    load.permission(PERM_RELOAD, PermissionDefault::Op)?;
+    for node in [PERM_ADMIN, PERM_RELOAD, "gsit.admin", "gsit.reload"] {
+        load.permission(node, PermissionDefault::Op)?;
+    }
     Ok(())
 }
 
 type Cmd = Command<SitPose, soulshale_plugin::Concurrent>;
 
-/// Registers all SitPose commands.
+/// Registers all SitPose commands matching GSit 3.5.1 `plugin.yml`.
 pub fn register_commands(load: &mut Load<SitPose, soulshale_plugin::Concurrent>) -> Result<()> {
-    load.command(Cmd::literal("sit").executes(cmd_sit))?;
-    load.command(Cmd::literal("lay").executes(cmd_lay))?;
-    load.command(Cmd::literal("bellyflop").executes(cmd_bellyflop))?;
-    load.command(Cmd::literal("spin").executes(cmd_spin))?;
-    load.command(Cmd::literal("crawl").executes(cmd_crawl))?;
+    for alias in ["sit", "gsit"] {
+        load.command(
+            Cmd::literal(alias)
+                .executes(cmd_sit)
+                .then(Cmd::literal("toggle").executes(cmd_sittoggle))
+                .then(Cmd::literal("playertoggle").executes(cmd_psit_toggle)),
+        )?;
+    }
+    for alias in ["lay", "glay"] {
+        load.command(Cmd::literal(alias).executes(cmd_lay))?;
+    }
+    for alias in ["layback", "glayback"] {
+        load.command(Cmd::literal(alias).executes(cmd_layback))?;
+    }
+    for alias in ["bellyflop", "gbellyflop"] {
+        load.command(Cmd::literal(alias).executes(cmd_bellyflop))?;
+    }
+    for alias in ["spin", "gspin"] {
+        load.command(Cmd::literal(alias).executes(cmd_spin))?;
+    }
+    for alias in ["crawl", "gcrawl"] {
+        load.command(
+            Cmd::literal(alias)
+                .executes(cmd_crawl)
+                .then(Cmd::literal("toggle").executes(cmd_crawltoggle)),
+        )?;
+    }
     load.command(Cmd::literal("sittoggle").executes(cmd_sittoggle))?;
     load.command(Cmd::literal("crawltoggle").executes(cmd_crawltoggle))?;
     load.command(
@@ -69,6 +116,9 @@ pub fn register_commands(load: &mut Load<SitPose, soulshale_plugin::Concurrent>)
                 }),
             ),
     )?;
+    for reload_alias in ["gsitreload", "gsitrl"] {
+        load.command(Cmd::literal(reload_alias).executes(cmd_reload))?;
+    }
     for root in ["sp", "sitpose"] {
         load.command(
             Cmd::literal(root)
@@ -91,11 +141,19 @@ fn require_player(plugin: &SitPose, inv: &Invocation<'_>) -> Result<Option<Uuid>
     }
 }
 
-fn has_perm(player: Uuid, node: &str) -> bool {
+pub(crate) fn has_perm(player: Uuid, node: &str) -> bool {
     let p = Player::new(player);
+    let legacy = node
+        .strip_prefix("sitpose.")
+        .map(|rest| format!("gsit.{rest}"));
     p.has_permission(PERM_ADMIN).unwrap_or(false)
+        || p.has_permission("sitpose.*").unwrap_or(false)
+        || p.has_permission("gsit.admin").unwrap_or(false)
         || p.has_permission("gsit.*").unwrap_or(false)
         || p.has_permission(node).unwrap_or(false)
+        || legacy
+            .as_deref()
+            .is_some_and(|l| p.has_permission(l).unwrap_or(false))
 }
 
 fn cmd_sit(plugin: &SitPose, ctx: &Ctx<'_>, inv: &Invocation<'_>) -> Result<i32> {
@@ -181,6 +239,10 @@ fn cmd_lay(plugin: &SitPose, ctx: &Ctx<'_>, inv: &Invocation<'_>) -> Result<i32>
     start_pose_command(plugin, ctx, inv, PoseKind::Lay, PERM_LAY)
 }
 
+fn cmd_layback(plugin: &SitPose, ctx: &Ctx<'_>, inv: &Invocation<'_>) -> Result<i32> {
+    start_pose_command(plugin, ctx, inv, PoseKind::LayBack, PERM_LAYBACK)
+}
+
 fn cmd_bellyflop(plugin: &SitPose, ctx: &Ctx<'_>, inv: &Invocation<'_>) -> Result<i32> {
     start_pose_command(plugin, ctx, inv, PoseKind::Bellyflop, PERM_BELLYFLOP)
 }
@@ -255,6 +317,9 @@ fn start_pose_command(
         origin,
     ) {
         StartOutcome::Started | StartOutcome::EndedPrevious => {
+            plugin
+                .engine
+                .apply_player_pose(ctx, player, pose.protocol_pose_id());
             if cfg.custom_message {
                 let _ = Player::new(player)
                     .action_bar(Text::legacy(&plugin.engine.msg("action-pose-info")));
@@ -305,6 +370,7 @@ fn cmd_crawl(plugin: &SitPose, ctx: &Ctx<'_>, inv: &Invocation<'_>) -> Result<i3
         origin,
     ) {
         StartOutcome::Started | StartOutcome::EndedPrevious => {
+            plugin.engine.apply_player_pose(ctx, player, 3);
             if cfg.custom_message {
                 let _ = Player::new(player)
                     .action_bar(Text::legacy(&plugin.engine.msg("action-crawl-info")));
@@ -434,7 +500,7 @@ fn cmd_reload(plugin: &SitPose, _ctx: &Ctx<'_>, inv: &Invocation<'_>) -> Result<
 fn send_status(plugin: &SitPose, inv: &Invocation<'_>) -> Result<i32> {
     let stats = plugin.engine.stats();
     let msg = format!(
-        "&7[&6GSit&7]&a Active: &f{} &7(sit: &b{}&7, pose: &b{}&7, crawl: &b{}&7)",
+        "&7[&6SitPose&7]&a Active: &f{} &7(sit: &b{}&7, pose: &b{}&7, crawl: &b{}&7)",
         stats.total, stats.sitting, stats.posing, stats.crawling
     );
     reply_legacy(inv, &msg)?;
@@ -443,7 +509,7 @@ fn send_status(plugin: &SitPose, inv: &Invocation<'_>) -> Result<i32> {
 
 fn cmd_version(plugin: &SitPose, _ctx: &Ctx<'_>, inv: &Invocation<'_>) -> Result<i32> {
     let msg = format!(
-        "&7[&6GSit&7]&a SitPose &f{} &7(GSit 3.5.1 parity, service: &b{}&7)",
+        "&7[&6SitPose&7]&a SitPose &f{} &7(GSit 3.5.1 parity, service: &b{}&7)",
         env!("CARGO_PKG_VERSION"),
         crate::service::SERVICE_SITPOSE_V1
     );

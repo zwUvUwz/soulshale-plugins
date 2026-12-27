@@ -413,6 +413,31 @@ impl AuthStorage {
         Ok(())
     }
 
+    /// Clears an account's password hash and session and sets `requires_registration = 1`
+    /// (1:1 SparkLogin `/sparklogin resetpassword <name>` behavior).
+    pub fn reset_account_for_reregistration(
+        &self,
+        username: &str,
+    ) -> Result<Option<AccountRecord>, AuthGateError> {
+        let found = self.get_by_username(username)?;
+        let Some(record) = found else {
+            return Ok(None);
+        };
+        let conn = self.conn.lock();
+        conn.execute(
+            "UPDATE spark_accounts
+             SET password_hash = '',
+                 session_token = NULL,
+                 session_last = 0,
+                 requires_registration = 1
+             WHERE uuid = ?1",
+            params![record.uuid],
+        )?;
+        drop(conn);
+        self.cache_invalidate_uuid(&record.uuid);
+        Ok(Some(record))
+    }
+
     /// Clears a player's stored session token.
     pub fn clear_session(&self, uuid: StdUuid) -> Result<(), AuthGateError> {
         let uuid_str = uuid.hyphenated().to_string();
