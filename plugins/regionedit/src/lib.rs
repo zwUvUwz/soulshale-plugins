@@ -10,6 +10,7 @@
 //! - Selection wand (`wooden_axe`), navigation wand (`compass`), and `/thru /jumpto /up /ascend /descend /ceil`.
 //! - Versioned C-ABI `regionedit.v1` service exported via `abi_support::service::provide`.
 
+pub mod bulk;
 pub mod clipboard;
 pub mod commands;
 pub mod config;
@@ -21,6 +22,7 @@ pub mod pattern;
 pub mod schematic;
 pub mod service;
 pub mod session;
+pub mod tools;
 
 #[cfg(test)]
 mod tests;

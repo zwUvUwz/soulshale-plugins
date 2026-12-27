@@ -518,3 +518,213 @@ fn rotate_facing(dir: &str, steps: i32) -> &str {
         dir
     }
 }
+
+/// WorldEdit selection geometry mode (`//sel`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SelectionMode {
+    /// Standard axis-aligned box (`pos1`, `pos2`).
+    #[default]
+    Cuboid,
+    /// Expanding bounding box (each `pos2` widens the box).
+    Extend,
+    /// 2D horizontal polygon (`pos1` starts, `pos2` appends vertices) extruded over min..=max Y.
+    Poly,
+    /// Axis-aligned ellipsoid inscribed in `(pos1, pos2)`.
+    Ellipsoid,
+    /// Sphere centered at `pos1` with radius `|pos2 - pos1|`.
+    Sphere,
+    /// Vertical cylinder centered at `pos1` with horizontal radius from `pos2`, spanning `pos1.y..=pos2.y`.
+    Cyl,
+    /// Convex volume over collected vertices (bounding half-space hull test).
+    Convex,
+}
+
+impl SelectionMode {
+    /// Parses a `//sel <mode>` token.
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "cuboid" | "cube" | "box" => Some(Self::Cuboid),
+            "extend" | "ext" => Some(Self::Extend),
+            "poly" | "polygon" | "poly2d" => Some(Self::Poly),
+            "ellipsoid" | "ellipse" => Some(Self::Ellipsoid),
+            "sphere" | "sph" => Some(Self::Sphere),
+            "cyl" | "cylinder" => Some(Self::Cyl),
+            "convex" | "hull" => Some(Self::Convex),
+            _ => None,
+        }
+    }
+
+    /// Canonical display name.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Cuboid => "cuboid",
+            Self::Extend => "extend",
+            Self::Poly => "poly",
+            Self::Ellipsoid => "ellipsoid",
+            Self::Sphere => "sphere",
+            Self::Cyl => "cyl",
+            Self::Convex => "convex",
+        }
+    }
+}
+
+/// Ray-casting + boundary-segment test for a 2D polygon in the XZ plane.
+pub fn point_in_polygon_xz(px: i32, pz: i32, verts: &[Vec3i]) -> bool {
+    if verts.len() < 3 {
+        return false;
+    }
+    let x = f64::from(px);
+    let z = f64::from(pz);
+    let mut inside = false;
+    let mut j = verts.len() - 1;
+    for i in 0..verts.len() {
+        let xi = f64::from(verts[i].x);
+        let zi = f64::from(verts[i].z);
+        let xj = f64::from(verts[j].x);
+        let zj = f64::from(verts[j].z);
+
+        // Include boundary points / vertices.
+        let cross = (x - xi) * (zj - zi) - (z - zi) * (xj - xi);
+        if cross.abs() < 1e-6
+            && x >= xi.min(xj) - 1e-6
+            && x <= xi.max(xj) + 1e-6
+            && z >= zi.min(zj) - 1e-6
+            && z <= zi.max(zj) + 1e-6
+        {
+            return true;
+        }
+
+        let intersect = ((zi > z) != (zj > z))
+            && (x < (xj - xi) * (z - zi) / (zj - zi) + xi);
+        if intersect {
+            inside = !inside;
+        }
+        j = i;
+    }
+    inside
+}
+
+/// Checks whether `pos` lies inside the axis-aligned ellipsoid inscribed in `bounds`.
+pub fn point_in_ellipsoid(pos: Vec3i, bounds: Cuboid) -> bool {
+    let cx = f64::from(bounds.min.x + bounds.max.x) * 0.5;
+    let cy = f64::from(bounds.min.y + bounds.max.y) * 0.5;
+    let cz = f64::from(bounds.min.z + bounds.max.z) * 0.5;
+    let rx = (f64::from(bounds.max.x - bounds.min.x) * 0.5).max(0.5);
+    let ry = (f64::from(bounds.max.y - bounds.min.y) * 0.5).max(0.5);
+    let rz = (f64::from(bounds.max.z - bounds.min.z) * 0.5).max(0.5);
+    let dx = (f64::from(pos.x) - cx) / rx;
+    let dy = (f64::from(pos.y) - cy) / ry;
+    let dz = (f64::from(pos.z) - cz) / rz;
+    dx * dx + dy * dy + dz * dz <= 1.0 + 1e-9
+}
+
+/// Checks whether `pos` lies inside the sphere centered at `center` with radius `|edge - center|`.
+pub fn point_in_sphere(pos: Vec3i, center: Vec3i, edge: Vec3i) -> bool {
+    let rx = f64::from(edge.x - center.x);
+    let ry = f64::from(edge.y - center.y);
+    let rz = f64::from(edge.z - center.z);
+    let r2 = (rx * rx + ry * ry + rz * rz).max(0.25);
+    let dx = f64::from(pos.x - center.x);
+    let dy = f64::from(pos.y - center.y);
+    let dz = f64::from(pos.z - center.z);
+    dx * dx + dy * dy + dz * dz <= r2 + 1e-9
+}
+
+/// Checks whether `pos` lies inside the vertical cylinder centered at `center` reaching `edge`.
+pub fn point_in_cylinder(pos: Vec3i, center: Vec3i, edge: Vec3i) -> bool {
+    let y_lo = center.y.min(edge.y);
+    let y_hi = center.y.max(edge.y);
+    if pos.y < y_lo || pos.y > y_hi {
+        return false;
+    }
+    let rx = f64::from(edge.x - center.x);
+    let rz = f64::from(edge.z - center.z);
+    let r2 = (rx * rx + rz * rz).max(0.25);
+    let dx = f64::from(pos.x - center.x);
+    let dz = f64::from(pos.z - center.z);
+    dx * dx + dz * dz <= r2 + 1e-9
+}
+
+/// Checks whether `pos` lies inside the convex hull of `verts` using exact triangle half-space
+/// testing for coplanar / 3D hulls (falls back to XZ polygon + Y span when < 4 non-coplanar pts).
+pub fn point_in_convex_hull_3d(pos: Vec3i, verts: &[Vec3i]) -> bool {
+    if verts.len() < 3 {
+        return false;
+    }
+    let px = f64::from(pos.x);
+    let py = f64::from(pos.y);
+    let pz = f64::from(pos.z);
+
+    let sub = |a: Vec3i, b: Vec3i| -> [f64; 3] {
+        [
+            f64::from(a.x - b.x),
+            f64::from(a.y - b.y),
+            f64::from(a.z - b.z),
+        ]
+    };
+    let cross = |u: [f64; 3], v: [f64; 3]| -> [f64; 3] {
+        [
+            u[1] * v[2] - u[2] * v[1],
+            u[2] * v[0] - u[0] * v[2],
+            u[0] * v[1] - u[1] * v[0],
+        ]
+    };
+    let dot = |u: [f64; 3], v: [f64; 3]| -> f64 { u[0] * v[0] + u[1] * v[1] + u[2] * v[2] };
+
+    // Centroid strictly inside convex hull.
+    let inv_n = 1.0 / (verts.len() as f64);
+    let centroid = [
+        verts.iter().map(|v| f64::from(v.x)).sum::<f64>() * inv_n,
+        verts.iter().map(|v| f64::from(v.y)).sum::<f64>() * inv_n,
+        verts.iter().map(|v| f64::from(v.z)).sum::<f64>() * inv_n,
+    ];
+
+    let mut found_face = false;
+    let n = verts.len();
+    for i in 0..n {
+        for j in (i + 1)..n {
+            for k in (j + 1)..n {
+                let normal = cross(sub(verts[j], verts[i]), sub(verts[k], verts[i]));
+                let len_sq = dot(normal, normal);
+                if len_sq < 1e-6 {
+                    continue;
+                }
+                let plane_d = dot(normal, [
+                    f64::from(verts[i].x),
+                    f64::from(verts[i].y),
+                    f64::from(verts[i].z),
+                ]);
+                let mut pos_side = false;
+                let mut neg_side = false;
+                for v in verts {
+                    let s = dot(normal, [f64::from(v.x), f64::from(v.y), f64::from(v.z)]) - plane_d;
+                    if s > 1e-6 {
+                        pos_side = true;
+                    } else if s < -1e-6 {
+                        neg_side = true;
+                    }
+                    if pos_side && neg_side {
+                        break;
+                    }
+                }
+                if pos_side && neg_side {
+                    continue; // Interior triangle, not a hull face.
+                }
+                found_face = true;
+                let c_sign = dot(normal, centroid) - plane_d;
+                let p_sign = dot(normal, [px, py, pz]) - plane_d;
+                if c_sign > 1e-6 && p_sign < -1e-6 {
+                    return false;
+                }
+                if c_sign < -1e-6 && p_sign > 1e-6 {
+                    return false;
+                }
+            }
+        }
+    }
+
+    if !found_face {
+        return point_in_polygon_xz(pos.x, pos.z, verts);
+    }
+    true
+}

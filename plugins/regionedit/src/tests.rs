@@ -12,12 +12,16 @@ use rand::rngs::StdRng;
 use soulshale_plugin::abi::{Uuid, status};
 use soulshale_plugin::nbt::{Compound, Nbt};
 
+use crate::bulk::{
+    DiffBuilder, SectionKey, decode_diff_payload, encode_diff_payload, group_edits_by_chunk,
+};
 use crate::clipboard::Clipboard;
 use crate::config::{WorldEditConfig, normalize_id};
-use crate::editor::{check_block_limit, check_disallowed_blocks};
+use crate::editor::{PlannedEdit, check_block_limit, check_disallowed_blocks};
 use crate::geometry::{
-    Cuboid, Direction, Vec3i, cylinder_positions, line_positions, pyramid_positions,
-    rotate_blockstate_props, sphere_positions,
+    Cuboid, Direction, SelectionMode, Vec3i, cylinder_positions, line_positions,
+    point_in_convex_hull_3d, point_in_cylinder, point_in_ellipsoid, point_in_polygon_xz,
+    point_in_sphere, pyramid_positions, rotate_blockstate_props, sphere_positions,
 };
 use crate::pattern::{Mask, Pattern};
 use crate::schematic::{
@@ -28,7 +32,18 @@ use crate::service::{
     ClipboardStatsV1, REGIONEDIT_SERVICE_V1, RegionEditServiceState, RegionEditServiceV1,
     SERVICE_REGIONEDIT_V1, SERVICE_VERSION, SelectionBoxV1, clear_global_state, set_global_state,
 };
-use crate::session::{BlockChange, EditSession, HistoryEntry};
+use crate::session::EditSession;
+use crate::tools::{
+    BrushBinding, BrushKind, SuperPickaxeMode, format_cui_cuboid, parse_brush_args,
+    parse_super_pickaxe_args,
+};
+
+fn single_diff(world: &str, label: &str, x: i32, y: i32, z: i32, old_s: &str, new_s: &str) -> crate::bulk::CompressedDiff {
+    let mut b = DiffBuilder::new();
+    let (key, idx) = SectionKey::from_pos(Vec3i::new(x, y, z));
+    b.record(key, idx as u16, old_s, new_s);
+    b.finish(world.to_owned(), label.to_owned()).expect("non-empty diff")
+}
 
 fn temp_test_dir(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("regionedit_test_{tag}_{}", uuid::Uuid::new_v4()));
@@ -283,17 +298,15 @@ fn undo_redo_history_limit_enforcement() {
 
     for i in 0..5 {
         session.push_history(
-            HistoryEntry {
-                world: "world".to_owned(),
-                label: format!("op-{i}"),
-                changes: vec![BlockChange {
-                    x: i,
-                    y: 64,
-                    z: 0,
-                    old_state: "minecraft:air".to_owned(),
-                    new_state: "minecraft:stone".to_owned(),
-                }],
-            },
+            single_diff(
+                "world",
+                &format!("op-{i}"),
+                i,
+                64,
+                0,
+                "minecraft:air",
+                "minecraft:stone",
+            ),
             max_history,
         );
     }
@@ -323,17 +336,15 @@ fn undo_redo_history_limit_enforcement() {
 
     // Pushing a brand new edit clears redo stack.
     session.push_history(
-        HistoryEntry {
-            world: "world".to_owned(),
-            label: "op-new".to_owned(),
-            changes: vec![BlockChange {
-                x: 9,
-                y: 64,
-                z: 0,
-                old_state: "minecraft:air".to_owned(),
-                new_state: "minecraft:dirt".to_owned(),
-            }],
-        },
+        single_diff(
+            "world",
+            "op-new",
+            9,
+            64,
+            0,
+            "minecraft:air",
+            "minecraft:dirt",
+        ),
         max_history,
     );
     assert!(session.redo_stack.is_empty());
@@ -457,17 +468,7 @@ fn regionedit_v1_abi_layout_and_callbacks() {
         &["minecraft:stone".to_owned(), "minecraft:air".to_owned()],
     ));
     s.push_history(
-        HistoryEntry {
-            world: "world".to_owned(),
-            label: "//set".to_owned(),
-            changes: vec![BlockChange {
-                x: 0,
-                y: 64,
-                z: 0,
-                old_state: "minecraft:air".to_owned(),
-                new_state: "minecraft:stone".to_owned(),
-            }],
-        },
+        single_diff("world", "//set", 0, 64, 0, "minecraft:air", "minecraft:stone"),
         15,
     );
     sessions.insert(std_id, Arc::new(Mutex::new(s)));
@@ -517,4 +518,218 @@ fn regionedit_v1_abi_layout_and_callbacks() {
     assert_eq!(active, 1);
 
     clear_global_state();
+}
+
+#[test]
+fn selection_modes_poly_ellipsoid_sphere_cyl_convex_and_extend() {
+    assert_eq!(SelectionMode::parse("cuboid"), Some(SelectionMode::Cuboid));
+    assert_eq!(SelectionMode::parse("ext"), Some(SelectionMode::Extend));
+    assert_eq!(SelectionMode::parse("poly2d"), Some(SelectionMode::Poly));
+    assert_eq!(SelectionMode::parse("ellipsoid"), Some(SelectionMode::Ellipsoid));
+    assert_eq!(SelectionMode::parse("sph"), Some(SelectionMode::Sphere));
+    assert_eq!(SelectionMode::parse("cylinder"), Some(SelectionMode::Cyl));
+    assert_eq!(SelectionMode::parse("hull"), Some(SelectionMode::Convex));
+    assert_eq!(SelectionMode::parse("bogus"), None);
+
+    // Concave L-shaped polygon in XZ.
+    let poly = vec![
+        Vec3i::new(0, 0, 0),
+        Vec3i::new(10, 0, 0),
+        Vec3i::new(10, 0, 4),
+        Vec3i::new(4, 0, 4),
+        Vec3i::new(4, 0, 10),
+        Vec3i::new(0, 0, 10),
+    ];
+    assert!(point_in_polygon_xz(2, 2, &poly));
+    assert!(point_in_polygon_xz(2, 8, &poly));
+    assert!(point_in_polygon_xz(8, 2, &poly));
+    assert!(point_in_polygon_xz(0, 0, &poly)); // vertex on boundary
+    assert!(point_in_polygon_xz(4, 7, &poly)); // edge on boundary
+    assert!(!point_in_polygon_xz(8, 8, &poly)); // concave cutout
+
+    // Ellipsoid inscribed in [0..10, 0..6, 0..10].
+    let ell_box = Cuboid::from_corners(Vec3i::new(0, 0, 0), Vec3i::new(10, 6, 10));
+    assert!(point_in_ellipsoid(Vec3i::new(5, 3, 5), ell_box));
+    assert!(point_in_ellipsoid(Vec3i::new(10, 3, 5), ell_box));
+    assert!(!point_in_ellipsoid(Vec3i::new(0, 0, 0), ell_box));
+
+    // Sphere centered at (0, 64, 0), radius 5.
+    assert!(point_in_sphere(Vec3i::new(0, 64, 0), Vec3i::new(0, 64, 0), Vec3i::new(5, 64, 0)));
+    assert!(point_in_sphere(Vec3i::new(3, 68, 0), Vec3i::new(0, 64, 0), Vec3i::new(5, 64, 0)));
+    assert!(!point_in_sphere(Vec3i::new(5, 69, 0), Vec3i::new(0, 64, 0), Vec3i::new(5, 64, 0)));
+
+    // Cylinder centered at (0, 64, 0), radius 4, Y in [64..70].
+    assert!(point_in_cylinder(Vec3i::new(4, 67, 0), Vec3i::new(0, 64, 0), Vec3i::new(4, 70, 0)));
+    assert!(!point_in_cylinder(Vec3i::new(0, 71, 0), Vec3i::new(0, 64, 0), Vec3i::new(4, 70, 0)));
+    assert!(!point_in_cylinder(Vec3i::new(4, 67, 4), Vec3i::new(0, 64, 0), Vec3i::new(4, 70, 0)));
+
+    // 3D Convex hull: tetrahedron (0,0,0), (6,0,0), (0,6,0), (0,0,6).
+    let tetra = vec![
+        Vec3i::new(0, 0, 0),
+        Vec3i::new(6, 0, 0),
+        Vec3i::new(0, 6, 0),
+        Vec3i::new(0, 0, 6),
+    ];
+    assert!(point_in_convex_hull_3d(Vec3i::new(1, 1, 1), &tetra));
+    assert!(point_in_convex_hull_3d(Vec3i::new(2, 2, 2), &tetra)); // on face x+y+z=6
+    assert!(!point_in_convex_hull_3d(Vec3i::new(3, 3, 3), &tetra));
+    assert!(!point_in_convex_hull_3d(Vec3i::new(-1, 1, 1), &tetra));
+
+    // EditSession Extend widens box.
+    let mut s = EditSession::new();
+    s.set_selection_mode(SelectionMode::Extend);
+    s.set_pos1("world", Vec3i::new(0, 60, 0));
+    s.set_pos2("world", Vec3i::new(5, 65, 5));
+    let widened = s.set_pos2("world", Vec3i::new(-3, 70, 2)).expect("cuboid");
+    assert_eq!(widened.min, Vec3i::new(-3, 60, 0));
+    assert_eq!(widened.max, Vec3i::new(5, 70, 5));
+
+    // EditSession Poly filters selected_positions through 2D polygon.
+    s.set_selection_mode(SelectionMode::Poly);
+    s.set_pos1("world", Vec3i::new(0, 64, 0));
+    s.set_pos2("world", Vec3i::new(4, 64, 0));
+    s.set_pos2("world", Vec3i::new(0, 64, 4));
+    assert!(s.selection_contains(Vec3i::new(1, 64, 1)));
+    assert!(!s.selection_contains(Vec3i::new(4, 64, 4)));
+    assert_eq!(s.selected_positions().expect("poly").len(), 15); // 5+4+3+2+1
+
+    // EditSession Convex filters through 3D hull.
+    s.set_selection_mode(SelectionMode::Convex);
+    s.set_pos1("world", Vec3i::new(0, 0, 0));
+    s.set_pos2("world", Vec3i::new(4, 0, 0));
+    s.set_pos2("world", Vec3i::new(0, 4, 0));
+    s.set_pos2("world", Vec3i::new(0, 0, 4));
+    assert!(s.selection_contains(Vec3i::new(1, 1, 1)));
+    assert!(!s.selection_contains(Vec3i::new(3, 3, 3)));
+}
+
+#[test]
+fn bulk_diff_negative_coords_and_one_million_blocks_compression() {
+    // Negative Euclidean division / remainder indexing check.
+    let (neg_key, neg_idx) = SectionKey::from_pos(Vec3i::new(-1, -64, -17));
+    assert_eq!(neg_key, SectionKey { cx: -1, cz: -2, sy: -4 });
+    // lx = 15, ly = 0, lz = 15 -> (0 << 8) | (15 << 4) | 15 = 255
+    assert_eq!(neg_idx, 255);
+
+    let grouped = group_edits_by_chunk(vec![
+        PlannedEdit {
+            pos: Vec3i::new(-1, -64, -17),
+            state: "minecraft:stone".to_owned(),
+        },
+        PlannedEdit {
+            pos: Vec3i::new(0, 0, 0),
+            state: "minecraft:dirt".to_owned(),
+        },
+    ]);
+    assert_eq!(grouped.len(), 2);
+    assert_eq!(grouped[&(-1, -2)][&-4][0].0, 255);
+    assert_eq!(grouped[&(0, 0)][&0][0].0, 0);
+
+    // Build and roundtrip a 1,000,000-block edit (100 x 100 x 100) using palette + gzip.
+    let mut builder = DiffBuilder::new();
+    for y in 0..100 {
+        for z in 0..100 {
+            for x in 0..100 {
+                let (key, idx) = SectionKey::from_pos(Vec3i::new(x, y, z));
+                let new_st = if (x + y + z) % 2 == 0 {
+                    "minecraft:stone"
+                } else {
+                    "minecraft:cobblestone"
+                };
+                builder.record(key, idx as u16, "minecraft:air", new_st);
+            }
+        }
+    }
+    assert_eq!(builder.changed_blocks(), 1_000_000);
+    let diff = builder
+        .finish("world".to_owned(), "//set".to_owned())
+        .expect("compressed diff");
+    assert_eq!(diff.changed_blocks, 1_000_000);
+    // 100x100x100 spans 7*7*7 = 343 sections.
+    assert_eq!(diff.section_count, 343);
+    // Naive Vec<BlockChange> would be ~72+ MiB of heap Strings/structs; gzipped palette diff should be < 2 MiB.
+    assert!(
+        diff.gzip_payload.len() < 2 * 1024 * 1024,
+        "compressed payload unexpectedly large: {} bytes",
+        diff.gzip_payload.len()
+    );
+    eprintln!(
+        "[regionedit bench] 1,000,000-block diff: {} sections, gzip={} bytes ({:.2} B/block)",
+        diff.section_count,
+        diff.gzip_payload.len(),
+        diff.gzip_payload.len() as f64 / 1_000_000.0
+    );
+
+    let decoded = decode_diff_payload(&diff.gzip_payload).expect("decode gzip diff");
+    assert_eq!(decoded.palette.len(), 3);
+    assert_eq!(decoded.sections.len(), 343);
+    let total_decoded: usize = decoded.sections.iter().map(|s| s.changes.len()).sum();
+    assert_eq!(total_decoded, 1_000_000);
+
+    // Spot-check roundtrip of encode -> decode on a mixed multi-state section.
+    let mut small = DiffBuilder::new();
+    let (k, i0) = SectionKey::from_pos(Vec3i::new(1, 64, 2));
+    small.record(k, i0 as u16, "minecraft:oak_log[axis=y]", "minecraft:glass");
+    let small_diff = small.finish("world".to_owned(), "//replace".to_owned()).expect("diff");
+    let reencoded = encode_diff_payload(&decode_diff_payload(&small_diff.gzip_payload).expect("dec"));
+    let redecoded = decode_diff_payload(&reencoded).expect("redec");
+    assert_eq!(redecoded.palette, vec!["minecraft:oak_log[axis=y]", "minecraft:glass"]);
+    assert_eq!(redecoded.sections[0].changes, vec![(i0 as u16, 0, 1)]);
+}
+
+#[test]
+fn brush_super_pickaxe_and_cui_helpers() {
+    let sph = parse_brush_args("sphere -h stone,cobblestone 9", 5).expect("sphere brush");
+    assert_eq!(
+        sph,
+        Some(BrushKind::Sphere {
+            pattern: "stone,cobblestone".to_owned(),
+            radius: 5, // clamped to max_radius
+            hollow: true,
+        })
+    );
+    let mut binding = BrushBinding {
+        kind: sph.expect("some"),
+        mask: None,
+    };
+    assert_eq!(binding.radius(), 5);
+    assert!(binding.set_radius(3));
+    assert_eq!(binding.radius(), 3);
+    assert!(binding.set_pattern("50%glass,50%air".to_owned()));
+
+    let cyl = parse_brush_args("cyl oak_planks 4 7", 6).expect("cyl brush");
+    assert_eq!(
+        cyl,
+        Some(BrushKind::Cylinder {
+            pattern: "oak_planks".to_owned(),
+            radius: 4,
+            height: 7,
+            hollow: false,
+        })
+    );
+    let smooth = parse_brush_args("smooth 4 9", 6).expect("smooth");
+    assert_eq!(smooth, Some(BrushKind::Smooth { radius: 4, iterations: 5 }));
+    let cb_br = parse_brush_args("clipboard -a", 5).expect("clipboard");
+    assert_eq!(cb_br, Some(BrushKind::Clipboard { skip_air: true }));
+    assert_eq!(parse_brush_args("none", 5).expect("unbind"), None);
+    assert!(parse_brush_args("invalid", 5).is_err());
+
+    assert_eq!(parse_super_pickaxe_args("single", 5).expect("single"), SuperPickaxeMode::Single);
+    assert_eq!(parse_super_pickaxe_args("area 10", 5).expect("area"), SuperPickaxeMode::Area(5));
+    assert_eq!(
+        parse_super_pickaxe_args("recursive 3", 5).expect("recursive"),
+        SuperPickaxeMode::Recursive(3)
+    );
+    assert_eq!(parse_super_pickaxe_args("off", 5).expect("off"), SuperPickaxeMode::Off);
+    assert!(parse_super_pickaxe_args("bogus", 5).is_err());
+
+    let frames = format_cui_cuboid(Some(Vec3i::new(1, 64, -2)), Some(Vec3i::new(5, 70, 8)));
+    assert_eq!(
+        frames,
+        vec![
+            "s|cuboid".to_owned(),
+            "p|0|1|64|-2|0".to_owned(),
+            "p|1|5|70|8|0".to_owned(),
+        ]
+    );
 }

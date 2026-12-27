@@ -19,11 +19,14 @@ use crate::editor::{
     dispatch_history_replay, send_player_msg, to_block_pos, to_vec3i,
 };
 use crate::geometry::{
-    Cuboid, Direction, Vec3i, cylinder_positions, line_positions, pyramid_positions,
-    sphere_positions,
+    Cuboid, Direction, SelectionMode, Vec3i, cylinder_positions, line_positions,
+    pyramid_positions, sphere_positions,
 };
 use crate::pattern::{Mask, Pattern, is_air_id, is_solid_id};
 use crate::schematic::{delete_schematic, list_schematics, load_schematic, save_schematic};
+use crate::tools::{
+    BrushBinding, parse_brush_args, parse_super_pickaxe_args, send_cui_cuboid,
+};
 
 /// Permission: selection wand (`//wand`, left/right click).
 pub const PERM_WAND: &str = "regionedit.wand";
@@ -87,14 +90,25 @@ pub fn register_commands(load: &mut Load<RegionEdit, soulshale_plugin::Concurren
     register_opt_args(load, "/hpos2", PERM_SELECTION_ALL, |p, c, i, _| {
         cmd_hpos(p, c, i, false)
     })?;
-    register_opt_args(load, "/sel", PERM_SELECTION_ALL, cmd_desel)?;
+    register_opt_args(load, "/sel", PERM_SELECTION_ALL, cmd_sel)?;
     register_opt_args(load, "/desel", PERM_SELECTION_ALL, cmd_desel)?;
+    register_opt_args(load, "/fast", PERM_REGION_ALL, cmd_fast)?;
+    register_opt_args(load, "/setbiome", PERM_REGION_ALL, cmd_setbiome)?;
+    register_opt_args(load, "/br", PERM_REGION_ALL, cmd_brush)?;
+    register_opt_args(load, "/brush", PERM_REGION_ALL, cmd_brush)?;
+    register_opt_args(load, "/mask", PERM_REGION_ALL, cmd_mask)?;
+    register_opt_args(load, "/mat", PERM_REGION_ALL, cmd_mat)?;
+    register_opt_args(load, "/material", PERM_REGION_ALL, cmd_mat)?;
+    register_opt_args(load, "/size", PERM_SELECTION_ALL, cmd_size_or_brush)?;
+    register_opt_args(load, "/sp", PERM_REGION_ALL, cmd_super_pickaxe)?;
+    register_opt_args(load, "/superpickaxe", PERM_REGION_ALL, cmd_super_pickaxe)?;
+    register_opt_args(load, "/regen", PERM_REGION_ALL, cmd_regen)?;
+    register_opt_args(load, "/cui", PERM_SELECTION_ALL, cmd_cui)?;
     register_opt_args(load, "/expand", PERM_SELECTION_ALL, cmd_expand)?;
     register_opt_args(load, "/contract", PERM_SELECTION_ALL, cmd_contract)?;
     register_opt_args(load, "/shift", PERM_SELECTION_ALL, cmd_shift)?;
     register_opt_args(load, "/outset", PERM_SELECTION_ALL, cmd_outset)?;
     register_opt_args(load, "/inset", PERM_SELECTION_ALL, cmd_inset)?;
-    register_opt_args(load, "/size", PERM_SELECTION_ALL, cmd_size)?;
     register_opt_args(load, "/count", PERM_SELECTION_ALL, cmd_count)?;
     register_opt_args(load, "/distr", PERM_SELECTION_ALL, cmd_distr)?;
 
@@ -319,6 +333,24 @@ fn require_selection(
     Some((world_name, cuboid))
 }
 
+fn require_selection_positions(
+    plugin: &RegionEdit,
+    inv: &Invocation<'_>,
+    pc: &PlayerContext,
+) -> Option<(String, Vec<Vec3i>)> {
+    let session = plugin.session(pc.std_id);
+    let guard = session.lock();
+    let Some(positions) = guard.selected_positions() else {
+        let _ = reply(inv, &plugin.i18n.raw("errors.no_selection"));
+        return None;
+    };
+    let world_name = guard
+        .world
+        .clone()
+        .unwrap_or_else(|| pc.world_name.clone());
+    Some((world_name, positions))
+}
+
 /// Computes unit forward look vector from Minecraft yaw/pitch degrees.
 pub fn look_vector(yaw_deg: f32, pitch_deg: f32) -> Vec3 {
     let yaw = f64::from(yaw_deg).to_radians();
@@ -433,12 +465,16 @@ fn cmd_pos(
     };
 
     let session = plugin.session(pc.std_id);
-    let mut guard = session.lock();
-    let maybe_box = if first {
-        guard.set_pos1(&pc.world_name, target)
-    } else {
-        guard.set_pos2(&pc.world_name, target)
+    let (maybe_box, cui_on, p1, p2) = {
+        let mut guard = session.lock();
+        let b = if first {
+            guard.set_pos1(&pc.world_name, target)
+        } else {
+            guard.set_pos2(&pc.world_name, target)
+        };
+        (b, guard.cui_enabled, guard.pos1, guard.pos2)
     };
+    send_cui_cuboid(pc.raw, cui_on, p1, p2);
     let label = plugin
         .i18n
         .raw(if first { "cmd.pos.first" } else { "cmd.pos.second" });
@@ -495,12 +531,16 @@ fn cmd_hpos(
     }
     let pos = to_vec3i(hit.block);
     let session = plugin.session(pc.std_id);
-    let mut guard = session.lock();
-    let maybe_box = if first {
-        guard.set_pos1(&pc.world_name, pos)
-    } else {
-        guard.set_pos2(&pc.world_name, pos)
+    let (maybe_box, cui_on, p1, p2) = {
+        let mut guard = session.lock();
+        let b = if first {
+            guard.set_pos1(&pc.world_name, pos)
+        } else {
+            guard.set_pos2(&pc.world_name, pos)
+        };
+        (b, guard.cui_enabled, guard.pos1, guard.pos2)
     };
+    send_cui_cuboid(pc.raw, cui_on, p1, p2);
     let label = plugin
         .i18n
         .raw(if first { "cmd.pos.first" } else { "cmd.pos.second" });
@@ -807,7 +847,15 @@ fn cmd_count(
     };
     let w = ctx.world(pc.world_handle);
     let states = read_box_states(&w, cuboid)?;
-    let matched = states.iter().filter(|s| mask.matches(s)).count().to_string();
+    let session_arc = plugin.session(pc.std_id);
+    let session = session_arc.lock();
+    let matched = cuboid
+        .iter_blocks()
+        .zip(states.iter())
+        .filter(|(pos, s)| session.selection_contains(*pos) && mask.matches(s))
+        .count()
+        .to_string();
+    drop(session);
     reply(
         inv,
         &plugin.i18n.get("cmd.count.done", &[("count", &matched)]),
@@ -829,15 +877,22 @@ fn cmd_distr(
     };
     let w = ctx.world(pc.world_handle);
     let states = read_box_states(&w, cuboid)?;
-    let total = states.len().max(1);
+    let session_arc = plugin.session(pc.std_id);
+    let session = session_arc.lock();
+    let mut selected_total = 0usize;
     let mut counts: BTreeMap<String, usize> = BTreeMap::new();
-    for st in &states {
-        *counts.entry(base_block_id(st).to_owned()).or_insert(0) += 1;
+    for (pos, st) in cuboid.iter_blocks().zip(states.iter()) {
+        if session.selection_contains(pos) {
+            selected_total += 1;
+            *counts.entry(base_block_id(st).to_owned()).or_insert(0) += 1;
+        }
     }
+    drop(session);
+    let total = selected_total.max(1);
     let mut sorted: Vec<(String, usize)> = counts.into_iter().collect();
     sorted.sort_by_key(|a| std::cmp::Reverse(a.1));
 
-    let total_s = states.len().to_string();
+    let total_s = selected_total.to_string();
     reply(
         inv,
         &plugin.i18n.get("cmd.distr.header", &[("total", &total_s)]),
@@ -932,14 +987,13 @@ fn cmd_set(
     let Some(pc) = require_player(plugin, inv) else {
         return Ok(0);
     };
-    let Some((world_name, cuboid)) = require_selection(plugin, inv, &pc) else {
+    let Some((world_name, positions)) = require_selection_positions(plugin, inv, &pc) else {
         return Ok(0);
     };
     if args.trim().is_empty() {
         reply(inv, &plugin.i18n.raw("cmd.set.usage"))?;
         return Ok(0);
     }
-    let positions: Vec<Vec3i> = cuboid.iter_blocks().collect();
     apply_pattern_positions(plugin, inv, &pc, world_name, positions, args.trim(), "//set")
 }
 
@@ -974,11 +1028,16 @@ fn cmd_replace(
     };
     let w = ctx.world(pc.world_handle);
     let states = read_box_states(&w, cuboid)?;
+    let session_arc = plugin.session(pc.std_id);
+    let session = session_arc.lock();
     let positions: Vec<Vec3i> = cuboid
         .iter_blocks()
         .zip(states.iter())
-        .filter_map(|(pos, st)| mask.matches(st).then_some(pos))
+        .filter_map(|(pos, st)| {
+            (session.selection_contains(pos) && mask.matches(st)).then_some(pos)
+        })
         .collect();
+    drop(session);
     apply_pattern_positions(plugin, inv, &pc, world_name, positions, pattern_str, "//replace")
 }
 
@@ -1646,7 +1705,11 @@ fn cmd_copy_or_cut(
     let vol_s = vol.to_string();
     if is_cut {
         let pat_str = leave_pattern.as_deref().unwrap_or("minecraft:air");
-        let positions: Vec<Vec3i> = cuboid.iter_blocks().collect();
+        let positions = plugin
+            .session(pc.std_id)
+            .lock()
+            .selected_positions()
+            .unwrap_or_else(|| cuboid.iter_blocks().collect());
         apply_pattern_positions(plugin, inv, &pc, world_name, positions, pat_str, "//cut")?;
         reply(inv, &plugin.i18n.get("cmd.cut.done", &[("vol", &vol_s)]))?;
     } else {
@@ -1829,10 +1892,8 @@ fn cmd_undo_redo(
 
     for entry in entries {
         let world = World::find(&entry.world).unwrap_or(World(pc.world_handle));
-        let replay_changes = entry.changes.clone();
-        let label = entry.label.clone();
-
-        {
+        let replay_entry = entry.clone();
+        let fast_mode = {
             let session = plugin.session(pc.std_id);
             let mut guard = session.lock();
             if is_undo {
@@ -1840,15 +1901,16 @@ fn cmd_undo_redo(
             } else {
                 guard.restore_undo(entry, max_history);
             }
-        }
+            guard.fast_mode
+        };
 
         let _ = dispatch_history_replay(
             world,
             Some(pc.raw),
-            replay_changes,
+            replay_entry,
             is_undo,
             rt.plugin_cfg.blocks_per_tick,
-            &label,
+            fast_mode,
         );
     }
     Ok(1)
@@ -2641,4 +2703,367 @@ fn cmd_overlay(
         }
     }
     apply_pattern_positions(plugin, inv, &pc, world_name, positions, pat, "//overlay")
+}
+
+// ============================================================================
+// Selection Modes, Fast Mode, Biomes, Brushes, Super-Pickaxe, Regen & CUI
+// ============================================================================
+
+fn cmd_sel(
+    plugin: &RegionEdit,
+    _ctx: &Ctx<'_>,
+    inv: &Invocation<'_>,
+    args: &str,
+) -> Result<i32> {
+    let Some(pc) = require_player(plugin, inv) else {
+        return Ok(0);
+    };
+    let trimmed = args.trim();
+    if trimmed.is_empty() {
+        plugin.session(pc.std_id).lock().clear_selection();
+        reply(inv, &plugin.i18n.raw("cmd.desel.done"))?;
+        return Ok(1);
+    }
+    let Some(mode) = SelectionMode::parse(trimmed) else {
+        reply(
+            inv,
+            &format!(
+                "&dRegionEdit &c- Unknown selection mode '{trimmed}' (cuboid|extend|poly|ellipsoid|sphere|cyl|convex)."
+            ),
+        )?;
+        return Ok(0);
+    };
+    let session = plugin.session(pc.std_id);
+    session.lock().set_selection_mode(mode);
+    reply(
+        inv,
+        &format!("&dRegionEdit &f- Selection mode set to &a{}&f.", mode.name()),
+    )?;
+    Ok(1)
+}
+
+fn cmd_fast(
+    plugin: &RegionEdit,
+    _ctx: &Ctx<'_>,
+    inv: &Invocation<'_>,
+    args: &str,
+) -> Result<i32> {
+    let Some(pc) = require_player(plugin, inv) else {
+        return Ok(0);
+    };
+    let session = plugin.session(pc.std_id);
+    let mut g = session.lock();
+    let next = match args.trim().to_ascii_lowercase().as_str() {
+        "on" | "true" | "1" => true,
+        "off" | "false" | "0" => false,
+        _ => !g.fast_mode,
+    };
+    g.fast_mode = next;
+    let label = if next {
+        "&aON (FAWE section batch, no neighbour updates)"
+    } else {
+        "&eOFF (Vanilla block updates enabled)"
+    };
+    reply(inv, &format!("&dRegionEdit &f- Fast mode: {label}&f."))?;
+    Ok(1)
+}
+
+fn cmd_setbiome(
+    plugin: &RegionEdit,
+    _ctx: &Ctx<'_>,
+    inv: &Invocation<'_>,
+    args: &str,
+) -> Result<i32> {
+    let Some(pc) = require_player(plugin, inv) else {
+        return Ok(0);
+    };
+    let Some((_, cuboid)) = require_selection(plugin, inv, &pc) else {
+        return Ok(0);
+    };
+    let raw_biome = args.trim();
+    if raw_biome.is_empty() {
+        reply(inv, "&dRegionEdit &c- Usage: //setbiome <biome>")?;
+        return Ok(0);
+    }
+    let biome_key = if raw_biome.contains(':') {
+        raw_biome.to_ascii_lowercase()
+    } else {
+        format!("minecraft:{}", raw_biome.to_ascii_lowercase())
+    };
+    let key = match Key::of(&biome_key) {
+        Ok(k) => k,
+        Err(e) => {
+            reply(
+                inv,
+                &format!("&dRegionEdit &c- Invalid biome key '{biome_key}': {e}"),
+            )?;
+            return Ok(0);
+        }
+    };
+    let area = BlockBox {
+        min: to_block_pos(cuboid.min),
+        max: to_block_pos(cuboid.max),
+    };
+    let world_h = pc.world_handle;
+    let p_raw = pc.raw;
+    let biome_name = biome_key.clone();
+    let _ = scheduler::run_on(Owner::World(world_h), 0, move |wctx| {
+        let w = wctx.world(world_h);
+        let min_cx = area.min.x.div_euclid(16);
+        let max_cx = area.max.x.div_euclid(16);
+        let min_cz = area.min.z.div_euclid(16);
+        let max_cz = area.max.z.div_euclid(16);
+        for cx in min_cx..=max_cx {
+            for cz in min_cz..=max_cz {
+                let _ = soulshale_plugin::raw::chunks::load(wctx, world_h, cx, cz);
+            }
+        }
+        match w.set_biome(area, key) {
+            Ok(()) => send_player_msg(
+                p_raw,
+                &format!("&dRegionEdit &f- Biome set to &a{biome_name}&f."),
+            ),
+            Err(e) => send_player_msg(
+                p_raw,
+                &format!("&dRegionEdit &c- Failed to set biome '{biome_name}': {e}"),
+            ),
+        }
+        Ok(())
+    });
+    Ok(1)
+}
+
+fn held_item_id(ctx: &Ctx<'_>, player: Uuid) -> Option<String> {
+    let stack = ctx.player(player).slot("weapon.mainhand").ok()?;
+    if stack.is_empty() {
+        return None;
+    }
+    let name = stack.kind().ok()?.name().ok()?;
+    Some(crate::config::normalize_id(&name))
+}
+
+fn cmd_brush(
+    plugin: &RegionEdit,
+    ctx: &Ctx<'_>,
+    inv: &Invocation<'_>,
+    args: &str,
+) -> Result<i32> {
+    let Some(pc) = require_player(plugin, inv) else {
+        return Ok(0);
+    };
+    let Some(item_id) = held_item_id(ctx, pc.raw) else {
+        reply(inv, "&dRegionEdit &c- Hold a tool item in your main hand to bind a brush.")?;
+        return Ok(0);
+    };
+    let rt = plugin.runtime();
+    let max_r = if has_admin_bypass(inv) {
+        32
+    } else {
+        rt.config.limits.max_brush_radius
+    };
+    match parse_brush_args(args, max_r) {
+        Ok(None) => {
+            plugin.session(pc.std_id).lock().brushes.remove(&item_id);
+            reply(inv, &format!("&dRegionEdit &f- Unbound brush from &7{item_id}&f."))?;
+            Ok(1)
+        }
+        Ok(Some(kind)) => {
+            let desc = format!("{kind:?}");
+            plugin
+                .session(pc.std_id)
+                .lock()
+                .brushes
+                .insert(item_id.clone(), BrushBinding { kind, mask: None });
+            reply(
+                inv,
+                &format!("&dRegionEdit &f- Bound brush &a{desc}&f to &7{item_id}&f."),
+            )?;
+            Ok(1)
+        }
+        Err(e) => {
+            reply(inv, &format!("&dRegionEdit &c- {e}"))?;
+            Ok(0)
+        }
+    }
+}
+
+fn cmd_mask(
+    plugin: &RegionEdit,
+    ctx: &Ctx<'_>,
+    inv: &Invocation<'_>,
+    args: &str,
+) -> Result<i32> {
+    let Some(pc) = require_player(plugin, inv) else {
+        return Ok(0);
+    };
+    let Some(item_id) = held_item_id(ctx, pc.raw) else {
+        reply(inv, "&dRegionEdit &c- Hold your brush item to set a mask.")?;
+        return Ok(0);
+    };
+    let trimmed = args.trim();
+    let session = plugin.session(pc.std_id);
+    let mut g = session.lock();
+    let Some(binding) = g.brushes.get_mut(&item_id) else {
+        reply(inv, "&dRegionEdit &c- No brush bound to the held item (use //br first).")?;
+        return Ok(0);
+    };
+    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("clear") || trimmed.eq_ignore_ascii_case("none") {
+        binding.mask = None;
+        reply(inv, "&dRegionEdit &f- Brush mask cleared.")?;
+        return Ok(1);
+    }
+    if let Err(e) = Mask::parse(trimmed) {
+        reply(inv, &format!("&dRegionEdit &c- {e}"))?;
+        return Ok(0);
+    }
+    binding.mask = Some(trimmed.to_owned());
+    reply(inv, &format!("&dRegionEdit &f- Brush mask set to &a{trimmed}&f."))?;
+    Ok(1)
+}
+
+fn cmd_mat(
+    plugin: &RegionEdit,
+    ctx: &Ctx<'_>,
+    inv: &Invocation<'_>,
+    args: &str,
+) -> Result<i32> {
+    let Some(pc) = require_player(plugin, inv) else {
+        return Ok(0);
+    };
+    let trimmed = args.trim();
+    if trimmed.is_empty() {
+        reply(inv, "&dRegionEdit &c- Usage: //mat <pattern>")?;
+        return Ok(0);
+    }
+    if let Err(e) = Pattern::parse(trimmed) {
+        reply(inv, &format!("&dRegionEdit &c- {e}"))?;
+        return Ok(0);
+    }
+    let Some(item_id) = held_item_id(ctx, pc.raw) else {
+        reply(inv, "&dRegionEdit &c- Hold your brush item.")?;
+        return Ok(0);
+    };
+    let session = plugin.session(pc.std_id);
+    let mut g = session.lock();
+    let Some(binding) = g.brushes.get_mut(&item_id) else {
+        reply(inv, "&dRegionEdit &c- No brush bound to the held item.")?;
+        return Ok(0);
+    };
+    if binding.set_pattern(trimmed.to_owned()) {
+        reply(inv, &format!("&dRegionEdit &f- Brush pattern set to &a{trimmed}&f."))?;
+        Ok(1)
+    } else {
+        reply(inv, "&dRegionEdit &c- This brush does not take a block pattern.")?;
+        Ok(0)
+    }
+}
+
+fn cmd_size_or_brush(
+    plugin: &RegionEdit,
+    ctx: &Ctx<'_>,
+    inv: &Invocation<'_>,
+    args: &str,
+) -> Result<i32> {
+    let trimmed = args.trim();
+    if trimmed.is_empty() {
+        return cmd_size(plugin, ctx, inv, args);
+    }
+    let Some(pc) = require_player(plugin, inv) else {
+        return Ok(0);
+    };
+    let Ok(next_r) = trimmed.parse::<i32>() else {
+        return cmd_size(plugin, ctx, inv, args);
+    };
+    let rt = plugin.runtime();
+    let max_r = if has_admin_bypass(inv) {
+        32
+    } else {
+        rt.config.limits.max_brush_radius
+    };
+    let clamped = next_r.clamp(1, max_r.max(1));
+    let Some(item_id) = held_item_id(ctx, pc.raw) else {
+        return cmd_size(plugin, ctx, inv, args);
+    };
+    let session = plugin.session(pc.std_id);
+    let mut g = session.lock();
+    if let Some(binding) = g.brushes.get_mut(&item_id)
+        && binding.set_radius(clamped)
+    {
+        reply(inv, &format!("&dRegionEdit &f- Brush radius set to &a{clamped}&f."))?;
+        return Ok(1);
+    }
+    drop(g);
+    cmd_size(plugin, ctx, inv, args)
+}
+
+fn cmd_super_pickaxe(
+    plugin: &RegionEdit,
+    _ctx: &Ctx<'_>,
+    inv: &Invocation<'_>,
+    args: &str,
+) -> Result<i32> {
+    let Some(pc) = require_player(plugin, inv) else {
+        return Ok(0);
+    };
+    let rt = plugin.runtime();
+    let max_sz = if has_admin_bypass(inv) {
+        16
+    } else {
+        rt.config.limits.max_super_pickaxe_size
+    };
+    match parse_super_pickaxe_args(args, max_sz) {
+        Ok(mode) => {
+            plugin.session(pc.std_id).lock().super_pickaxe = mode;
+            reply(inv, &format!("&dRegionEdit &f- Super-pickaxe mode: &a{mode:?}&f."))?;
+            Ok(1)
+        }
+        Err(e) => {
+            reply(inv, &format!("&dRegionEdit &c- {e}"))?;
+            Ok(0)
+        }
+    }
+}
+
+fn cmd_regen(
+    _plugin: &RegionEdit,
+    _ctx: &Ctx<'_>,
+    inv: &Invocation<'_>,
+    _args: &str,
+) -> Result<i32> {
+    // Honest ABI check: `soulshale.chunks` (v1.13) exposes read/write/capture/request/unload/refresh,
+    // but has NO chunk re-generation API from world seed (cannot wipe+regen an existing chunk).
+    reply(
+        inv,
+        "&dRegionEdit &e- //regen is not supported yet: Soulshale ABI `soulshale.chunks` (1.13) does not expose chunk regeneration from seed.",
+    )?;
+    Ok(0)
+}
+
+fn cmd_cui(
+    plugin: &RegionEdit,
+    _ctx: &Ctx<'_>,
+    inv: &Invocation<'_>,
+    args: &str,
+) -> Result<i32> {
+    let Some(pc) = require_player(plugin, inv) else {
+        return Ok(0);
+    };
+    let session = plugin.session(pc.std_id);
+    let (enabled, p1, p2) = {
+        let mut g = session.lock();
+        g.cui_enabled = match args.trim().to_ascii_lowercase().as_str() {
+            "on" | "true" => true,
+            "off" | "false" => false,
+            _ => !g.cui_enabled,
+        };
+        (g.cui_enabled, g.pos1, g.pos2)
+    };
+    if enabled {
+        let _ = Player::new(pc.raw).plugin_message("minecraft:register", b"worldedit:cui");
+        send_cui_cuboid(pc.raw, true, p1, p2);
+        reply(inv, "&dRegionEdit &f- WorldEdit CUI (&7worldedit:cui&f): &aON&f.")?;
+    } else {
+        reply(inv, "&dRegionEdit &f- WorldEdit CUI: &cOFF&f.")?;
+    }
+    Ok(1)
 }
