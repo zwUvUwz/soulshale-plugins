@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::time::Instant;
 
 use parking_lot::RwLock;
@@ -92,6 +92,41 @@ struct Registry {
     timers: Vec<(Arc<LoadedScript>, u64, String)>,
 }
 
+/// Bit positions for known script events in [`ScriptManager::event_mask`].
+#[inline]
+fn event_bit(name: &str) -> Option<u32> {
+    Some(match name {
+        "join" => 1 << 0,
+        "quit" => 1 << 1,
+        "chat" => 1 << 2,
+        "command" => 1 << 3,
+        "block_break" => 1 << 4,
+        "block_place" => 1 << 5,
+        "interact" => 1 << 6,
+        "interact_entity" => 1 << 7,
+        "damage" => 1 << 8,
+        "death" => 1 << 9,
+        "respawn" => 1 << 10,
+        "move" => 1 << 11,
+        "sneak" => 1 << 12,
+        "entity_spawn" => 1 << 13,
+        "tick" => 1 << 14,
+        _ => return None,
+    })
+}
+
+fn compute_event_mask(reg: &Registry) -> u32 {
+    let mut mask = 0u32;
+    for (name, handlers) in &reg.events {
+        if !handlers.is_empty()
+            && let Some(bit) = event_bit(name)
+        {
+            mask |= bit;
+        }
+    }
+    mask
+}
+
 /// Thread-safe Rhai script manager handling discovery, hot-reload, dispatch, and persistence.
 #[derive(Debug)]
 pub struct ScriptManager {
@@ -100,6 +135,8 @@ pub struct ScriptManager {
     host: Arc<dyn HostBridge>,
     vars: Arc<VarStore>,
     registry: RwLock<Registry>,
+    event_mask: AtomicU32,
+    has_timers: AtomicBool,
     tick_counter: AtomicU64,
 }
 
@@ -119,6 +156,8 @@ impl ScriptManager {
             host,
             vars,
             registry: RwLock::new(Registry::default()),
+            event_mask: AtomicU32::new(0),
+            has_timers: AtomicBool::new(false),
             tick_counter: AtomicU64::new(0),
         })
     }
@@ -209,6 +248,7 @@ impl ScriptManager {
             }
         }
 
+        self.sync_flags(&reg);
         *self.registry.write() = reg;
         report.elapsed_us = start.elapsed().as_micros();
         report
@@ -247,6 +287,7 @@ impl ScriptManager {
                 reg.discovered.push(arc.info.clone());
                 reg.discovered.sort_by(|a, b| a.name.cmp(&b.name));
                 reg.scripts.insert(logical_name, arc);
+                self.sync_flags(&reg);
                 report.active = 1;
             }
             Err(err_box) => {
@@ -255,6 +296,7 @@ impl ScriptManager {
                 Self::remove_indexed(&mut reg, &logical_name);
                 reg.discovered.push(info);
                 reg.discovered.sort_by(|a, b| a.name.cmp(&b.name));
+                self.sync_flags(&reg);
                 report.errors.push((logical_name, err_msg));
             }
         }
@@ -310,6 +352,7 @@ impl ScriptManager {
             last_error: None,
         });
         reg.discovered.sort_by(|a, b| a.name.cmp(&b.name));
+        self.sync_flags(&reg);
         Ok(())
     }
 
@@ -349,10 +392,22 @@ impl ScriptManager {
     }
 
     /// Returns `true` if at least one active script registered a handler for `event_name`.
+    /// Lock-free atomic bitmask check for all standard events.
+    #[inline]
     pub fn has_event_listeners(&self, event_name: &str) -> bool {
+        if let Some(bit) = event_bit(event_name) {
+            return (self.event_mask.load(Ordering::Relaxed) & bit) != 0;
+        }
         let key = event_name.trim().to_ascii_lowercase();
         let reg = self.registry.read();
         reg.events.get(&key).is_some_and(|v| !v.is_empty())
+    }
+
+    fn sync_flags(&self, reg: &Registry) {
+        self.event_mask
+            .store(compute_event_mask(reg), Ordering::Relaxed);
+        self.has_timers
+            .store(!reg.timers.is_empty(), Ordering::Relaxed);
     }
 
     /// Dispatches a named event with `payload` to all registered script handlers.
@@ -535,14 +590,21 @@ impl ScriptManager {
     /// Advances the global tick counter by 1 and runs due `every_ticks` handlers + `tick` event.
     pub fn on_server_tick(&self) {
         let tick = self.tick_counter.fetch_add(1, Ordering::Relaxed) + 1;
+        let has_timers = self.has_timers.load(Ordering::Relaxed);
+        let has_tick = self.has_event_listeners("tick");
+        if !has_timers && !has_tick {
+            return;
+        }
 
-        let due_timers: Vec<(Arc<LoadedScript>, String)> = {
+        let due_timers: Vec<(Arc<LoadedScript>, String)> = if has_timers {
             let reg = self.registry.read();
             reg.timers
                 .iter()
                 .filter(|(_, period, _)| *period > 0 && tick.is_multiple_of(*period))
                 .map(|(script, _, fn_name)| (Arc::clone(script), fn_name.clone()))
                 .collect()
+        } else {
+            Vec::new()
         };
 
         for (script, fn_name) in due_timers {
@@ -564,7 +626,6 @@ impl ScriptManager {
         }
 
         // Only allocate/dispatch `tick` event if at least one handler subscribed.
-        let has_tick = self.registry.read().events.contains_key("tick");
         if has_tick {
             let mut map = rhai::Map::new();
             map.insert("tick".into(), Dynamic::from(tick as i64));

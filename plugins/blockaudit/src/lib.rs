@@ -24,6 +24,7 @@ mod tests;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use abi_support::i18n::I18n;
@@ -96,6 +97,8 @@ pub struct BlockAudit {
     consumer: Arc<AuditConsumer>,
     rollback: Arc<RollbackManager>,
     pub(crate) inspectors: Arc<DashSet<uuid::Uuid>>,
+    has_inspectors: AtomicBool,
+    world_name_cache: DashMap<(u32, u32), String>,
     pub(crate) inspect_debounce: DashMap<uuid::Uuid, Instant>,
     pub(crate) open_containers: DashMap<uuid::Uuid, (String, BlockPos)>,
     pagination: Arc<DashMap<SenderKey, PaginatedOutput>>,
@@ -133,22 +136,33 @@ impl BlockAudit {
     }
 
     /// Checks whether `player` currently has block inspector mode enabled.
+    #[inline]
     pub fn is_inspecting(&self, player: uuid::Uuid) -> bool {
+        if !self.has_inspectors.load(Ordering::Relaxed) {
+            return false;
+        }
         self.inspectors.contains(&player)
     }
 
     /// Toggles block inspector mode for `player`; returns the new enabled state.
     pub fn toggle_inspector(&self, player: uuid::Uuid) -> bool {
-        if self.inspectors.remove(&player).is_some() {
+        let enabled = if self.inspectors.remove(&player).is_some() {
             false
         } else {
             self.inspectors.insert(player);
             true
-        }
+        };
+        self.has_inspectors
+            .store(!self.inspectors.is_empty(), Ordering::Relaxed);
+        enabled
     }
 
-    /// Resolves a world's folder or dimension name from its [`WorldHandle`].
+    /// Resolves a world's folder or dimension name from its [`WorldHandle`] (cached per handle).
     pub fn world_name(&self, world: WorldHandle) -> Option<String> {
+        let key = (world.index, world.generation);
+        if let Some(cached) = self.world_name_cache.get(&key) {
+            return Some(cached.clone());
+        }
         let mut name = None;
         let _ = World(world).info(|info| {
             // SAFETY: host lends `info.folder` for the duration of this closure.
@@ -160,6 +174,9 @@ impl BlockAudit {
                 name = Some(chosen.to_owned());
             }
         });
+        if let Some(ref resolved) = name {
+            self.world_name_cache.insert(key, resolved.clone());
+        }
         name
     }
 
@@ -226,6 +243,8 @@ impl ConcurrentPlugin for BlockAudit {
             consumer,
             rollback,
             inspectors,
+            has_inspectors: AtomicBool::new(false),
+            world_name_cache: DashMap::new(),
             inspect_debounce: DashMap::new(),
             open_containers: DashMap::new(),
             pagination,

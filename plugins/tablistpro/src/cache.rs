@@ -41,11 +41,16 @@ pub struct CachedScoreboardState {
 /// Complete per-player diff cache. Every update checks equality before touching the Soulshale host.
 #[derive(Clone, Debug, Default)]
 pub struct PlayerRenderCache {
+    pub header_raw: Option<String>,
+    pub footer_raw: Option<String>,
     pub header_json: Option<String>,
     pub footer_json: Option<String>,
+    pub list_name_raw: Option<String>,
     pub list_name_json: Option<String>,
     pub list_order: Option<i32>,
     pub team: Option<CachedTeamState>,
+    pub scoreboard_title_raw: Option<String>,
+    pub scoreboard_lines_raw: Vec<String>,
     pub scoreboard: CachedScoreboardState,
     pub bossbars: HashMap<String, CachedBossBarState>,
     /// Mirrored teams currently installed on this player's personal sidebar [`Board`].

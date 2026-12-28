@@ -686,6 +686,9 @@ pub fn register_listeners(load: &mut Load<BlockAudit, soulshale_plugin::Concurre
         .ignore_cancelled()
         .handle(|plugin, _ctx, ev| {
             let rt = plugin.runtime();
+            if !rt.config.lava_flow && !rt.config.water_flow {
+                return Ok(());
+            }
             let new_text = BlockState(ev.new_state()).text().unwrap_or_default();
             let is_lava = new_text.contains("lava");
             if (is_lava && !rt.config.lava_flow) || (!is_lava && !rt.config.water_flow) {
@@ -734,6 +737,9 @@ pub fn register_listeners(load: &mut Load<BlockAudit, soulshale_plugin::Concurre
         .ignore_cancelled()
         .handle(|plugin, _ctx, ev| {
             let rt = plugin.runtime();
+            if !rt.config.mushroom_growth && !rt.config.vine_growth && !rt.config.tree_growth {
+                return Ok(());
+            }
             let new_text = BlockState(ev.new_state())
                 .text()
                 .unwrap_or_else(|_| "minecraft:wheat".to_owned());

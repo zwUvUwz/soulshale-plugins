@@ -157,6 +157,9 @@ fn register_events(load: &mut Load<ScriptCore, Concurrent>) -> Result<()> {
         .priority(Priority::NORMAL)
         .ignore_cancelled()
         .handle(|plugin, _ctx, e| {
+            if !plugin.manager.has_event_listeners("chat") {
+                return Ok(());
+            }
             let payload = event_map([
                 ("player", Dynamic::from(format_uuid(e.player()))),
                 ("name", Dynamic::from(e.name().to_owned())),
@@ -222,6 +225,9 @@ fn register_events(load: &mut Load<ScriptCore, Concurrent>) -> Result<()> {
         .priority(Priority::NORMAL)
         .ignore_cancelled()
         .handle(|plugin, ctx, e| {
+            if !plugin.manager.has_event_listeners("block_break") {
+                return Ok(());
+            }
             let uuid = e.player();
             refresh_player_cache(&plugin.cache, ctx, uuid);
             let pos = e.pos();
@@ -242,6 +248,9 @@ fn register_events(load: &mut Load<ScriptCore, Concurrent>) -> Result<()> {
         .priority(Priority::NORMAL)
         .ignore_cancelled()
         .handle(|plugin, ctx, e| {
+            if !plugin.manager.has_event_listeners("block_place") {
+                return Ok(());
+            }
             let uuid = e.player();
             refresh_player_cache(&plugin.cache, ctx, uuid);
             let pos = e.pos();
@@ -262,6 +271,9 @@ fn register_events(load: &mut Load<ScriptCore, Concurrent>) -> Result<()> {
         .priority(Priority::NORMAL)
         .ignore_cancelled()
         .handle(|plugin, ctx, e| {
+            if !plugin.manager.has_event_listeners("interact") {
+                return Ok(());
+            }
             let uuid = e.player();
             refresh_player_cache(&plugin.cache, ctx, uuid);
             let pos = e.pos();
@@ -284,6 +296,9 @@ fn register_events(load: &mut Load<ScriptCore, Concurrent>) -> Result<()> {
         .priority(Priority::NORMAL)
         .ignore_cancelled()
         .handle(|plugin, _ctx, e| {
+            if !plugin.manager.has_event_listeners("interact_entity") {
+                return Ok(());
+            }
             let payload = event_map([
                 ("player", Dynamic::from(format_uuid(e.player()))),
                 ("entity", Dynamic::from(format_uuid(e.entity()))),
@@ -299,6 +314,9 @@ fn register_events(load: &mut Load<ScriptCore, Concurrent>) -> Result<()> {
         .priority(Priority::NORMAL)
         .ignore_cancelled()
         .handle(|plugin, ctx, e| {
+            if !plugin.manager.has_event_listeners("damage") {
+                return Ok(());
+            }
             let entity = e.entity();
             let attacker = e.attacker();
             refresh_player_cache(&plugin.cache, ctx, entity);
@@ -320,6 +338,9 @@ fn register_events(load: &mut Load<ScriptCore, Concurrent>) -> Result<()> {
     load.on::<event::PlayerDeath>()
         .priority(Priority::NORMAL)
         .handle(|plugin, _ctx, e| {
+            if !plugin.manager.has_event_listeners("death") {
+                return Ok(());
+            }
             let payload = event_map([
                 ("player", Dynamic::from(format_uuid(e.player()))),
                 ("killer", Dynamic::from(format_uuid(e.killer()))),
@@ -332,6 +353,9 @@ fn register_events(load: &mut Load<ScriptCore, Concurrent>) -> Result<()> {
     load.on::<event::PlayerRespawn>()
         .priority(Priority::NORMAL)
         .handle(|plugin, _ctx, e| {
+            if !plugin.manager.has_event_listeners("respawn") {
+                return Ok(());
+            }
             let to = e.to();
             let payload = event_map([
                 ("player", Dynamic::from(format_uuid(e.player()))),
@@ -1494,7 +1518,7 @@ mod tests {
             r#"
             on_event("join", "run_serde");
             fn run_serde(ev) {
-                let obj = #{ name: "Alex", count: 3, tags: ["a", "b"] };
+                let obj = #{ name: "Toka", count: 3, tags: ["a", "b"] };
                 let j = json_stringify(obj);
                 let parsed_j = json_parse(j);
                 let y = yaml_stringify(parsed_j);
@@ -1515,7 +1539,7 @@ mod tests {
         assert_eq!(mgr.reload_all().active, 1);
 
         mgr.dispatch_event("join", event_map([("player", Dynamic::from("p1"))]));
-        assert_eq!(host.messages.lock()[0].1, "Alex:3:b");
+        assert_eq!(host.messages.lock()[0].1, "Toka:3:b");
         assert!(dir.join("config/test.yml").is_file());
         assert!(
             !host.warnings.lock().is_empty(),

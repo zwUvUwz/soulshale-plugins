@@ -20,8 +20,10 @@ mod tests;
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Instant;
 
 use abi_support::i18n::I18n;
+use dashmap::DashMap;
 use parking_lot::Mutex;
 use soulshale_plugin::prelude::*;
 
@@ -44,6 +46,9 @@ pub struct BlueMapPlugin {
     pub engine: Arc<BlueMapEngine>,
     pub i18n: Arc<I18n>,
     webserver: Mutex<Option<WebServerHandle>>,
+    move_gate: DashMap<u128, (i64, i32, i32)>,
+    world_name_cache: DashMap<(u32, u32), String>,
+    boot: Instant,
 }
 
 impl ConcurrentPlugin for BlueMapPlugin {
@@ -63,6 +68,9 @@ impl ConcurrentPlugin for BlueMapPlugin {
             engine,
             i18n,
             webserver: Mutex::new(None),
+            move_gate: DashMap::new(),
+            world_name_cache: DashMap::new(),
+            boot: Instant::now(),
         })
     }
 
@@ -117,7 +125,7 @@ fn register_listeners(load: &mut Load<BlueMapPlugin, soulshale_plugin::Concurren
         let name = ev.name().to_owned();
         let (world, pos, rot) = match Player::new(uuid).position() {
             Ok(loc) => (
-                world_name(loc.world),
+                plugin.cached_world_name(loc.world),
                 Position3D {
                     x: loc.pos.x,
                     y: loc.pos.y,
@@ -167,7 +175,9 @@ fn register_listeners(load: &mut Load<BlueMapPlugin, soulshale_plugin::Concurren
     })?;
 
     load.on::<event::PlayerLeave>().handle(|plugin, _ctx, ev| {
-        plugin.engine.remove_player(ev.player().to_u128());
+        let key = ev.player().to_u128();
+        plugin.move_gate.remove(&key);
+        plugin.engine.remove_player(key);
         Ok(())
     })?;
 
@@ -180,10 +190,25 @@ fn register_listeners(load: &mut Load<BlueMapPlugin, soulshale_plugin::Concurren
         {
             return Ok(());
         }
-        let uuid = ev.player();
-        let world = world_name(to.world);
+        let key = ev.player().to_u128();
+        let to_cx = (to.pos.x.floor() as i32) >> 4;
+        let to_cz = (to.pos.z.floor() as i32) >> 4;
+        let from_cx = (from.pos.x.floor() as i32) >> 4;
+        let from_cz = (from.pos.z.floor() as i32) >> 4;
+        let chunk_changed = from_cx != to_cx || from_cz != to_cz;
+        let now_ms = i64::try_from(plugin.boot.elapsed().as_millis()).unwrap_or(i64::MAX);
+        if !chunk_changed
+            && let Some(prev) = plugin.move_gate.get(&key)
+            && now_ms.saturating_sub(prev.0) < MOVE_THROTTLE_MS
+            && prev.1 == to_cx
+            && prev.2 == to_cz
+        {
+            return Ok(());
+        }
+        plugin.move_gate.insert(key, (now_ms, to_cx, to_cz));
+        let world = plugin.cached_world_name(to.world);
         plugin.engine.update_player_move(
-            uuid.to_u128(),
+            key,
             &world,
             Position3D {
                 x: to.pos.x,
@@ -197,11 +222,7 @@ fn register_listeners(load: &mut Load<BlueMapPlugin, soulshale_plugin::Concurren
             },
             MOVE_THROTTLE_MS,
         );
-        let from_cx = (from.pos.x.floor() as i32) >> 4;
-        let from_cz = (from.pos.z.floor() as i32) >> 4;
-        let to_cx = (to.pos.x.floor() as i32) >> 4;
-        let to_cz = (to.pos.z.floor() as i32) >> 4;
-        if from_cx != to_cx || from_cz != to_cz {
+        if chunk_changed {
             let map_id = plugin.engine.config().map_id_for_world(&world);
             crate::tiles::schedule_region_snapshot(
                 Arc::clone(&plugin.engine),
@@ -228,6 +249,18 @@ fn register_listeners(load: &mut Load<BlueMapPlugin, soulshale_plugin::Concurren
         })?;
 
     Ok(())
+}
+
+impl BlueMapPlugin {
+    fn cached_world_name(&self, handle: WorldHandle) -> String {
+        let key = (handle.index, handle.generation);
+        if let Some(cached) = self.world_name_cache.get(&key) {
+            return cached.clone();
+        }
+        let name = world_name(handle);
+        self.world_name_cache.insert(key, name.clone());
+        name
+    }
 }
 
 fn world_name(handle: WorldHandle) -> String {

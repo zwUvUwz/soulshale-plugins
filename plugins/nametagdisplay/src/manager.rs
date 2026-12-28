@@ -90,6 +90,8 @@ pub struct OwnerState {
     pub last_refresh_tick: u64,
     pub last_anim_tick: u64,
     pub last_los_tick: u64,
+    pub last_live_sync_tick: u64,
+    pub has_anim: bool,
     pub dirty: bool,
     /// Viewers whose client currently tracks this owner (populated from `PlayerTrackEntity`).
     tracked_viewers: HashSet<u128>,
@@ -125,6 +127,8 @@ impl OwnerState {
             last_refresh_tick: 0,
             last_anim_tick: 0,
             last_los_tick: 0,
+            last_live_sync_tick: 0,
+            has_anim: false,
             dirty: true,
             tracked_viewers: HashSet::new(),
             los_blocked: HashMap::new(),
@@ -613,28 +617,32 @@ impl NameTagManager {
             .max(1);
 
         let owner_keys: Vec<u128> = self.owners.iter().map(|e| *e.key()).collect();
+        // Group viewers by world once per tick (O(N) instead of O(N²) world scans + Vec allocs).
+        let mut viewers_by_world: HashMap<(u32, u32), Vec<PlayerPosition>> = HashMap::new();
+        for vp in &positions {
+            viewers_by_world
+                .entry((vp.world.index, vp.world.generation))
+                .or_default()
+                .push(*vp);
+        }
         // Lazily populated once per tick (O(N) instead of O(N²) permission checks).
         let mut viewer_perms: HashMap<u128, (bool, bool)> = HashMap::new();
         for owner_key in owner_keys {
             let Some(owner_pos) = pos_map.get(&owner_key).copied() else {
                 continue;
             };
+            let world_key = (owner_pos.world.index, owner_pos.world.generation);
+            let same_world_viewers = viewers_by_world
+                .get(&world_key)
+                .map_or(&[][..], Vec::as_slice);
 
             // Determine nearest viewer distance in same world
             let mut nearest_dist: Option<f64> = None;
-            let mut same_world_viewers: Vec<PlayerPosition> = Vec::new();
-            for vp in &positions {
-                if vp.world.index != owner_pos.world.index
-                    || vp.world.generation != owner_pos.world.generation
-                {
-                    continue;
-                }
-                let is_self = vp.player.to_u128() == owner_key;
-                if !is_self {
+            for vp in same_world_viewers {
+                if vp.player.to_u128() != owner_key {
                     let d = distance_3d(owner_pos.pos, vp.pos);
                     nearest_dist = Some(nearest_dist.map_or(d, |cur| cur.min(d)));
                 }
-                same_world_viewers.push(*vp);
             }
 
             let effective_interval = compute_refresh_interval(
@@ -643,7 +651,7 @@ impl NameTagManager {
                 &settings.performance.distance_refresh_culling,
             );
 
-            let (should_refresh, should_los_check, owner_uuid, world_handle) = {
+            let (should_refresh, should_los_check, should_live_sync, owner_uuid, world_handle) = {
                 let Some(mut owner) = self.owners.get_mut(&owner_key) else {
                     continue;
                 };
@@ -659,14 +667,31 @@ impl NameTagManager {
                     owner.dirty = true;
                 }
 
-                let due_refresh = owner.dirty
-                    || now.saturating_sub(owner.last_refresh_tick) >= effective_interval;
-                let due_anim = has_active_animation(&settings, &owner.selected_profile_id)
+                // Skip rendering when nobody tracks this owner, own nametag is off, and no displays exist.
+                let show_own = owner
+                    .show_own_override
+                    .unwrap_or(settings.visibility.show_own_nametag);
+                let has_potential_viewer =
+                    !owner.tracked_viewers.is_empty() || show_own || !owner.viewer_displays.is_empty();
+                let due_refresh = has_potential_viewer
+                    && (owner.dirty
+                        || now.saturating_sub(owner.last_refresh_tick) >= effective_interval);
+                let due_anim = has_potential_viewer
+                    && owner.has_anim
                     && now.saturating_sub(owner.last_anim_tick) >= anim_interval;
-                let due_los = needs_los && now.saturating_sub(owner.last_los_tick) >= los_interval;
+                let due_los = needs_los
+                    && !owner.tracked_viewers.is_empty()
+                    && now.saturating_sub(owner.last_los_tick) >= los_interval;
+                let due_live_sync = (due_refresh || due_anim)
+                    && (owner.last_live_sync_tick == 0
+                        || now.saturating_sub(owner.last_live_sync_tick) >= 20);
+                if due_live_sync {
+                    owner.last_live_sync_tick = now;
+                }
                 (
                     due_refresh || due_anim,
                     due_los,
+                    due_live_sync,
                     owner.uuid,
                     owner.world,
                 )
@@ -677,7 +702,7 @@ impl NameTagManager {
                     owner_uuid,
                     world_handle,
                     owner_pos,
-                    &same_world_viewers,
+                    same_world_viewers,
                     settings.visibility.through_wall_settings.max_distance,
                     now,
                 );
@@ -687,17 +712,19 @@ impl NameTagManager {
                 continue;
             }
 
-            // Refresh owner entity snapshot (health/invisible/passengers) lazily on its entity owner
-            let mgr_sync = Arc::clone(self);
-            let _ = scheduler::run_on(Owner::of_entity(owner_uuid), 0, move |ctx| {
-                mgr_sync.refresh_owner_live_fields(ctx, owner_uuid);
-                Ok(())
-            });
+            // Throttle entity-owner live snapshot sync to once per second (events update sneak/death/world immediately).
+            if should_live_sync {
+                let mgr_sync = Arc::clone(self);
+                let _ = scheduler::run_on(Owner::of_entity(owner_uuid), 0, move |ctx| {
+                    mgr_sync.refresh_owner_live_fields(ctx, owner_uuid);
+                    Ok(())
+                });
+            }
 
             self.render_and_dispatch_owner(
                 owner_key,
                 owner_pos,
-                &same_world_viewers,
+                same_world_viewers,
                 &hidden_by_default,
                 &mut viewer_perms,
                 max_view_blocks,
@@ -823,6 +850,7 @@ impl NameTagManager {
             return;
         };
         owner.selected_profile_id = profile.id.clone();
+        owner.has_anim = has_active_animation(settings, &owner.selected_profile_id);
 
         let ph_ctx = build_placeholder_context(&owner);
         let rendered_groups = render_profile_groups(profile, settings, &ph_ctx, owner.uuid, now);

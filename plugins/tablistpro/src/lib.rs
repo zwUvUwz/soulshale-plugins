@@ -135,11 +135,13 @@ impl ConcurrentPlugin for TabListPro {
             Holder::Group(_) => engine_for_groups.invalidate_all(),
         });
 
-        // Start periodic non-blocking diff-cached refresh scheduler.
+        // Start staggered non-blocking diff-cached refresh scheduler (eliminates periodic spikes).
         let period_ticks = self.engine.recommended_period_ticks();
+        let step_ticks = if period_ticks >= 4 { 2 } else { 1 };
+        let slices = usize::try_from((period_ticks / step_ticks).max(1)).unwrap_or(1);
         let engine_for_tick = Arc::clone(&self.engine);
-        let task_id = scheduler::every(Owner::Global, 2, period_ticks, move |_ctx| {
-            engine_for_tick.refresh_all();
+        let task_id = scheduler::every(Owner::Global, 2, step_ticks, move |_ctx| {
+            engine_for_tick.refresh_batch(slices);
             Ok(())
         })?;
         *self.tick_task.lock() = Some(task_id);
