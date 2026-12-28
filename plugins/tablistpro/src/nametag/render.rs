@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use corelib_api::color::{self, ColorOptions, Rgb};
 use soulshale_plugin::Text;
 
-use crate::config::{
+use super::config::{
     DisplayGroup, GlowAnimationSpec, GlowBinding, GlowKind, NameTagSettings,
     PlaceholderReplacement, TextFormat,
 };

@@ -582,23 +582,26 @@ impl Default for NameTagSettings {
 }
 
 impl NameTagSettings {
-    /// Resolves and loads `settings.yml` from `../UnlimitedNameTags/settings.yml` first,
-    /// falling back to `data_dir/settings.yml`, and finally built-in defaults.
+    /// Resolves and loads nametag settings from `data_dir/nametags.yml` first, then
+    /// `../UnlimitedNameTags/settings.yml`, then `data_dir/settings.yml`, and finally defaults.
     #[must_use]
     pub fn load_from_disk(data_dir: &Path) -> Self {
+        let named_local = data_dir.join("nametags.yml");
         let unt_candidate = data_dir
             .parent()
             .map(|p| p.join("UnlimitedNameTags").join("settings.yml"));
         let local_candidate = data_dir.join("settings.yml");
 
-        let chosen = unt_candidate
-            .filter(|p| p.is_file())
+        let chosen = named_local
+            .is_file()
+            .then_some(named_local)
+            .or_else(|| unt_candidate.filter(|p| p.is_file()))
             .or_else(|| local_candidate.is_file().then_some(local_candidate));
 
         let Some(path) = chosen else {
             let mut def = Self::default();
             def.warnings.push(format!(
-                "No settings.yml found in ../UnlimitedNameTags/ or {}; using built-in v{} defaults",
+                "No nametags.yml/settings.yml found in {} or ../UnlimitedNameTags/; using built-in v{} defaults",
                 data_dir.display(),
                 CURRENT_SCHEMA_VERSION
             ));

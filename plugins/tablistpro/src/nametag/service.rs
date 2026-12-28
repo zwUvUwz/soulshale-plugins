@@ -12,7 +12,7 @@ use parking_lot::RwLock;
 use soulshale_plugin::abi::{Bool, Status, Uuid, status};
 use soulshale_plugin::services::{self as host_services, ServicePriority};
 
-use crate::manager::NameTagManager;
+use super::manager::NameTagManager;
 
 /// Registered C-ABI service name for `nametagdisplay`.
 pub const SERVICE_NAMETAGDISPLAY_V1: &str = "nametagdisplay.v1";
@@ -54,7 +54,10 @@ unsafe impl ServiceTable for NameTagDisplayServiceV1 {
     }
 }
 
+type ReloadHook = Arc<dyn Fn(bool) + Send + Sync>;
+
 static GLOBAL_MANAGER: OnceLock<RwLock<Option<Arc<NameTagManager>>>> = OnceLock::new();
+static GLOBAL_ON_RELOAD: OnceLock<RwLock<Option<ReloadHook>>> = OnceLock::new();
 
 /// Binds (or clears with `None`) the manager backing [`NAMETAGDISPLAY_SERVICE_V1`].
 pub fn bind_manager(manager: Option<Arc<NameTagManager>>) {
@@ -62,6 +65,22 @@ pub fn bind_manager(manager: Option<Arc<NameTagManager>>) {
         *cell.write() = manager;
     } else {
         let _ = GLOBAL_MANAGER.set(RwLock::new(manager));
+    }
+}
+
+/// Registers a callback invoked when `nametagdisplay.v1::reload` reloads settings so
+/// `TabEngine` updates its single scoreboard-team `Visibility::Never` override.
+pub fn bind_on_reload(hook: Option<ReloadHook>) {
+    if let Some(cell) = GLOBAL_ON_RELOAD.get() {
+        *cell.write() = hook;
+    } else {
+        let _ = GLOBAL_ON_RELOAD.set(RwLock::new(hook));
+    }
+}
+
+fn notify_reload(hide_vanilla: bool) {
+    if let Some(hook) = GLOBAL_ON_RELOAD.get().and_then(|c| c.read().clone()) {
+        hook(hide_vanilla);
     }
 }
 
@@ -102,6 +121,7 @@ pub fn register_all(manager: Arc<NameTagManager>) {
 pub fn withdraw_all() {
     let _ = host_services::unregister_placeholders(PLACEHOLDER_NAMESPACE);
     let _ = service::withdraw::<NameTagDisplayServiceV1>();
+    bind_on_reload(None);
     bind_manager(None);
 }
 
@@ -195,7 +215,8 @@ extern "C" fn ffi_reload() -> Status {
         let Some(mgr) = current_manager() else {
             return status::NOT_FOUND;
         };
-        let _ = mgr.reload();
+        let fresh = mgr.reload();
+        notify_reload(fresh.behavior.disable_default_nametag && !fresh.name_tags.is_empty());
         status::OK
     })
 }

@@ -24,12 +24,14 @@ pub mod commands;
 pub mod conditions;
 pub mod config;
 pub mod engine;
+pub mod nametag;
 pub mod placeholders;
 pub mod render;
 pub mod sorting;
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use parking_lot::Mutex;
 use soulshale_plugin::prelude::*;
@@ -37,14 +39,16 @@ use soulshale_plugin::scheduler::TaskId;
 use soulshale_plugin::services::{self, Holder};
 
 use crate::engine::{TabEngine, register_tab_placeholders};
+use crate::nametag::NameTagManager;
 
 /// Plugin identifier matching `plugin.toml`.
 pub const PLUGIN_ID: &str = "tablistpro";
 
-/// Main concurrent plugin handle for `tablistpro`.
+/// Main concurrent plugin handle for `tablistpro` (includes merged `nametagdisplay`).
 #[derive(Debug)]
 pub struct TabListPro {
     pub engine: Arc<TabEngine>,
+    pub nametag: Arc<NameTagManager>,
     tick_task: Mutex<Option<TaskId>>,
 }
 
@@ -52,11 +56,18 @@ impl ConcurrentPlugin for TabListPro {
     fn load(load: &mut Load<Self, soulshale_plugin::Concurrent>) -> Result<Self> {
         let data_dir =
             soulshale_plugin::data_dir().unwrap_or_else(|_| PathBuf::from("plugins/tablistpro"));
-        let engine = Arc::new(TabEngine::new(data_dir));
+        let engine = Arc::new(TabEngine::new(data_dir.clone()));
+        let nametag = Arc::new(NameTagManager::new(data_dir));
+        let nt_cfg = nametag.settings();
+        engine.set_hide_nametags_override(nametag.should_hide_vanilla_nametag());
 
         commands::register_permissions(load)?;
+        nametag::commands::register_permissions(load, &nt_cfg)?;
         load.command(commands::build_tab_tree("tlp"))?;
         load.command(commands::build_tab_tree("tablistpro"))?;
+        for alias in nametag::commands::COMMAND_ALIASES {
+            load.command(nametag::commands::build_tree(alias))?;
+        }
         load.command(commands::build_sb_alias_tree("sb"))?;
         let _ = load.command(commands::build_sb_alias_tree("btab"));
         if let Err(err) = load.command(commands::build_sb_alias_tree("scoreboard")) {
@@ -64,6 +75,12 @@ impl ConcurrentPlugin for TabListPro {
                 "{PLUGIN_ID}: /scoreboard alias skipped (already registered by host): {err}"
             );
         }
+
+        let engine_for_nt_reload = Arc::clone(&engine);
+        nametag::service::bind_on_reload(Some(Arc::new(move |hide_vanilla| {
+            engine_for_nt_reload.set_hide_nametags_override(hide_vanilla);
+        })));
+        nametag::service::register_all(Arc::clone(&nametag));
 
         // Register custom `scoreboard.toggle-command` if configured to a non-default command.
         let toggle_cmd = engine
@@ -85,14 +102,18 @@ impl ConcurrentPlugin for TabListPro {
             && toggle_cmd != "tab"
             && toggle_cmd != "tlp"
             && toggle_cmd != "tablistpro"
+            && !nametag::commands::COMMAND_ALIASES.contains(&toggle_cmd.as_str())
         {
             let _ = load.command(commands::build_sb_alias_tree(&toggle_cmd));
         }
 
         load.on::<event::PlayerJoin>()
             .priority(Priority::MONITOR)
-            .handle(|plugin, _ctx, e| {
+            .handle(|plugin, ctx, e| {
                 plugin.engine.on_player_join(e.player());
+                plugin
+                    .nametag
+                    .on_player_join(ctx, e.player(), e.name(), e.world());
                 Ok(())
             })?;
 
@@ -100,18 +121,66 @@ impl ConcurrentPlugin for TabListPro {
             .priority(Priority::MONITOR)
             .handle(|plugin, _ctx, e| {
                 plugin.engine.on_player_leave(e.player(), e.name());
+                plugin.nametag.on_player_leave(e.player());
                 Ok(())
             })?;
 
         load.on::<event::PlayerChangeWorld>()
             .priority(Priority::MONITOR)
-            .handle(|plugin, _ctx, e| {
+            .handle(|plugin, ctx, e| {
                 plugin.engine.invalidate_player(e.raw().player);
+                plugin
+                    .nametag
+                    .on_player_world_or_respawn(ctx, e.player(), e.to().world);
+                Ok(())
+            })?;
+
+        load.on::<event::PlayerToggleSneak>()
+            .handle(|plugin, _ctx, e| {
+                plugin.nametag.on_toggle_sneak(e.player(), e.on());
+                Ok(())
+            })?;
+
+        load.on::<event::PlayerDeath>().handle(|plugin, _ctx, e| {
+            plugin.nametag.on_player_death(e.player());
+            Ok(())
+        })?;
+
+        load.on::<event::PlayerRespawn>().handle(|plugin, ctx, e| {
+            plugin
+                .nametag
+                .on_player_world_or_respawn(ctx, e.player(), e.to().world);
+            Ok(())
+        })?;
+
+        load.on::<event::PlayerGameModeChange>()
+            .priority(Priority::MONITOR)
+            .ignore_cancelled()
+            .handle(|plugin, _ctx, e| {
+                plugin.nametag.on_gamemode_change(e.player());
+                Ok(())
+            })?;
+
+        load.on::<event::PlayerTrackEntity>()
+            .priority(Priority::MONITOR)
+            .ignore_cancelled()
+            .handle(|plugin, _ctx, e| {
+                plugin
+                    .nametag
+                    .on_track_entity(e.player(), e.entity(), e.network_id());
+                Ok(())
+            })?;
+
+        load.on::<event::PlayerUntrackEntity>()
+            .priority(Priority::MONITOR)
+            .handle(|plugin, _ctx, e| {
+                plugin.nametag.on_untrack_entity(e.player(), e.entity());
                 Ok(())
             })?;
 
         Ok(Self {
             engine,
+            nametag,
             tick_task: Mutex::new(None),
         })
     }
@@ -122,6 +191,12 @@ impl ConcurrentPlugin for TabListPro {
         for warn in &bundle.state.warnings {
             soulshale_plugin::warn!("{PLUGIN_ID}: {warn}");
         }
+
+        let nt_cfg = self.nametag.settings();
+        for warn in &nt_cfg.warnings {
+            soulshale_plugin::warn!("{PLUGIN_ID} [nametag]: {warn}");
+        }
+        self.nametag.bootstrap_online_players();
 
         // Register `%tab_*%` expansion in `soulshale.services` (ignore if unavailable).
         if let Err(err) = register_tab_placeholders(Arc::clone(&self.engine)) {
@@ -135,19 +210,25 @@ impl ConcurrentPlugin for TabListPro {
             Holder::Group(_) => engine_for_groups.invalidate_all(),
         });
 
-        // Start staggered non-blocking diff-cached refresh scheduler (eliminates periodic spikes).
+        // Unified single scheduler driving both 1-tick nametag updates and staggered TAB refreshes.
         let period_ticks = self.engine.recommended_period_ticks();
-        let step_ticks = if period_ticks >= 4 { 2 } else { 1 };
-        let slices = usize::try_from((period_ticks / step_ticks).max(1)).unwrap_or(1);
+        let tab_step_ticks = if period_ticks >= 4 { 2 } else { 1 };
+        let slices = usize::try_from((period_ticks / tab_step_ticks).max(1)).unwrap_or(1);
         let engine_for_tick = Arc::clone(&self.engine);
-        let task_id = scheduler::every(Owner::Global, 2, step_ticks, move |_ctx| {
-            engine_for_tick.refresh_batch(slices);
+        let nametag_for_tick = Arc::clone(&self.nametag);
+        let counter = AtomicU64::new(0);
+        let task_id = scheduler::every(Owner::Global, 1, 1, move |_ctx| {
+            let n = counter.fetch_add(1, Ordering::Relaxed);
+            nametag_for_tick.tick();
+            if n % tab_step_ticks == 0 {
+                engine_for_tick.refresh_batch(slices);
+            }
             Ok(())
         })?;
         *self.tick_task.lock() = Some(task_id);
 
         soulshale_plugin::info!(
-            "{PLUGIN_ID} v{} enabled (dir={}, designs={}, groups={}, animations={}, scoreboards={}, bossbars={}, period={}t)",
+            "{PLUGIN_ID} v{} enabled (dir={}, designs={}, groups={}, animations={}, scoreboards={}, bossbars={}, period={}t, nametag_profiles={}, glows={}, schema=v{}, throughWall={})",
             env!("CARGO_PKG_VERSION"),
             bundle.state.config_dir.display(),
             bundle.state.config.header_footer.designs.len(),
@@ -156,6 +237,10 @@ impl ConcurrentPlugin for TabListPro {
             bundle.state.config.scoreboard.scoreboards.len(),
             bundle.state.config.bossbar.bars.len(),
             period_ticks,
+            nt_cfg.name_tags.len(),
+            nt_cfg.glow_animations.len(),
+            nt_cfg.config_version,
+            nt_cfg.visibility.through_wall_mode.as_str(),
         );
         Ok(())
     }
@@ -165,6 +250,8 @@ impl ConcurrentPlugin for TabListPro {
             let _ = task.cancel();
         }
         let _ = services::unregister_placeholders("tab");
+        nametag::service::withdraw_all();
+        self.nametag.shutdown();
         self.engine.shutdown();
         Ok(())
     }
@@ -190,6 +277,13 @@ pub(crate) fn register_permission_meta() {
         ("tablistpro.bossbar.toggle", "Bật/tắt thanh bossbar cá nhân", "Toggle own bossbar", "/tlp bossbar", 1),
         ("tablistpro.bossbar.toggle.other", "Bật/tắt thanh bossbar cho người khác", "Toggle another player's bossbar", "/tlp bossbar", 2),
         ("tablistpro.staff", "Đánh dấu là nhân viên (staff) trong tablist", "Mark player as staff in tablist", "/tlp", 2),
+        ("unt.shownametags", "Hiển thị nametag trên đầu người chơi khác", "See nametags above other players", "/ntd", 1),
+        ("unt.showownnametag", "Hiển thị nametag trên đầu chính mình", "See your own nametag", "/ntd", 2),
+        ("unt.reload", "Tải lại cấu hình nametag", "Reload nametag configuration", "/ntd reload", 2),
+        ("unt.debug", "Xem thông tin gỡ lỗi nametag", "View nametag debug information", "/ntd debug", 2),
+        ("unt.hide", "Ẩn nametag của người chơi", "Hide player nametags", "/ntd hide", 2),
+        ("unt.show", "Hiện lại nametag của người chơi", "Show player nametags", "/ntd show", 2),
+        ("unt.refresh", "Làm mới toàn bộ nametag đang hiển thị", "Refresh all active nametags", "/ntd refresh", 2),
     ];
     for &(node, desc_vi, desc_en, command, default_val) in META {
         abi_support::perms::register_perm_meta(node, desc_vi, desc_en, command, default_val);
@@ -241,7 +335,7 @@ mod tests {
 
     #[test]
     fn parse_real_lab_tab_configs_read_only() {
-        let lab_dir = Path::new(r"test_fixtures/plugins/TAB");
+        let lab_dir = Path::new(r"d:\MC\MC_Soulshale_Test\run\plugins\TAB");
         if !lab_dir.is_dir() {
             return;
         }
@@ -257,7 +351,7 @@ mod tests {
         assert!(!state.config.header_footer.designs[0].1.header.is_empty());
         assert!(!state.config.header_footer.designs[0].1.footer.is_empty());
 
-        // Note: lab run/plugins/TAB now mirrors prod ExampleServer TAB config (15 groups, 7 anims,
+        // Note: lab run/plugins/TAB now mirrors prod Toka_BEOS TAB config (15 groups, 7 anims,
         // 1 scoreboard `environment`, 0 bossbars). Validate loaded state generically.
         assert!(
             state.groups.get_property("_DEFAULT_", "", "tabprefix").is_some()
@@ -270,7 +364,7 @@ mod tests {
 
     #[test]
     fn parse_real_prod_tab_configs_read_only() {
-        let prod_dir = Path::new(r"test_fixtures/plugins/TAB");
+        let prod_dir = Path::new(r"d:\MC\MC Toka_BEOS\plugins\TAB");
         if !prod_dir.is_dir() {
             return;
         }
@@ -310,7 +404,7 @@ mod tests {
         vars.insert("%player-version-id%".to_owned(), "769".to_owned());
         vars.insert("%bedrock%".to_owned(), "false".to_owned());
         vars.insert("%ping%".to_owned(), "42".to_owned());
-        vars.insert("%player%".to_owned(), "AdminAlex".to_owned());
+        vars.insert("%player%".to_owned(), "AdminToka".to_owned());
 
         let ctx = MockCtx {
             vars,
@@ -327,7 +421,7 @@ mod tests {
         assert!(evaluate_condition("!permission:tablistpro.vip", &ctx));
         assert!(evaluate_condition("%ping%<100;%ping%>10", &ctx));
         assert!(evaluate_condition("%player%|-Admin", &ctx));
-        assert!(evaluate_condition("%player%-|Alex", &ctx));
+        assert!(evaluate_condition("%player%-|Toka", &ctx));
         assert!(evaluate_condition("%player%<-minT", &ctx));
         assert!(evaluate_condition("%player%!<-Steve", &ctx));
 
@@ -415,8 +509,8 @@ mod tests {
         assert!(cache.diff_header_footer(r#"{"text":"H2"}"#, r#"{"text":"F1"}"#));
 
         // List name & order
-        assert!(cache.diff_list_name(r#"{"text":"[Owner] Alex"}"#));
-        assert!(!cache.diff_list_name(r#"{"text":"[Owner] Alex"}"#));
+        assert!(cache.diff_list_name(r#"{"text":"[Owner] Toka"}"#));
+        assert!(!cache.diff_list_name(r#"{"text":"[Owner] Toka"}"#));
         assert!(cache.diff_list_order(10));
         assert!(!cache.diff_list_order(10));
 
@@ -503,7 +597,7 @@ mod tests {
         );
         let anims = AnimationEngine::new(state.animations.clone());
         let snap = PlayerSnapshot {
-            name: "Alex".to_owned(),
+            name: "Toka".to_owned(),
             world: "spawn".to_owned(),
             online: 42,
             staff_online: 3,
@@ -531,7 +625,7 @@ mod tests {
         let out = env.resolve_text(
             "%animation:greet% %player% in %world% (%online%/%staffonline%) %ping%ms %tps% %memory-used%/%memory-max% %custom_rank%",
         );
-        assert_eq!(out, "Welcome Alex in spawn (42/3) 24ms 20.0 1024/4096 VIP+");
+        assert_eq!(out, "Welcome Toka in spawn (42/3) 24ms 20.0 1024/4096 VIP+");
         assert_eq!(java_pattern_to_strftime("dd.MM.yyyy"), "%d.%m.%Y");
         assert_eq!(java_pattern_to_strftime("dd/MMM/YY"), "%d/%b/%y");
         assert_eq!(java_pattern_to_strftime("MMMM d 'at' HH:mm:ss"), "%B %-d at %H:%M:%S");

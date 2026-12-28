@@ -95,6 +95,7 @@ pub fn build_tab_tree(literal: &str) -> Cmd {
         .then(build_player_branch())
         .then(build_scoreboard_branch())
         .then(build_bossbar_branch())
+        .then(crate::nametag::commands::build_tree("nametag"))
         .then(
             Cmd::literal("debug")
                 .executes(|plugin, _ctx, inv| handle_debug(plugin, inv, None))
@@ -434,9 +435,16 @@ fn handle_reload(plugin: &TabListPro, inv: &soulshale_plugin::Invocation<'_>) ->
         return Ok(0);
     }
     let fresh = plugin.engine.reload();
+    let nt_cfg = plugin.nametag.reload();
+    plugin
+        .engine
+        .set_hide_nametags_override(plugin.nametag.should_hide_vanilla_nametag());
     reply_tab(inv, &fresh.messages.reload_success)?;
     for warn in &fresh.warnings {
         reply_tab(inv, &format!("&e[TAB Warning] &7{warn}"))?;
+    }
+    for warn in &nt_cfg.warnings {
+        reply_tab(inv, &format!("&e[NameTag Warning] &7{warn}"))?;
     }
     Ok(1)
 }

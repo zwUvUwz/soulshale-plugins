@@ -2,10 +2,12 @@
 //!
 //! Zero `packetevents` dependency — uses Soulshale's native:
 //! - `packets::{add_entity, entity_data, remove_entities}` + `OutPacket("minecraft:set_passengers")`
-//! - `scoreboard::Team` (`nametag_visibility = Visibility::Never`) to suppress vanilla nameplates
 //! - `Player::positions()` + `PlayerTrackEntity` / `PlayerUntrackEntity` for viewer tracking
 //! - `WorldMut::raytrace` for `throughWallMode` (`OBSCURED` / `HIDE`) line-of-sight checks
 //! - `services::{resolve_placeholders, Groups}` + `corelib-api` color rendering
+//!
+//! Vanilla nameplate hiding (`Visibility::Never`) is delegated to `crate::engine::TabEngine`
+//! so only one scoreboard team owns each player.
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -21,19 +23,15 @@ use soulshale_abi::{Uuid, Vec3, WorldHandle, game_mode};
 use soulshale_plugin::nbt::Compound;
 use soulshale_plugin::packets::{self, OutPacket};
 use soulshale_plugin::prelude::*;
-use soulshale_plugin::scoreboard::{self, Team, Visibility};
 use soulshale_plugin::services::{self, Groups};
 
-use crate::config::{Billboard, NameTagProfile, NameTagSettings, ThroughWallMode};
-use crate::render::{PlayerPlaceholderContext, RenderedGroup, render_display_group};
-use crate::visibility::{
+use super::config::{Billboard, NameTagProfile, NameTagSettings, ThroughWallMode};
+use super::render::{PlayerPlaceholderContext, RenderedGroup, render_display_group};
+use super::visibility::{
     ViewerVisibility, ViewerVisibilityInput, compute_effective_opacity, compute_refresh_interval,
     compute_text_display_flags, distance_3d, evaluate_viewer_visibility, is_viewer_looking_at,
     select_nametag_profile,
 };
-
-/// Scoreboard team name managed by `nametagdisplay` to hide vanilla nameplates cleanly.
-pub const HIDE_TEAM_NAME: &str = "unt_hide";
 
 /// Synthetic clientbound entity ID range base (well above normal server entity IDs).
 const SYNTHETIC_ENTITY_ID_BASE: i32 = 1_900_000_000;
@@ -159,8 +157,8 @@ pub struct ManagerStats {
     pub tick: u64,
 }
 
-const EN_YML: &str = include_str!("../lang/en.yml");
-const VI_YML: &str = include_str!("../lang/vi.yml");
+const EN_YML: &str = include_str!("../../lang/en.yml");
+const VI_YML: &str = include_str!("../../lang/vi.yml");
 
 /// Thread-safe native nametag display manager.
 #[derive(Debug)]
@@ -172,7 +170,6 @@ pub struct NameTagManager {
     world_name_cache: DashMap<(u32, u32), (String, String)>,
     next_entity_id: AtomicI32,
     tick: AtomicU64,
-    tick_task: RwLock<Option<scheduler::TaskId>>,
 }
 
 impl NameTagManager {
@@ -194,7 +191,6 @@ impl NameTagManager {
             world_name_cache: DashMap::new(),
             next_entity_id: AtomicI32::new(SYNTHETIC_ENTITY_ID_BASE),
             tick: AtomicU64::new(0),
-            tick_task: RwLock::new(None),
         }
     }
 
@@ -214,7 +210,6 @@ impl NameTagManager {
             world_name_cache: DashMap::new(),
             next_entity_id: AtomicI32::new(SYNTHETIC_ENTITY_ID_BASE),
             tick: AtomicU64::new(0),
-            tick_task: RwLock::new(None),
         }
     }
 
@@ -224,16 +219,22 @@ impl NameTagManager {
         Arc::clone(&*self.settings.read())
     }
 
-    /// Reloads `settings.yml` and locale files atomically and marks all tracked owners dirty.
+    /// Returns `true` when `TabEngine` should hide vanilla scoreboard-team nametags because
+    /// `text_display` nametags are active.
+    #[must_use]
+    pub fn should_hide_vanilla_nametag(&self) -> bool {
+        let cfg = self.settings();
+        cfg.behavior.disable_default_nametag && !cfg.name_tags.is_empty()
+    }
+
+    /// Reloads `nametags.yml` / `settings.yml` and locale files atomically and marks all tracked
+    /// owners dirty.
     pub fn reload(&self) -> Arc<NameTagSettings> {
         self.i18n.reload();
         let fresh = Arc::new(NameTagSettings::load_from_disk(&self.data_dir));
         *self.settings.write() = Arc::clone(&fresh);
         for mut entry in self.owners.iter_mut() {
             entry.dirty = true;
-            if fresh.behavior.disable_default_nametag {
-                apply_hide_vanilla_team(&entry.name, &fresh);
-            }
         }
         fresh
     }
@@ -248,23 +249,13 @@ impl NameTagManager {
         id
     }
 
-    /// Starts the global 1-tick scheduler driving distance-culled refreshes and animations.
-    pub fn start_scheduler(self: &Arc<Self>) -> Result<()> {
-        let mgr = Arc::clone(self);
-        let task = scheduler::every(Owner::Global, 1, 1, move |_ctx| {
-            mgr.on_global_tick();
-            Ok(())
-        })?;
-        *self.tick_task.write() = Some(task);
-        Ok(())
+    /// Runs one nametag scheduler tick (driven by `tablistpro`'s unified scheduler).
+    pub fn tick(self: &Arc<Self>) {
+        self.on_global_tick();
     }
 
     /// Bootstraps any already-online players on plugin `enable`.
     pub fn bootstrap_online_players(self: &Arc<Self>) {
-        let cfg = self.settings();
-        if cfg.behavior.disable_default_nametag {
-            ensure_hide_team();
-        }
         let Ok(players) = Player::online() else {
             return;
         };
@@ -275,9 +266,6 @@ impl NameTagManager {
                 continue;
             }
             self.ensure_owner_registered(uuid, &name, WorldHandle::NONE);
-            if cfg.behavior.disable_default_nametag {
-                apply_hide_vanilla_team(&name, &cfg);
-            }
             let mgr = Arc::clone(self);
             let _ = scheduler::run_on(Owner::of_entity(uuid), 0, move |ctx| {
                 mgr.sync_owner_entity_snapshot(ctx, uuid);
@@ -286,12 +274,8 @@ impl NameTagManager {
         }
     }
 
-    /// Shuts down the scheduler, despawns all clientbound nametag displays, and removes
-    /// the managed scoreboard team.
+    /// Despawns all clientbound nametag displays and clears tracked owners.
     pub fn shutdown(&self) {
-        if let Some(task) = self.tick_task.write().take() {
-            let _ = task.cancel();
-        }
         for mut entry in self.owners.iter_mut() {
             let owner = entry.value_mut();
             let viewer_ids: Vec<u128> = owner.viewer_displays.keys().copied().collect();
@@ -300,16 +284,11 @@ impl NameTagManager {
             }
         }
         self.owners.clear();
-        let _ = Team::of(HIDE_TEAM_NAME).remove();
     }
 
     /// Registers or refreshes an owner entry on join.
     pub fn on_player_join(&self, ctx: &Ctx<'_>, player: Uuid, name: &str, world: WorldHandle) {
-        let cfg = self.settings();
         self.ensure_owner_registered(player, name, world);
-        if cfg.behavior.disable_default_nametag {
-            apply_hide_vanilla_team(name, &cfg);
-        }
         self.sync_owner_entity_snapshot(ctx, player);
     }
 
@@ -321,7 +300,6 @@ impl NameTagManager {
             for v in viewers {
                 despawn_displays_for_viewer(&mut owner, Uuid::from_u128(v));
             }
-            let _ = Team::leave(&owner.name);
         }
         // Remove leaving player from every other owner's viewer maps
         for mut entry in self.owners.iter_mut() {
@@ -1181,31 +1159,6 @@ pub fn set_passengers_packet(vehicle_id: i32, passengers: &[i32]) -> OutPacket {
             .with("vehicle", vehicle_id)
             .with("passengers", passengers.to_vec()),
     )
-}
-
-fn ensure_hide_team() {
-    let team = Team::of(HIDE_TEAM_NAME);
-    if team.options().is_err() {
-        let _ = Team::add(HIDE_TEAM_NAME);
-    }
-    let _ = team.set_nametag_visibility(Visibility::Never);
-}
-
-fn apply_hide_vanilla_team(player_name: &str, cfg: &NameTagSettings) {
-    if player_name.is_empty() || !cfg.behavior.disable_default_nametag {
-        return;
-    }
-    match scoreboard::Team::of_holder(player_name) {
-        Ok(Some(existing)) => {
-            if existing.name() == HIDE_TEAM_NAME || cfg.behavior.force_disable_default_nametag {
-                let _ = existing.set_nametag_visibility(Visibility::Never);
-            }
-        }
-        Ok(None) | Err(_) => {
-            ensure_hide_team();
-            let _ = Team::of(HIDE_TEAM_NAME).join(player_name);
-        }
-    }
 }
 
 fn read_world_names(world: WorldHandle) -> (String, String) {

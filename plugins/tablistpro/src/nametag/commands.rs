@@ -3,9 +3,9 @@
 use soulshale_plugin::prelude::*;
 use soulshale_plugin::{Invocation, Sender};
 
-use crate::config::NameTagSettings;
-use crate::manager::{PERM_SHOW_NAMETAGS, PERM_SHOW_OWN_NAMETAG};
-use crate::{NameTagDisplay, PLUGIN_ID};
+use super::config::NameTagSettings;
+use super::manager::{PERM_SHOW_NAMETAGS, PERM_SHOW_OWN_NAMETAG};
+use crate::{PLUGIN_ID, TabListPro};
 
 /// Command aliases for `nametagdisplay`.
 pub const COMMAND_ALIASES: &[&str] = &["ntd", "nametagdisplay", "nametag"];
@@ -19,7 +19,7 @@ pub const PERM_REFRESH: &str = "unt.refresh";
 
 /// Registers all `unt.*` permissions and profile permission nodes from `settings.yml`.
 pub fn register_permissions(
-    load: &mut Load<NameTagDisplay, soulshale_plugin::Concurrent>,
+    load: &mut Load<TabListPro, soulshale_plugin::Concurrent>,
     settings: &NameTagSettings,
 ) -> Result<()> {
     load.permission(PERM_SHOW_NAMETAGS, PermissionDefault::True)?;
@@ -45,9 +45,9 @@ pub fn register_permissions(
     Ok(())
 }
 
-/// Builds the `/unt` (or alias) command tree with all required subcommands.
-pub fn build_tree(alias: &str) -> Command<NameTagDisplay, soulshale_plugin::Concurrent> {
-    type Cmd = Command<NameTagDisplay, soulshale_plugin::Concurrent>;
+/// Builds the `/ntd` (or alias / `/tlp nametag` subcommand) command tree.
+pub fn build_tree(alias: &str) -> Command<TabListPro, soulshale_plugin::Concurrent> {
+    type Cmd = Command<TabListPro, soulshale_plugin::Concurrent>;
 
     Cmd::literal(alias)
         .executes(|plugin, _ctx, inv| handle_help(plugin, inv))
@@ -109,8 +109,8 @@ pub fn build_tree(alias: &str) -> Command<NameTagDisplay, soulshale_plugin::Conc
         )
 }
 
-fn handle_help(plugin: &NameTagDisplay, inv: &Invocation<'_>) -> Result<i32> {
-    let i18n = &plugin.manager.i18n;
+fn handle_help(plugin: &TabListPro, inv: &Invocation<'_>) -> Result<i32> {
+    let i18n = &plugin.nametag.i18n;
     let text = [
         i18n.raw("help.header"),
         i18n.raw("help.reload"),
@@ -126,10 +126,10 @@ fn handle_help(plugin: &NameTagDisplay, inv: &Invocation<'_>) -> Result<i32> {
     Ok(1)
 }
 
-fn handle_info(plugin: &NameTagDisplay, inv: &Invocation<'_>) -> Result<i32> {
-    let i18n = &plugin.manager.i18n;
-    let cfg = plugin.manager.settings();
-    let stats = plugin.manager.stats();
+fn handle_info(plugin: &TabListPro, inv: &Invocation<'_>) -> Result<i32> {
+    let i18n = &plugin.nametag.i18n;
+    let cfg = plugin.nametag.settings();
+    let stats = plugin.nametag.stats();
     let src_fb = i18n.raw("cmd.info.source_default");
     let src = cfg
         .source_path
@@ -169,9 +169,12 @@ fn handle_info(plugin: &NameTagDisplay, inv: &Invocation<'_>) -> Result<i32> {
     Ok(1)
 }
 
-fn handle_reload(plugin: &NameTagDisplay, inv: &Invocation<'_>) -> Result<i32> {
-    let i18n = &plugin.manager.i18n;
-    let cfg = plugin.manager.reload();
+fn handle_reload(plugin: &TabListPro, inv: &Invocation<'_>) -> Result<i32> {
+    let i18n = &plugin.nametag.i18n;
+    let cfg = plugin.nametag.reload();
+    plugin
+        .engine
+        .set_hide_nametags_override(plugin.nametag.should_hide_vanilla_nametag());
     let src_fb = i18n.raw("cmd.reload.source_default");
     let src = cfg
         .source_path
@@ -198,12 +201,12 @@ fn handle_reload(plugin: &NameTagDisplay, inv: &Invocation<'_>) -> Result<i32> {
 }
 
 fn handle_set_hidden(
-    plugin: &NameTagDisplay,
+    plugin: &TabListPro,
     inv: &Invocation<'_>,
     hidden: bool,
     target_opt: Option<Uuid>,
 ) -> Result<i32> {
-    let i18n = &plugin.manager.i18n;
+    let i18n = &plugin.nametag.i18n;
     let target = match target_opt {
         Some(u) => u,
         None => match inv.sender() {
@@ -214,7 +217,7 @@ fn handle_set_hidden(
             }
         },
     };
-    plugin.manager.set_hidden_cmd(target, hidden);
+    plugin.nametag.set_hidden_cmd(target, hidden);
     let target_name = Player::new(target)
         .name()
         .unwrap_or_else(|_| format!("{:032x}", target.to_u128()));
@@ -228,13 +231,13 @@ fn handle_set_hidden(
 }
 
 fn handle_refresh(
-    plugin: &NameTagDisplay,
+    plugin: &TabListPro,
     inv: &Invocation<'_>,
     target_opt: Option<Uuid>,
 ) -> Result<i32> {
-    let i18n = &plugin.manager.i18n;
+    let i18n = &plugin.nametag.i18n;
     if let Some(target) = target_opt {
-        plugin.manager.mark_refresh_player(target);
+        plugin.nametag.mark_refresh_player(target);
         let name = Player::new(target)
             .name()
             .unwrap_or_else(|_| format!("{:032x}", target.to_u128()));
@@ -242,8 +245,8 @@ fn handle_refresh(
             &i18n.get("cmd.refresh.player", &[("player", &name)]),
         ))?;
     } else {
-        plugin.manager.mark_refresh_all();
-        let count_s = plugin.manager.stats().tracked_owners.to_string();
+        plugin.nametag.mark_refresh_all();
+        let count_s = plugin.nametag.stats().tracked_owners.to_string();
         inv.reply(&Text::mini(
             &i18n.get("cmd.refresh.all", &[("count", &count_s)]),
         ))?;
@@ -251,14 +254,14 @@ fn handle_refresh(
     Ok(1)
 }
 
-fn handle_toggle_own(plugin: &NameTagDisplay, inv: &Invocation<'_>) -> Result<i32> {
-    let i18n = &plugin.manager.i18n;
+fn handle_toggle_own(plugin: &TabListPro, inv: &Invocation<'_>) -> Result<i32> {
+    let i18n = &plugin.nametag.i18n;
     let Sender::Player(uuid) = inv.sender() else {
         inv.reply(&Text::mini(&i18n.raw("errors.toggleown_players_only")))?;
         return Ok(0);
     };
-    let enabled = plugin.manager.toggle_show_own(uuid);
-    let cfg = plugin.manager.settings();
+    let enabled = plugin.nametag.toggle_show_own(uuid);
+    let cfg = plugin.nametag.settings();
     let note = if enabled
         && !cfg.visibility.show_own_nametag
         && !cfg.visibility.allow_per_player_show_own_when_global_disabled
@@ -279,10 +282,10 @@ fn handle_toggle_own(plugin: &NameTagDisplay, inv: &Invocation<'_>) -> Result<i3
     Ok(1)
 }
 
-fn handle_debug(plugin: &NameTagDisplay, inv: &Invocation<'_>) -> Result<i32> {
-    let i18n = &plugin.manager.i18n;
-    let cfg = plugin.manager.settings();
-    let stats = plugin.manager.stats();
+fn handle_debug(plugin: &TabListPro, inv: &Invocation<'_>) -> Result<i32> {
+    let i18n = &plugin.nametag.i18n;
+    let cfg = plugin.nametag.settings();
+    let stats = plugin.nametag.stats();
     let cull = &cfg.performance.distance_refresh_culling;
     let profile_names: Vec<&str> = cfg.name_tags.iter().map(|p| p.id.as_str()).collect();
     let profiles_joined = profile_names.join(", ");
@@ -336,7 +339,7 @@ fn handle_debug(plugin: &NameTagDisplay, inv: &Invocation<'_>) -> Result<i32> {
     ];
 
     if let Sender::Player(uuid) = inv.sender()
-        && let Some(snap) = plugin.manager.owner_snapshot(uuid)
+        && let Some(snap) = plugin.nametag.owner_snapshot(uuid)
     {
         let net_id_s = snap.network_id.to_string();
         let is_hidden_s = snap.is_hidden().to_string();

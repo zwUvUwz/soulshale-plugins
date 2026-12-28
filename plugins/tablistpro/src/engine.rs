@@ -100,6 +100,7 @@ pub struct TabEngine {
     refresh_cursor: AtomicUsize,
     team_revision: AtomicU64,
     refresh_in_progress: AtomicBool,
+    hide_nametags_override: AtomicBool,
     start_instant: Instant,
     pub metrics: CpuMetrics,
 }
@@ -128,8 +129,18 @@ impl TabEngine {
             refresh_cursor: AtomicUsize::new(0),
             team_revision: AtomicU64::new(1),
             refresh_in_progress: AtomicBool::new(false),
+            hide_nametags_override: AtomicBool::new(false),
             start_instant: Instant::now(),
             metrics: CpuMetrics::default(),
+        }
+    }
+
+    /// Updates the merged nametag module's override forcing vanilla scoreboard-team nametags to
+    /// `Visibility::Never`. Invalidates cached teams only when the flag actually flips.
+    pub fn set_hide_nametags_override(&self, hide: bool) {
+        let prev = self.hide_nametags_override.swap(hide, Ordering::Relaxed);
+        if prev != hide {
+            self.invalidate_all();
         }
     }
 
@@ -607,7 +618,9 @@ impl TabEngine {
             } else {
                 CollisionRule::Never
             };
-            let visibility = if state.config.scoreboard_teams.invisible_nametags {
+            let hide_for_nametag = self.hide_nametags_override.load(Ordering::Relaxed);
+            let visibility = if state.config.scoreboard_teams.invisible_nametags || hide_for_nametag
+            {
                 Visibility::Never
             } else {
                 Visibility::Always
@@ -635,7 +648,7 @@ impl TabEngine {
                     &env,
                 );
 
-                let team_disabled = !state.config.scoreboard_teams.enabled
+                let team_disabled = (!state.config.scoreboard_teams.enabled && !hide_for_nametag)
                     || evaluate_disable_condition(
                         state.config.scoreboard_teams.disable_condition.as_deref(),
                         &env,
@@ -643,6 +656,18 @@ impl TabEngine {
 
                 let team_state = if team_disabled {
                     None
+                } else if !state.config.scoreboard_teams.enabled {
+                    // Minimal hidden-nametag team owned solely by TabEngine when TAB teams are off
+                    // but text-display nametags are active.
+                    Some(CachedTeamState {
+                        team_name: build_team_name(&sort_key, &snap.uuid_str),
+                        prefix_json: r#"{"text":""}"#.to_owned(),
+                        suffix_json: r#"{"text":""}"#.to_owned(),
+                        color: None,
+                        collision,
+                        visibility: Visibility::Never,
+                        see_invisibles,
+                    })
                 } else {
                     let team_name = build_team_name(&sort_key, &snap.uuid_str);
                     let raw_prefix = state

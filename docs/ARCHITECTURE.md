@@ -17,7 +17,7 @@ Plugins communicate directly through Soulshale's service registry (`soulshale.li
 | :--- | :--- | :--- |
 | `corelib.v1` | `corelib` | Shared utility consumers |
 | `permcore.v1` / `permcore.meta.v1` | `permcore` | All plugins registering permission metadata |
-| `placeholderhub.v1` | `placeholderhub` | `tablistpro`, `nametagdisplay`, `menucraft`, `adminsuite`, `scriptcore` |
+| `placeholderhub.v1` | `placeholderhub` | `tablistpro` (incl. merged nametags), `menucraft`, `adminsuite`, `scriptcore` |
 | `pointledger.v1` | `pointledger` | `shopgui`, `chattags`, `econgui` |
 | `noteblocklib.v1` | `noteblocklib` | `jukeboxui` |
 | `wildrtp.v1` | `wildrtp` | `wildrtp-addons` |

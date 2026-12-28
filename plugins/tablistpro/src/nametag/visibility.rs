@@ -6,7 +6,7 @@
 
 use soulshale_abi::Vec3;
 
-use crate::config::{
+use super::config::{
     DistanceRefreshCullingConfig, NameTagProfile, NameTagSettings, TextAlignment, ThroughWallMode,
     VisibilityConfig,
 };

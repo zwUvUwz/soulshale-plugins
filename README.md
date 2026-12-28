@@ -135,8 +135,7 @@ Hoặc dùng script đi kèm (`scripts/build_all.ps1` trên Windows, `scripts/bu
 | 24 | `mobstats` | Configurable mob attribute multipliers / Nhân chỉ số máu/sát thương mob | `/cma`, `/custommobattributes` | — |
 | 25 | `morphdisguise` | Mob & entity disguises (zero packetevents) / Hóa trang mob/entity | `/disguise`, `/undisguise`, `/d`, `/u` | — |
 | 26 | `motdping` | Server list MOTD (MiniMessage) & favicon / MOTD & favicon khi ping server | `/mp`, `/motdping`, `/motd` | EN+VI |
-| 27 | `nametagdisplay` | Multi-line text-display nametags / Nametag nhiều dòng bằng Text Display | `/ntd`, `/nametagdisplay`, `/nametag` | EN+VI |
-| 28 | `noteblocklib` | NBS v0–v5 decoder & tick-accurate playback (`noteblocklib.v1`) / Giải mã & phát nhạc NBS | `/nbl`, `/noteblocklib`, `/nbs` | EN+VI |
+| 27 | `noteblocklib` | NBS v0–v5 decoder & tick-accurate playback (`noteblocklib.v1`) / Giải mã & phát nhạc NBS | `/nbl`, `/noteblocklib`, `/nbs` | EN+VI |
 | 29 | `permcore` | Permissions, groups, tracks & self-hosted web editor (`permcore.v1`) / Phân quyền kèm web editor | `/lp`, `/luckperms`, `/perm`, `/perms` | EN+VI |
 | 30 | `placeholderhub` | Placeholder engine + 25 built-in expansions (`placeholderhub.v1`) / Engine placeholder | `/ph`, `/placeholderhub`, `/papi` | EN+VI |
 | 31 | `playtime` | Playtime tracking, streaks, rewards & leaderboards / Theo dõi thời gian chơi & thưởng | `/playtime`, `/pt`, `/onlinetime` | — |
@@ -155,7 +154,7 @@ Hoặc dùng script đi kèm (`scripts/build_all.ps1` trên Windows, `scripts/bu
 | 44 | `statboard` | Player statistics, detail views, GUI & leaderboards / Thống kê người chơi & BXH | `/stb`, `/statboard`, `/stats` | EN+VI |
 | 45 | `stealthfilter` | Asymmetric player stealth & packet filtering (`stealthfilter.v1`) / Ẩn người chơi bất đối xứng | `/hide`, `/show`, `/blind`, `/unblind`, `/hidelist` | EN+VI |
 | 46 | `stopdroproll` | Extinguish fire by sneaking/rolling / Dập lửa khi đang cháy bằng ngồi/lăn | `/sdr`, `/stopdroproll` | EN+VI |
-| 47 | `tablistpro` | Tablist, scoreboard, bossbar & team sorting / Tablist, scoreboard & bossbar | `/tlp`, `/tablistpro`, `/tab`, `/sb` | — |
+| 47 | `tablistpro` | Tablist, scoreboard, bossbar, team sorting & multi-line text-display nametags (`nametagdisplay.v1`, `%unt_*%`) / Tablist, scoreboard, bossbar & nametag nhiều dòng (gộp từ `nametagdisplay`) | `/tlp`, `/tablistpro`, `/tab`, `/sb`, `/ntd`, `/nametagdisplay`, `/nametag` | EN+VI |
 | 48 | `treefeller` | Smart whole-tree felling with replant & cooldowns / Chặt cây nguyên thân thông minh | `/treefeller`, `/tf` | EN+VI |
 | 49 | `vaultcore` | Central economy service provider / Hệ thống kinh tế trung tâm | `/balance`, `/eco`, `/vaultop` | — |
 | 50 | `veinminer` | Vein-mining for configured ores & tools / Đào cả mạch quặng | `/veinminer`, `/vm` | EN+VI |

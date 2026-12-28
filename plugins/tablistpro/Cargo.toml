@@ -14,6 +14,7 @@ corelib-api = { workspace = true }
 soulshale-abi = { workspace = true }
 soulshale-plugin = { workspace = true }
 serde = { workspace = true }
+serde_json = { workspace = true }
 serde_yaml = { workspace = true }
 dashmap = { workspace = true }
 parking_lot = { workspace = true }

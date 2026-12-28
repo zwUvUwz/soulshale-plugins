@@ -29,7 +29,6 @@ members = [
     "plugins/mobstats",
     "plugins/morphdisguise",
     "plugins/motdping",
-    "plugins/nametagdisplay",
     "plugins/noteblocklib",
     "plugins/permcore",
     "plugins/placeholderhub",
