@@ -375,6 +375,25 @@ impl MainConfig {
     }
 }
 
+/// Single tiered tax bracket (`up_to: null` = open-ended top tier).
+#[derive(Clone, Debug, PartialEq)]
+pub struct TaxBracket {
+    /// Upper threshold of this bracket (inclusive); `None` = no upper cap.
+    pub up_to: Option<f64>,
+    /// Tax rate percentage (`0.0..=100.0`).
+    pub rate: f64,
+}
+
+/// Tax strategy across brackets.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TaxMode {
+    /// Marginal brackets (slice inside each tier taxed at that tier's rate).
+    #[default]
+    Progressive,
+    /// Whole transfer taxed at the matched tier's rate.
+    FlatTier,
+}
+
 /// Currency entry from `currencies.yml`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CurrencyEntry {
@@ -384,8 +403,12 @@ pub struct CurrencyEntry {
     pub name: String,
     /// Whether this currency is enabled.
     pub register: bool,
-    /// Optional tax percentage (`0.0..=100.0`).
+    /// Legacy flat tax percentage (`0.0..=100.0`) used when `tax_brackets` is empty.
     pub tax_percent: f64,
+    /// Bracket strategy (`progressive` | `flat_tier`).
+    pub tax_mode: TaxMode,
+    /// Optional per-currency tiered tax brackets.
+    pub tax_brackets: Vec<TaxBracket>,
     /// Optional minimum required amount before a player can confirm.
     pub required_amount: f64,
 }
@@ -410,6 +433,26 @@ impl CurrenciesConfig {
                 let register = get_bool(v, "register").unwrap_or(false);
                 let name = get_str(v, "name").unwrap_or_else(|| id.to_ascii_lowercase());
                 let tax_percent = get_f64(v, "tax").unwrap_or(0.0).clamp(0.0, 100.0);
+                let tax_mode = match get_str(v, "tax_mode")
+                    .unwrap_or_default()
+                    .trim()
+                    .to_ascii_lowercase()
+                    .as_str()
+                {
+                    "flat" | "flat_tier" => TaxMode::FlatTier,
+                    _ => TaxMode::Progressive,
+                };
+                let mut tax_brackets = Vec::new();
+                if let Some(Value::Sequence(seq)) = v.get("tax_brackets") {
+                    for item in seq {
+                        let up_to = item.get("up_to").and_then(|u| match u {
+                            Value::Null => None,
+                            other => other.as_f64(),
+                        });
+                        let rate = get_f64(item, "rate").unwrap_or(0.0).clamp(0.0, 100.0);
+                        tax_brackets.push(TaxBracket { up_to, rate });
+                    }
+                }
                 let required_amount = get_f64(v, "required").unwrap_or(0.0).max(0.0);
                 entries.insert(
                     id.to_ascii_lowercase(),
@@ -418,6 +461,8 @@ impl CurrenciesConfig {
                         name,
                         register,
                         tax_percent,
+                        tax_mode,
+                        tax_brackets,
                         required_amount,
                     },
                 );
@@ -440,15 +485,48 @@ impl CurrenciesConfig {
             .unwrap_or_else(|| id.to_ascii_lowercase())
     }
 
-    /// Computes `(after_tax, fee)` for a currency transfer.
+    /// Computes `(after_tax, fee)` for a currency transfer, supporting tiered brackets per currency.
     #[must_use]
     pub fn apply_tax(&self, id: &str, gross: f64) -> (f64, f64) {
         if gross <= 0.0 || !gross.is_finite() {
             return (0.0, 0.0);
         }
-        let tax_pct = self.find(id).map_or(0.0, |e| e.tax_percent);
-        let fee = (gross * tax_pct / 100.0).max(0.0);
-        ((gross - fee).max(0.0), fee)
+        let Some(entry) = self.find(id) else {
+            return (gross, 0.0);
+        };
+        let fee = if entry.tax_brackets.is_empty() {
+            (gross * entry.tax_percent / 100.0).max(0.0)
+        } else {
+            match entry.tax_mode {
+                TaxMode::FlatTier => {
+                    let rate = entry
+                        .tax_brackets
+                        .iter()
+                        .find(|b| b.up_to.is_none_or(|cap| gross <= cap))
+                        .map_or(0.0, |b| b.rate);
+                    (gross * rate / 100.0).max(0.0)
+                }
+                TaxMode::Progressive => {
+                    let mut prev_cap = 0.0_f64;
+                    let mut sum = 0.0_f64;
+                    for b in &entry.tax_brackets {
+                        let upper = b.up_to.unwrap_or(f64::INFINITY);
+                        if gross <= prev_cap {
+                            break;
+                        }
+                        let slice = (gross.min(upper) - prev_cap).max(0.0);
+                        sum += slice * b.rate / 100.0;
+                        if upper.is_infinite() {
+                            break;
+                        }
+                        prev_cap = upper;
+                    }
+                    sum.max(0.0)
+                }
+            }
+        };
+        let clamped_fee = fee.min(gross);
+        ((gross - clamped_fee).max(0.0), clamped_fee)
     }
 
     /// Returns minimum required amount for a currency id.

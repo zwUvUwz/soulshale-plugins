@@ -15,7 +15,7 @@ use crate::service::{self, SHOPGUI_SERVICE_V1, ShopGuiServiceV1};
 use crate::storage::{ALL_TABLES, ShopStorage, compute_dynamic_price};
 use crate::text::{format_price, normalize_item_id, pretty_material_name, strip_color_codes};
 
-const LAB_ESGUI_DIR: &str = r"test_fixtures/plugins/EconomyShopGUI-Premium";
+const LAB_ESGUI_DIR: &str = r"d:\MC\MC_Soulshale_Test\run\plugins\EconomyShopGUI-Premium";
 
 #[test]
 fn real_lab_esgui_configs_and_shops_parse_completely() {
@@ -81,6 +81,28 @@ fn real_lab_esgui_configs_and_shops_parse_completely() {
         Some(bundle.total_items.to_string().as_str())
     );
     assert_eq!(resolve_placeholder(&bundle, "unknown"), None);
+
+    // Custom NBT/component items must NEVER pollute vanilla material sell_index.
+    if let Some((_, item)) = bundle.best_sell_item("ELYTRA") {
+        assert!(
+            item.nbt_data.is_none() && item.components.is_none(),
+            "best_sell_item(ELYTRA) must not match a custom NBT item"
+        );
+    }
+    if let Some((_, item)) = bundle.best_sell_item("BREAD") {
+        assert!(
+            item.nbt_data.is_none() && item.components.is_none(),
+            "best_sell_item(BREAD) must not match a custom NBT item"
+        );
+    }
+    // Potion / spawner variants must not collide on shared vanilla material sell lookup.
+    for risky in ["POTION", "SPLASH_POTION", "LINGERING_POTION", "TIPPED_ARROW", "SPAWNER"] {
+        assert!(
+            bundle.best_sell_item(risky).is_none(),
+            "shared variant material {risky} must not allow generic sell arbitrage"
+        );
+    }
+    assert!(bundle.find_section("NiekoMarket").is_some(), "NiekoMarket section loaded");
 }
 
 #[test]

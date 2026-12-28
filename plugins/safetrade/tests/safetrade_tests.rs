@@ -121,7 +121,7 @@ fn temp_paths(tag: &str) -> (PathBuf, PathBuf) {
 }
 
 fn lab_bundle() -> ConfigBundle {
-    let lab_dir = PathBuf::from(r"test_fixtures/plugins/AxTrade");
+    let lab_dir = PathBuf::from(r"d:\MC\MC_Soulshale_Test\run\plugins\AxTrade");
     ConfigBundle::load_from_dir(&lab_dir).expect("load real lab AxTrade configs")
 }
 
@@ -445,10 +445,44 @@ fn currency_tax_and_offline_rollback_safety() {
             name: "money".to_owned(),
             register: true,
             tax_percent: 10.0,
+            tax_mode: safetrade::config::TaxMode::Progressive,
+            tax_brackets: Vec::new(),
             required_amount: 50.0,
         },
     );
     assert_eq!(bundle.currencies.apply_tax("Vault", 200.0), (180.0, 20.0));
+
+    // Tiered progressive & flat-tier per-currency tax brackets
+    let tiered_yaml = r#"
+currencies:
+  Vault:
+    register: true
+    name: "$"
+    tax_mode: progressive
+    tax_brackets:
+      - { up_to: 100, rate: 0 }
+      - { up_to: 1000, rate: 2 }
+      - { up_to: null, rate: 5 }
+  PlayerPoints:
+    register: true
+    name: "Points"
+    tax_mode: flat_tier
+    tax_brackets:
+      - { up_to: 50, rate: 0 }
+      - { up_to: 500, rate: 4 }
+      - { up_to: null, rate: 10 }
+"#;
+    let tc = safetrade::config::CurrenciesConfig::from_yaml(tiered_yaml).unwrap();
+    // 50 Vault -> 0% tax
+    assert_eq!(tc.apply_tax("Vault", 50.0), (50.0, 0.0));
+    // 2000 Vault -> 100*0% + 900*2% (18) + 1000*5% (50) = 68 fee, 1932 net
+    assert_eq!(tc.apply_tax("Vault", 2000.0), (1932.0, 68.0));
+    // 50 Points -> 0% flat tier
+    assert_eq!(tc.apply_tax("PlayerPoints", 50.0), (50.0, 0.0));
+    // 200 Points -> 4% flat tier = 8 fee, 192 net
+    assert_eq!(tc.apply_tax("PlayerPoints", 200.0), (192.0, 8.0));
+    // 1000 Points -> 10% flat tier = 100 fee, 900 net
+    assert_eq!(tc.apply_tax("PlayerPoints", 1000.0), (900.0, 100.0));
 
     let (tog, hist) = temp_paths("tax_offline");
     let engine = TradeEngine::new(tog, hist);

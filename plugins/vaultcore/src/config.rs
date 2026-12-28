@@ -35,6 +35,8 @@ pub struct VaultConfig {
     pub pay_pending: PayPendingConfig,
     /// `/pay` and charge amount limits.
     pub pay_limits: PayLimitsConfig,
+    /// Progressive / flat-tier transaction tax for `/pay` transfers.
+    pub pay_tax: PayTaxConfig,
     /// Loan engine configuration.
     pub loans: LoansConfig,
     /// Optional path to legacy `Vault` folder for migration/config loading.
@@ -53,6 +55,7 @@ impl Default for VaultConfig {
             pay_menu: PayMenuConfig::default(),
             pay_pending: PayPendingConfig::default(),
             pay_limits: PayLimitsConfig::default(),
+            pay_tax: PayTaxConfig::default(),
             loans: LoansConfig::default(),
             vault_dir: None,
         }
@@ -113,6 +116,100 @@ impl Default for AbbreviateConfig {
             suffix: AbbreviateSuffix::default(),
         }
     }
+}
+
+/// Single transaction tax bracket (`up_to: null` = open-ended top tier).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TaxBracket {
+    /// Upper threshold of this bracket (inclusive); `None` means no upper cap.
+    #[serde(default)]
+    pub up_to: Option<f64>,
+    /// Tax rate in percent (`0.0..=100.0`, e.g. `2.5` = `2.5%`).
+    #[serde(default)]
+    pub rate: f64,
+}
+
+/// Tax calculation strategy across brackets.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TaxMode {
+    /// Marginal brackets (like income tax): only the slice inside each tier is taxed at that rate.
+    #[default]
+    Progressive,
+    /// Whole transaction is taxed at the rate of the first bracket whose `up_to >= amount`.
+    FlatTier,
+}
+
+/// Configurable transaction tax for `/pay` transfers (`pay_tax:` in `Vault/config.yml`).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PayTaxConfig {
+    /// Enable transaction tax (defaults to `false` so existing servers stay unchanged).
+    pub enabled: bool,
+    /// Strategy: `progressive` (marginal slices) or `flat_tier`.
+    pub mode: TaxMode,
+    /// Permission bypassing transaction tax.
+    pub exempt_permission: String,
+    /// Optional treasury/sink player name or UUID; empty = burn fee (anti-inflation).
+    pub sink_account: String,
+    /// Ordered tax brackets by `up_to`.
+    pub brackets: Vec<TaxBracket>,
+}
+
+impl Default for PayTaxConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            mode: TaxMode::Progressive,
+            exempt_permission: "vault.pay.tax_exempt".to_owned(),
+            sink_account: String::new(),
+            brackets: vec![
+                TaxBracket { up_to: Some(100.0), rate: 0.0 },
+                TaxBracket { up_to: Some(1_000.0), rate: 2.0 },
+                TaxBracket { up_to: Some(10_000.0), rate: 5.0 },
+                TaxBracket { up_to: None, rate: 8.0 },
+            ],
+        }
+    }
+}
+
+/// Computes `(net_micros, fee_micros)` for `gross_micros` under `cfg`.
+#[must_use]
+pub fn compute_tax_micros(gross_micros: i128, cfg: &PayTaxConfig) -> (i128, i128) {
+    if !cfg.enabled || gross_micros <= 0 || cfg.brackets.is_empty() {
+        return (gross_micros.max(0), 0);
+    }
+    let gross = (gross_micros as f64) / (MICRO_SCALE as f64);
+    let fee_f64 = match cfg.mode {
+        TaxMode::FlatTier => {
+            let rate = cfg
+                .brackets
+                .iter()
+                .find(|b| b.up_to.is_none_or(|cap| gross <= cap))
+                .map_or(0.0, |b| b.rate.clamp(0.0, 100.0));
+            gross * rate / 100.0
+        }
+        TaxMode::Progressive => {
+            let mut prev_cap = 0.0_f64;
+            let mut fee = 0.0_f64;
+            for b in &cfg.brackets {
+                let rate = b.rate.clamp(0.0, 100.0);
+                let upper = b.up_to.unwrap_or(f64::INFINITY);
+                if gross <= prev_cap {
+                    break;
+                }
+                let slice = (gross.min(upper) - prev_cap).max(0.0);
+                fee += slice * rate / 100.0;
+                if upper.is_infinite() {
+                    break;
+                }
+                prev_cap = upper;
+            }
+            fee
+        }
+    };
+    let fee_micros = ((fee_f64 * (MICRO_SCALE as f64)).round() as i128).clamp(0, gross_micros);
+    (gross_micros - fee_micros, fee_micros)
 }
 
 /// Suffixes for k/m/b/t abbreviations.

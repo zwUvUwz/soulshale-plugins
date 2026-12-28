@@ -1,0 +1,10 @@
+id = "customfishing"
+name = "CustomFishing"
+version = "0.1.0"
+description = "Native Rust custom fishing engine with BossBar minigame, seasonal loot tables (nieko integration), competitions, fish journal & economy sell market."
+api = "1.3"
+library = "customfishing"
+threading = "concurrent"
+soft-depends = ["nieko", "vaultcore", "permcore", "placeholderhub"]
+uses = ["files"]
+sleep-safe = true

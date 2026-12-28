@@ -52,6 +52,7 @@ members = [
     "plugins/tablistpro",
     "plugins/treefeller",
     "plugins/vaultcore",
+    "plugins/customfishing",
     "plugins/veinminer",
     "plugins/villagerrestock",
     "plugins/wildrtp",

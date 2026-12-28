@@ -461,6 +461,53 @@ impl Ledger {
         Ok((from_bal, to_bal))
     }
 
+    /// Atomically transfers `gross_micros` from `from` to `to` applying tiered `pay_tax` rules
+    /// when enabled and `!exempt`. Returns `(from_new_bal, to_new_bal, fee_micros)`.
+    /// If `tax_cfg.sink_account` is non-empty and differs from `from`, the fee is credited there;
+    /// otherwise the fee is burned (anti-inflation sink).
+    #[allow(clippy::too_many_arguments)]
+    pub fn transfer_with_tax_micros(
+        &self,
+        from: Uuid,
+        to: Uuid,
+        world: &str,
+        gross_micros: i128,
+        tax_cfg: &crate::config::PayTaxConfig,
+        exempt: bool,
+        note: &str,
+    ) -> Result<(i128, i128, i128), LedgerError> {
+        if !tax_cfg.enabled || exempt || gross_micros <= 0 || from.to_u128() == to.to_u128() {
+            let (f, t) = self.transfer_micros(from, to, world, gross_micros, note)?;
+            return Ok((f, t, 0));
+        }
+        let (net_micros, fee_micros) = crate::config::compute_tax_micros(gross_micros, tax_cfg);
+        if fee_micros <= 0 {
+            let (f, t) = self.transfer_micros(from, to, world, gross_micros, note)?;
+            return Ok((f, t, 0));
+        }
+        let w = self.resolve_world(world);
+        let from_bal = self.withdraw_micros(from, &w, gross_micros, &format!("{note}:gross"))?;
+        let to_bal = match self.deposit_micros(to, &w, net_micros, &format!("{note}:net")) {
+            Ok(bal) => bal,
+            Err(err) => {
+                // Roll back sender's full withdrawal cleanly.
+                let _ = self.deposit_micros(from, &w, gross_micros, &format!("{note}:rollback"));
+                return Err(err);
+            }
+        };
+        let sink = tax_cfg.sink_account.trim();
+        if !sink.is_empty() {
+            let sink_uuid = self.find_uuid_by_name(sink);
+            if let Some(su) = sink_uuid
+                && su.to_u128() != from.to_u128()
+            {
+                let _ = self.create_account(su, sink, &w);
+                let _ = self.deposit_micros(su, &w, fee_micros, &format!("{note}:tax"));
+            }
+        }
+        Ok((from_bal, to_bal, fee_micros))
+    }
+
     /// Returns the sorted global leaderboard snapshot (recomputed lazily when dirty).
     pub fn top_snapshot(&self) -> Vec<TopEntry> {
         if !self.top_dirty.load(Ordering::Acquire) {

@@ -669,4 +669,79 @@ loans:
         assert_eq!(format_commas_micros(1_234_567 * MICRO_SCALE, 2), "1,234,567.00");
         assert_eq!(format_short_micros(2_500_000 * MICRO_SCALE, &cfg.currency.abbreviate), "2.5m");
     }
+
+    #[test]
+    fn pay_tax_progressive_flat_tier_sink_burn_and_rollback() {
+        use crate::config::{PayTaxConfig, TaxBracket, TaxMode, compute_tax_micros};
+        let (_, _, ledger, _) = test_env();
+        let mut tax_cfg = PayTaxConfig {
+            enabled: true,
+            mode: TaxMode::Progressive,
+            exempt_permission: "vault.pay.tax_exempt".to_owned(),
+            sink_account: "Treasury".to_owned(),
+            brackets: vec![
+                TaxBracket { up_to: Some(1_000.0), rate: 0.0 },
+                TaxBracket { up_to: Some(10_000.0), rate: 5.0 },
+                TaxBracket { up_to: None, rate: 10.0 },
+            ],
+        };
+        assert_eq!(compute_tax_micros(500 * MICRO_SCALE, &tax_cfg), (500 * MICRO_SCALE, 0));
+        assert_eq!(
+            compute_tax_micros(15_000 * MICRO_SCALE, &tax_cfg),
+            (14_050 * MICRO_SCALE, 950 * MICRO_SCALE)
+        );
+
+        tax_cfg.mode = TaxMode::FlatTier;
+        assert_eq!(
+            compute_tax_micros(15_000 * MICRO_SCALE, &tax_cfg),
+            (13_500 * MICRO_SCALE, 1_500 * MICRO_SCALE)
+        );
+
+        let alice = pid(1);
+        let bob = pid(2);
+        let treasury = pid(3);
+        ledger.set_balance_micros(alice, "Alice", "", 2_000 * MICRO_SCALE, "s").unwrap();
+        ledger.set_balance_micros(bob, "Bob", "", 0, "s").unwrap();
+        ledger.set_balance_micros(treasury, "Treasury", "", 0, "s").unwrap();
+
+        // Progressive on 1,500: 0..1000 @0% = 0, 1000..1500 @5% = 25 -> net=1475, fee=25
+        tax_cfg.mode = TaxMode::Progressive;
+        let (alice_bal, bob_bal, fee) = ledger
+            .transfer_with_tax_micros(alice, bob, "", 1_500 * MICRO_SCALE, &tax_cfg, false, "pay")
+            .expect("taxed transfer");
+        assert_eq!(fee, 25 * MICRO_SCALE);
+        assert_eq!(alice_bal, 500 * MICRO_SCALE);
+        assert_eq!(bob_bal, 1_475 * MICRO_SCALE);
+        assert_eq!(ledger.balance_micros(treasury, ""), Some(25 * MICRO_SCALE));
+
+        // Exempt player pays 0 tax
+        let (_, _, fee_exempt) = ledger
+            .transfer_with_tax_micros(alice, bob, "", 200 * MICRO_SCALE, &tax_cfg, true, "exempt")
+            .expect("exempt transfer");
+        assert_eq!(fee_exempt, 0);
+        assert_eq!(ledger.balance_micros(alice, ""), Some(300 * MICRO_SCALE));
+        assert_eq!(ledger.balance_micros(bob, ""), Some(1_675 * MICRO_SCALE));
+
+        // Burn mode (empty sink): 200 @ 10% flat -> net=180, fee=20 burned (treasury stays 25)
+        tax_cfg.sink_account.clear();
+        tax_cfg.mode = TaxMode::FlatTier;
+        tax_cfg.brackets = vec![TaxBracket { up_to: None, rate: 10.0 }];
+        let (a2, b2, f2) = ledger
+            .transfer_with_tax_micros(alice, bob, "", 200 * MICRO_SCALE, &tax_cfg, false, "burn")
+            .expect("burn transfer");
+        assert_eq!(f2, 20 * MICRO_SCALE);
+        assert_eq!(a2, 100 * MICRO_SCALE);
+        assert_eq!(b2, 1_855 * MICRO_SCALE);
+        assert_eq!(ledger.balance_micros(treasury, ""), Some(25 * MICRO_SCALE));
+
+        // Insufficient funds rolls back cleanly
+        assert!(
+            ledger
+                .transfer_with_tax_micros(alice, bob, "", 500 * MICRO_SCALE, &tax_cfg, false, "fail")
+                .is_err()
+        );
+        assert_eq!(ledger.balance_micros(alice, ""), Some(100 * MICRO_SCALE));
+        assert_eq!(ledger.balance_micros(bob, ""), Some(1_855 * MICRO_SCALE));
+        assert_eq!(ledger.balance_micros(treasury, ""), Some(25 * MICRO_SCALE));
+    }
 }

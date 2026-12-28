@@ -392,7 +392,15 @@ impl ShopBundle {
             section_lookup.insert(sec_id.to_ascii_lowercase(), sec_id.clone());
             for (idx, item) in sec.items.iter().enumerate() {
                 total_items += 1;
-                if item.can_sell() {
+                // Never allow custom-NBT/component/potion/spawner/enchanted items to pollute vanilla
+                // material sell lookup — prevents buy-cheap/sell-expensive arbitrage across shared materials!
+                if item.can_sell()
+                    && item.nbt_data.is_none()
+                    && item.components.is_none()
+                    && item.spawner_type.is_none()
+                    && item.potion_types.is_empty()
+                    && item.enchantments.is_empty()
+                {
                     let norm = crate::text::normalize_item_id(&item.material);
                     sell_index.entry(norm).or_default().push((sec_id.clone(), idx));
                 }

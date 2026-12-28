@@ -929,22 +929,47 @@ pub fn execute_direct_pay(
     let _ = plugin.ledger.create_account(sender, &sender_name, "");
     let _ = plugin.ledger.create_account(target, target_name, "");
 
-    match plugin
-        .ledger
-        .transfer_micros(sender, target, "", amount_micros, "cmd:pay")
-    {
-        Ok(_) => {
+    let tax_cfg = plugin.ledger.config().read().pay_tax.clone();
+    let tax_exempt = !tax_cfg.exempt_permission.is_empty()
+        && p_sender
+            .has_permission(&tax_cfg.exempt_permission)
+            .unwrap_or(false);
+
+    match plugin.ledger.transfer_with_tax_micros(
+        sender,
+        target,
+        "",
+        amount_micros,
+        &tax_cfg,
+        tax_exempt,
+        "cmd:pay",
+    ) {
+        Ok((_, _, fee_micros)) => {
+            let net_micros = amount_micros.saturating_sub(fee_micros);
             let formatted = plugin.ledger.format_amount(amount_micros);
             let s_msg = plugin
                 .messages
                 .read()
                 .text("pay.sent_ok", &[("amount", &formatted), ("player", target_name)]);
             let _ = p_sender.send(s_msg);
-            let r_msg = plugin.messages.read().text(
-                "pay.received_ok",
-                &[("amount", &formatted), ("player", &sender_name)],
-            );
-            let _ = Player::new(target).send(r_msg);
+            if fee_micros > 0 {
+                let fee_fmt = plugin.ledger.format_amount(fee_micros);
+                let net_fmt = plugin.ledger.format_amount(net_micros);
+                let _ = p_sender.send(Text::legacy(&format!(
+                    "§7  (Tax: §c-{fee_fmt}§7 | Recipient receives: §a{net_fmt}§7)"
+                )));
+                let r_msg = plugin.messages.read().text(
+                    "pay.received_ok",
+                    &[("amount", &net_fmt), ("player", &sender_name)],
+                );
+                let _ = Player::new(target).send(r_msg);
+            } else {
+                let r_msg = plugin.messages.read().text(
+                    "pay.received_ok",
+                    &[("amount", &formatted), ("player", &sender_name)],
+                );
+                let _ = Player::new(target).send(r_msg);
+            }
         }
         Err(LedgerError::InsufficientFunds | LedgerError::NoAccount) => {
             let msg = plugin.messages.read().text("pay.not_enough_money", &[]);
