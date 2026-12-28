@@ -282,8 +282,8 @@ impl ConcurrentPlugin for CustomFishing {
             },
         );
 
-        // Register commands `/cfish`, `/customfishing`, `/fishing`
-        for alias in ["customfishing", "cfish", "fishing"] {
+        // Register commands `/cfish` and `/customfishing` (`/fishing` belongs to `rpgskills`).
+        for alias in ["customfishing", "cfish"] {
             load.command(build_command(alias))?;
         }
 
