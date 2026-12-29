@@ -39,16 +39,17 @@ use soulshale_plugin::scheduler::TaskId;
 use soulshale_plugin::services::{self, Holder};
 
 use crate::engine::{TabEngine, register_tab_placeholders};
-use crate::nametag::NameTagManager;
+use crate::nametag::{ChatBubbleConfig, ChatBubbleManager, NameTagManager};
 
 /// Plugin identifier matching `plugin.toml`.
 pub const PLUGIN_ID: &str = "tablistpro";
 
-/// Main concurrent plugin handle for `tablistpro` (includes merged `nametagdisplay`).
+/// Main concurrent plugin handle for `tablistpro` (includes merged `nametagdisplay` + bubbles).
 #[derive(Debug)]
 pub struct TabListPro {
     pub engine: Arc<TabEngine>,
     pub nametag: Arc<NameTagManager>,
+    pub bubbles: Arc<ChatBubbleManager>,
     tick_task: Mutex<Option<TaskId>>,
 }
 
@@ -58,6 +59,7 @@ impl ConcurrentPlugin for TabListPro {
             soulshale_plugin::data_dir().unwrap_or_else(|_| PathBuf::from("plugins/tablistpro"));
         let engine = Arc::new(TabEngine::new(data_dir.clone()));
         let nametag = Arc::new(NameTagManager::new(data_dir));
+        let bubbles = Arc::new(ChatBubbleManager::new(ChatBubbleConfig::default()));
         let nt_cfg = nametag.settings();
         engine.set_hide_nametags_override(nametag.should_hide_vanilla_nametag());
 
@@ -178,9 +180,30 @@ impl ConcurrentPlugin for TabListPro {
                 Ok(())
             })?;
 
+        load.on::<event::PlayerChat>()
+            .priority(Priority::MONITOR)
+            .ignore_cancelled()
+            .handle(|plugin, _ctx, e| {
+                if plugin.bubbles.config().enabled
+                    && let Some((net_id, viewers, passengers)) =
+                        plugin.nametag.bubble_context_for(e.player())
+                {
+                    plugin.bubbles.show_bubble(
+                        e.player(),
+                        net_id,
+                        e.text(),
+                        plugin.nametag.current_tick(),
+                        viewers,
+                        &passengers,
+                    );
+                }
+                Ok(())
+            })?;
+
         Ok(Self {
             engine,
             nametag,
+            bubbles,
             tick_task: Mutex::new(None),
         })
     }
@@ -216,10 +239,15 @@ impl ConcurrentPlugin for TabListPro {
         let slices = usize::try_from((period_ticks / tab_step_ticks).max(1)).unwrap_or(1);
         let engine_for_tick = Arc::clone(&self.engine);
         let nametag_for_tick = Arc::clone(&self.nametag);
+        let bubbles_for_tick = Arc::clone(&self.bubbles);
         let counter = AtomicU64::new(0);
         let task_id = scheduler::every(Owner::Global, 1, 1, move |_ctx| {
             let n = counter.fetch_add(1, Ordering::Relaxed);
             nametag_for_tick.tick();
+            if bubbles_for_tick.config().enabled {
+                let pass_map = nametag_for_tick.passenger_snapshot();
+                bubbles_for_tick.tick(nametag_for_tick.current_tick(), &pass_map);
+            }
             if n % tab_step_ticks == 0 {
                 engine_for_tick.refresh_batch(slices);
             }
@@ -251,6 +279,7 @@ impl ConcurrentPlugin for TabListPro {
         }
         let _ = services::unregister_placeholders("tab");
         nametag::service::withdraw_all();
+        self.bubbles.shutdown();
         self.nametag.shutdown();
         self.engine.shutdown();
         Ok(())

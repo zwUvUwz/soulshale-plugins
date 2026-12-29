@@ -219,6 +219,29 @@ impl NameTagManager {
         Arc::clone(&*self.settings.read())
     }
 
+    /// Returns the current internal tick counter.
+    #[must_use]
+    pub fn current_tick(&self) -> u64 {
+        self.tick.load(Ordering::Relaxed)
+    }
+
+    /// Returns `(speaker_net_id, tracked_viewers, current_passengers)` for attaching a chat bubble.
+    #[must_use]
+    pub fn bubble_context_for(&self, speaker: Uuid) -> Option<(i32, Vec<Uuid>, Vec<i32>)> {
+        let entry = self.owners.get(&speaker.to_u128())?;
+        let viewers: Vec<Uuid> = entry.tracked_viewers.iter().copied().map(Uuid::from_u128).collect();
+        Some((entry.network_id, viewers, entry.real_passenger_ids.clone()))
+    }
+
+    /// Returns `(net_id, real_passenger_ids)` for all active owners (used when expiring bubbles).
+    #[must_use]
+    pub fn passenger_snapshot(&self) -> HashMap<u128, (i32, Vec<i32>)> {
+        self.owners
+            .iter()
+            .map(|e| (*e.key(), (e.network_id, e.real_passenger_ids.clone())))
+            .collect()
+    }
+
     /// Returns `true` when `TabEngine` should hide vanilla scoreboard-team nametags because
     /// `text_display` nametags are active.
     #[must_use]

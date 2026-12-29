@@ -15,6 +15,10 @@ catch:
   weather_bonus: "§b🌧 Rain bonus applied (+%pct%% size & value)!"
   caught: "§a✔ Caught §f%name% §7(§e%size%cm§7 | §b$%price%§7 | §a%season%§7)!"
   new_record: "§6★ NEW PERSONAL RECORD! §f%name%: §e%size%cm"
+  first_loot: "§d✦ FIRST DISCOVERY! §fUnlocked §e%name%§f in your Fish Journal (+%bonus%% bonus)!"
+  env_lava: "§6🔥 Lava catch! §7Depth: §e%depth%m"
+  env_void: "§5✧ Void catch! §7Void drop: §e%depth%m"
+  env_depth: "§3↓ Deep water bonus (§e%depth%m§3)!"
 comp:
   started: "§6§l🎣 Fishing Competition started! §eGoal: §f%goal% §7(%seconds%s)"
   ended: "§6§l🎣 Competition ended! §eWinner: §f%winner% §7(%score%)"

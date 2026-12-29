@@ -1,0 +1,349 @@
+//! Optional client bridge to `nieko.nameplates.v1` (shift-font graphic backgrounds) and
+//! lightweight floating **Chat Bubbles** (`minecraft:text_display`) integrated directly into
+//! `tablistpro::nametag` so there is only **one** owner for overhead player displays.
+//!
+//! When `nieko` is absent, all helpers degrade gracefully to plain text — keeping `tablistpro`
+//! **100% standalone** and safe for the public `zwUvUwz/soulshale-plugins` repository.
+
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicI32, Ordering};
+
+use abi_support::service::{self, ServiceHeader, ServiceTable};
+use dashmap::DashMap;
+use parking_lot::RwLock;
+use soulshale_abi::{Status, Str, StrBuf, Uuid, status};
+use soulshale_plugin::packets;
+use soulshale_plugin::prelude::*;
+
+use super::config::Billboard;
+use super::manager::{DisplayPacketState, build_display_data_packet, set_passengers_packet};
+
+/// Service ID published by `nieko::nameplates`.
+pub const SERVICE_NIEKO_NAMEPLATES_V1: &str = "nieko.nameplates.v1";
+
+/// ABI mirror of `nieko::nameplates::NiekoNameplatesServiceV1` (optional runtime lookup).
+#[repr(C)]
+#[derive(Debug)]
+struct NiekoNameplatesTableV1 {
+    header: ServiceHeader,
+    measure_width: unsafe extern "C" fn(text: Str, out_px: *mut f32) -> Status,
+    shift_pixels: unsafe extern "C" fn(offset_px: i32, out: *mut StrBuf) -> Status,
+    format_background: unsafe extern "C" fn(bg_id: Str, text: Str, out: *mut StrBuf) -> Status,
+}
+
+// SAFETY: Layout matches `nieko.nameplates.v1` (`ServiceHeader` at offset 0 + `extern "C"` fns).
+unsafe impl ServiceTable for NiekoNameplatesTableV1 {
+    const NAME: &'static str = SERVICE_NIEKO_NAMEPLATES_V1;
+    const VERSION: u32 = 1;
+
+    fn header(&self) -> &ServiceHeader {
+        &self.header
+    }
+}
+
+/// Wraps `text` inside graphic background `bg_id` via `nieko.nameplates.v1` if available.
+/// Returns `text` unchanged when `nieko` is not installed or `bg_id` is missing.
+#[must_use]
+pub fn format_with_background(bg_id: &str, text: &str) -> String {
+    if bg_id.is_empty() || text.is_empty() {
+        return text.to_owned();
+    }
+    let Ok(Some(table)) = service::find::<NiekoNameplatesTableV1>() else {
+        return text.to_owned();
+    };
+    let mut storage = vec![0u8; 256.max(text.len().saturating_add(128))];
+    let mut out = StrBuf {
+        ptr: storage.as_mut_ptr(),
+        cap: storage.len(),
+        len: 0,
+    };
+    let bg_str = Str {
+        ptr: bg_id.as_ptr(),
+        len: bg_id.len(),
+    };
+    let txt_str = Str {
+        ptr: text.as_ptr(),
+        len: text.len(),
+    };
+    // SAFETY: Caller owns valid `storage` buffer and valid UTF-8 slices for the call duration.
+    let mut rc = unsafe { (table.format_background)(bg_str, txt_str, &raw mut out) };
+    if rc == status::BUFFER_TOO_SMALL && out.len > storage.len() && out.len <= 8192 {
+        storage.resize(out.len, 0);
+        out.ptr = storage.as_mut_ptr();
+        out.cap = storage.len();
+        out.len = 0;
+        // SAFETY: Resized buffer fits the exact required length reported by the producer.
+        rc = unsafe { (table.format_background)(bg_str, txt_str, &raw mut out) };
+    }
+    if rc != status::OK {
+        return text.to_owned();
+    }
+    let slice = &storage[..out.len.min(storage.len())];
+    String::from_utf8_lossy(slice).into_owned()
+}
+
+/// Optional **Chat Bubbles** configuration (loaded from `nametags.yml` / `settings.yml` or defaults).
+#[derive(Clone, Debug)]
+pub struct ChatBubbleConfig {
+    /// Enable floating chat bubbles above speakers (default `false` — opt-in).
+    pub enabled: bool,
+    /// Optional `nieko.nameplates.v1` background ID (empty = translucent dark background).
+    pub background: String,
+    /// Vertical offset above the player's nametag anchor (blocks).
+    pub y_offset: f32,
+    /// Base duration in ticks (20t = 1s).
+    pub stay_ticks: u64,
+    /// Extra ticks per visible character (`duration = min(max_stay_ticks, stay + len * per_char)`).
+    pub ticks_per_char: u64,
+    /// Maximum bubble lifetime in ticks.
+    pub max_stay_ticks: u64,
+    /// Max characters before truncating with `...`.
+    pub max_chars: usize,
+    /// Max horizontal distance (blocks) for nearby viewers.
+    pub max_distance: f64,
+}
+
+impl Default for ChatBubbleConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            background: String::new(),
+            y_offset: 1.25,
+            stay_ticks: 80,
+            ticks_per_char: 2,
+            max_stay_ticks: 200,
+            max_chars: 96,
+            max_distance: 32.0,
+        }
+    }
+}
+
+impl ChatBubbleConfig {
+    /// Computes bubble lifetime in ticks for a message of `char_len` characters.
+    #[must_use]
+    pub fn duration_ticks_for(&self, char_len: usize) -> u64 {
+        let extra = (char_len as u64).saturating_mul(self.ticks_per_char);
+        self.stay_ticks.saturating_add(extra).min(self.max_stay_ticks)
+    }
+
+    /// Clamps `msg` cleanly on a UTF-8 char boundary to `max_chars`.
+    #[must_use]
+    pub fn truncate_message(&self, msg: &str) -> String {
+        let trimmed = msg.trim();
+        if trimmed.chars().count() <= self.max_chars {
+            return trimmed.to_owned();
+        }
+        let mut out: String = trimmed.chars().take(self.max_chars.saturating_sub(3)).collect();
+        out.push_str("...");
+        out
+    }
+}
+
+/// Active chat bubble spawned for one speaker.
+#[derive(Clone, Debug)]
+struct ActiveBubble {
+    entity_id: i32,
+    expires_at_tick: u64,
+    viewers: Vec<u128>,
+}
+
+/// Lightweight clientbound Chat Bubble coordinator attached to `tablistpro`.
+#[derive(Debug)]
+pub struct ChatBubbleManager {
+    config: RwLock<ChatBubbleConfig>,
+    active: DashMap<u128, ActiveBubble>,
+    next_entity_id: AtomicI32,
+}
+
+/// Dedicated synthetic entity ID range separate from nametag lines (`1_900_000_000`).
+const BUBBLE_ENTITY_ID_BASE: i32 = 2_060_000_000;
+const BUBBLE_ENTITY_ID_WRAP: i32 = 2_100_000_000;
+
+impl Default for ChatBubbleManager {
+    fn default() -> Self {
+        Self::new(ChatBubbleConfig::default())
+    }
+}
+
+impl ChatBubbleManager {
+    /// Creates a new bubble manager with `cfg`.
+    #[must_use]
+    pub fn new(cfg: ChatBubbleConfig) -> Self {
+        Self {
+            config: RwLock::new(cfg),
+            active: DashMap::new(),
+            next_entity_id: AtomicI32::new(BUBBLE_ENTITY_ID_BASE),
+        }
+    }
+
+    /// Returns a snapshot of the active bubble config.
+    #[must_use]
+    pub fn config(&self) -> ChatBubbleConfig {
+        self.config.read().clone()
+    }
+
+    /// Updates the bubble config atomically (e.g. on `/ntd reload`).
+    pub fn set_config(&self, cfg: ChatBubbleConfig) {
+        *self.config.write() = cfg;
+    }
+
+    fn alloc_id(&self) -> i32 {
+        let id = self.next_entity_id.fetch_add(1, Ordering::Relaxed);
+        if id >= BUBBLE_ENTITY_ID_WRAP {
+            self.next_entity_id.store(BUBBLE_ENTITY_ID_BASE, Ordering::Relaxed);
+        }
+        id
+    }
+
+    /// Displays a temporary chat bubble above `speaker` for nearby tracked viewers.
+    pub fn show_bubble(
+        &self,
+        speaker: Uuid,
+        speaker_net_id: i32,
+        raw_message: &str,
+        current_tick: u64,
+        viewers: Vec<Uuid>,
+        existing_passengers: &[i32],
+    ) {
+        let cfg = self.config();
+        if !cfg.enabled || viewers.is_empty() {
+            return;
+        }
+        let clean = cfg.truncate_message(raw_message);
+        if clean.is_empty() {
+            return;
+        }
+        // Replace any previous bubble from this speaker.
+        self.despawn_for(speaker, speaker_net_id, existing_passengers);
+
+        let formatted = format_with_background(&cfg.background, &clean);
+        let text = Text::plain(formatted);
+        let bg_argb = if cfg.background.is_empty() {
+            0x6600_0000i32
+        } else {
+            0
+        };
+        let state = DisplayPacketState {
+            text,
+            translation: [0.0, cfg.y_offset, 0.0],
+            scale: [1.0, 1.0, 1.0],
+            billboard: Billboard::Center,
+            view_range: (cfg.max_distance / 64.0).clamp(0.1, 2.0) as f32,
+            background_argb: bg_argb,
+            opacity: 255,
+            flags: 0x01, // shadowed
+            line_width: 220,
+        };
+        let eid = self.alloc_id();
+        let Ok(spawn_data_pkt) = build_display_data_packet(eid, &state) else {
+            return;
+        };
+        let mut mounted_passengers = existing_passengers.to_vec();
+        mounted_passengers.push(eid);
+        let pass_pkt = set_passengers_packet(speaker_net_id, &mounted_passengers);
+        let add_pkt = packets::add_entity(
+            eid,
+            Uuid::from_u128(0xB0BB_1E00_0000_0000 | (eid as u128)),
+            "minecraft:text_display",
+            Vec3 { x: 0.0, y: 0.0, z: 0.0 },
+        )
+        .build();
+
+        let mut sent_to = Vec::with_capacity(viewers.len());
+        for v in viewers {
+            let _ = add_pkt.send(v);
+            let _ = spawn_data_pkt.send(v);
+            let _ = pass_pkt.send(v);
+            sent_to.push(v.to_u128());
+        }
+        let duration = cfg.duration_ticks_for(clean.chars().count());
+        self.active.insert(
+            speaker.to_u128(),
+            ActiveBubble {
+                entity_id: eid,
+                expires_at_tick: current_tick.saturating_add(duration),
+                viewers: sent_to,
+            },
+        );
+    }
+
+    /// Expires finished bubbles (called once per tick from `tablistpro`'s unified scheduler).
+    pub fn tick(&self, current_tick: u64, passenger_lookup: &HashMap<u128, (i32, Vec<i32>)>) {
+        if self.active.is_empty() {
+            return;
+        }
+        let expired: Vec<u128> = self
+            .active
+            .iter()
+            .filter(|e| current_tick >= e.expires_at_tick)
+            .map(|e| *e.key())
+            .collect();
+        for key in expired {
+            if let Some((_, bubble)) = self.active.remove(&key) {
+                let rm = packets::remove_entities(&[bubble.entity_id]);
+                let restore = passenger_lookup
+                    .get(&key)
+                    .map(|(net_id, pass)| set_passengers_packet(*net_id, pass));
+                for v_u128 in bubble.viewers {
+                    let v = Uuid::from_u128(v_u128);
+                    let _ = rm.send(v);
+                    if let Some(ref pkt) = restore {
+                        let _ = pkt.send(v);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Removes a speaker's active bubble immediately (e.g. leave/death/replace).
+    pub fn despawn_for(&self, speaker: Uuid, speaker_net_id: i32, restore_passengers: &[i32]) {
+        if let Some((_, bubble)) = self.active.remove(&speaker.to_u128()) {
+            let rm = packets::remove_entities(&[bubble.entity_id]);
+            let restore = set_passengers_packet(speaker_net_id, restore_passengers);
+            for v_u128 in bubble.viewers {
+                let v = Uuid::from_u128(v_u128);
+                let _ = rm.send(v);
+                let _ = restore.send(v);
+            }
+        }
+    }
+
+    /// Clears all active bubbles on plugin shutdown.
+    pub fn shutdown(&self) {
+        let entries: Vec<ActiveBubble> = self.active.iter().map(|e| e.value().clone()).collect();
+        self.active.clear();
+        for bubble in entries {
+            let rm = packets::remove_entities(&[bubble.entity_id]);
+            for v_u128 in bubble.viewers {
+                let _ = rm.send(Uuid::from_u128(v_u128));
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bubble_config_truncates_and_caps_duration_cleanly() {
+        let cfg = ChatBubbleConfig {
+            enabled: true,
+            stay_ticks: 60,
+            ticks_per_char: 2,
+            max_stay_ticks: 100,
+            max_chars: 12,
+            ..ChatBubbleConfig::default()
+        };
+        assert_eq!(cfg.duration_ticks_for(10), 80);
+        assert_eq!(cfg.duration_ticks_for(50), 100);
+        assert_eq!(cfg.truncate_message("Xin chào bạn bè!"), "Xin chào ...");
+        assert_eq!(cfg.truncate_message("Hello"), "Hello");
+    }
+
+    #[test]
+    fn format_with_background_degrades_gracefully_without_nieko() {
+        assert_eq!(format_with_background("dark_pill", "Hello"), "Hello");
+        assert_eq!(format_with_background("", "Hello"), "Hello");
+    }
+}

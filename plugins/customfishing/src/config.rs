@@ -5,6 +5,86 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+/// Fishing environment types matching `Xiao-MoMi/Custom-Fishing`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum FishingEnvironment {
+    #[default]
+    Water,
+    Lava,
+    Void,
+}
+
+impl FishingEnvironment {
+    /// Parses environment string (`"water"`, `"lava"`, `"void"`).
+    #[must_use]
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "water" | "open_water" => Some(Self::Water),
+            "lava" | "lava_fishing" => Some(Self::Lava),
+            "void" | "void_fishing" => Some(Self::Void),
+            _ => None,
+        }
+    }
+
+    /// Lowercase canonical tag.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Water => "water",
+            Self::Lava => "lava",
+            Self::Void => "void",
+        }
+    }
+}
+
+/// Optional dynamic weight multipliers for contextual fishing loot rolls.
+#[derive(Clone, Debug)]
+pub struct WeightMultipliers {
+    pub rain: f64,
+    pub thunder: f64,
+    pub day: f64,
+    pub night: f64,
+    pub season_match: f64,
+    pub deep_water: f64,
+}
+
+impl Default for WeightMultipliers {
+    fn default() -> Self {
+        Self {
+            rain: 1.0,
+            thunder: 1.0,
+            day: 1.0,
+            night: 1.0,
+            season_match: 1.0,
+            deep_water: 1.0,
+        }
+    }
+}
+
+/// Data-driven environment fishing thresholds (from `config.yml` `environments:`).
+#[derive(Clone, Debug)]
+pub struct FishingEnvConfig {
+    pub lava_enabled: bool,
+    pub void_enabled: bool,
+    pub void_min_height_diff: f64,
+    pub void_max_above_bottom: i32,
+    pub deep_water_threshold: u8,
+    pub max_depth_scan: u8,
+}
+
+impl Default for FishingEnvConfig {
+    fn default() -> Self {
+        Self {
+            lava_enabled: true,
+            void_enabled: true,
+            void_min_height_diff: 2.0,
+            void_max_above_bottom: 12,
+            deep_water_threshold: 5,
+            max_depth_scan: 32,
+        }
+    }
+}
+
 /// Parsed custom fish / loot entry from `CustomFishing/contents/item/*.yml`.
 #[derive(Clone, Debug)]
 pub struct FishItemDef {
@@ -34,6 +114,22 @@ pub struct FishItemDef {
     pub minigame_enabled: bool,
     /// Optional `minecraft:item_model` override for custom textures.
     pub item_model: Option<String>,
+    /// Allowed fishing environments (default `[Water]`).
+    pub environments: Vec<FishingEnvironment>,
+    /// Minimum required liquid depth in blocks (`liquid-depth`).
+    pub min_depth: Option<u8>,
+    /// Maximum allowed liquid depth in blocks (`liquid-depth`).
+    pub max_depth: Option<u8>,
+    /// Optional time window filter (`"day"`, `"night"`, or `None` = any).
+    pub time_window: Option<String>,
+    /// Optional biome allowlist (substring match, empty = any).
+    pub biomes: Vec<String>,
+    /// Optional deterministic discovery order (`loot-order`): lowest unmet order rolls first.
+    pub loot_order: Option<u32>,
+    /// Extra price multiplier on first discovery (`is-first-loot`, e.g. `0.25` = +25%).
+    pub first_loot_bonus: f64,
+    /// Dynamic contextual weight multipliers.
+    pub weight_multipliers: WeightMultipliers,
 }
 
 impl FishItemDef {
@@ -96,6 +192,8 @@ pub struct FishConfigBundle {
     pub minigame_enabled: bool,
     /// Competition winner cash reward (deposited via `vaultcore`).
     pub comp_reward_money: f64,
+    /// Lava/Void/Depth thresholds loaded from `config.yml`.
+    pub env_config: FishingEnvConfig,
 }
 
 const DEFAULT_EN_YML: &str = include_str!("../lang/en.yml");
@@ -244,6 +342,7 @@ impl FishConfigBundle {
         let rods = load_gear_dir(&root_dir.join("contents").join("rod"));
         let baits = load_gear_dir(&root_dir.join("contents").join("bait"));
 
+        let env_config = load_env_config(&root_dir.join("config.yml"));
         Self {
             root_dir,
             language,
@@ -254,6 +353,7 @@ impl FishConfigBundle {
             translations,
             minigame_enabled,
             comp_reward_money: 200.0,
+            env_config,
         }
     }
 
@@ -349,6 +449,79 @@ fn parse_fish_item(id: &str, v: &serde_yaml::Value, is_munchies: bool) -> Option
         .map(str::to_owned)
         .or_else(|| is_munchies.then(|| format!("munchies:{id}")));
 
+    let environments = v
+        .get("environments")
+        .and_then(serde_yaml::Value::as_sequence)
+        .map(|seq| {
+            let parsed: Vec<FishingEnvironment> = seq
+                .iter()
+                .filter_map(serde_yaml::Value::as_str)
+                .filter_map(FishingEnvironment::parse)
+                .collect();
+            if parsed.is_empty() {
+                vec![FishingEnvironment::Water]
+            } else {
+                parsed
+            }
+        })
+        .unwrap_or_else(|| vec![FishingEnvironment::Water]);
+
+    let min_depth = v
+        .get("min-depth")
+        .or_else(|| v.get("min_depth"))
+        .and_then(serde_yaml::Value::as_u64)
+        .and_then(|n| u8::try_from(n).ok());
+    let max_depth = v
+        .get("max-depth")
+        .or_else(|| v.get("max_depth"))
+        .and_then(serde_yaml::Value::as_u64)
+        .and_then(|n| u8::try_from(n).ok());
+    let time_window = v
+        .get("time-window")
+        .or_else(|| v.get("time"))
+        .and_then(serde_yaml::Value::as_str)
+        .map(|s| s.trim().to_ascii_lowercase())
+        .filter(|s| s == "day" || s == "night");
+    let biomes = v
+        .get("biomes")
+        .and_then(serde_yaml::Value::as_sequence)
+        .map(|seq| {
+            seq.iter()
+                .filter_map(serde_yaml::Value::as_str)
+                .map(|s| s.trim().to_ascii_lowercase())
+                .collect()
+        })
+        .unwrap_or_default();
+    let loot_order = v
+        .get("loot-order")
+        .or_else(|| v.get("loot_order"))
+        .and_then(serde_yaml::Value::as_u64)
+        .and_then(|n| u32::try_from(n).ok());
+    let first_loot_bonus = v
+        .get("first-loot-bonus")
+        .or_else(|| v.get("first_loot_bonus"))
+        .and_then(serde_yaml::Value::as_f64)
+        .unwrap_or(0.25)
+        .max(0.0);
+
+    let wm = v
+        .get("weight-multipliers")
+        .or_else(|| v.get("weight_multipliers"));
+    let wm_get = |k: &str| {
+        wm.and_then(|m| m.get(k))
+            .and_then(serde_yaml::Value::as_f64)
+            .unwrap_or(1.0)
+            .max(0.0)
+    };
+    let weight_multipliers = WeightMultipliers {
+        rain: wm_get("rain"),
+        thunder: wm_get("thunder"),
+        day: wm_get("day"),
+        night: wm_get("night"),
+        season_match: wm_get("season-match"),
+        deep_water: wm_get("deep-water"),
+    };
+
     Some(FishItemDef {
         id: id.to_owned(),
         material,
@@ -363,7 +536,59 @@ fn parse_fish_item(id: &str, v: &serde_yaml::Value, is_munchies: bool) -> Option
         weight,
         minigame_enabled,
         item_model,
+        environments,
+        min_depth,
+        max_depth,
+        time_window,
+        biomes,
+        loot_order,
+        first_loot_bonus,
+        weight_multipliers,
     })
+}
+
+fn load_env_config(config_path: &Path) -> FishingEnvConfig {
+    let mut cfg = FishingEnvConfig::default();
+    let Ok(raw) = fs::read_to_string(config_path) else {
+        return cfg;
+    };
+    let Ok(doc) = serde_yaml::from_str::<serde_yaml::Value>(&raw) else {
+        return cfg;
+    };
+    let Some(env) = doc.get("environments") else {
+        return cfg;
+    };
+    if let Some(b) = env.get("lava-enabled").and_then(serde_yaml::Value::as_bool) {
+        cfg.lava_enabled = b;
+    }
+    if let Some(b) = env.get("void-enabled").and_then(serde_yaml::Value::as_bool) {
+        cfg.void_enabled = b;
+    }
+    if let Some(n) = env
+        .get("void-min-height-diff")
+        .and_then(serde_yaml::Value::as_f64)
+    {
+        cfg.void_min_height_diff = n.max(0.0);
+    }
+    if let Some(n) = env
+        .get("void-max-above-bottom")
+        .and_then(serde_yaml::Value::as_i64)
+    {
+        cfg.void_max_above_bottom = n.clamp(1, 64) as i32;
+    }
+    if let Some(n) = env
+        .get("deep-water-threshold")
+        .and_then(serde_yaml::Value::as_u64)
+    {
+        cfg.deep_water_threshold = n.clamp(1, 32) as u8;
+    }
+    if let Some(n) = env
+        .get("max-depth-scan")
+        .and_then(serde_yaml::Value::as_u64)
+    {
+        cfg.max_depth_scan = n.clamp(4, 64) as u8;
+    }
+    cfg
 }
 
 fn parse_range(raw: &str) -> (f64, f64) {

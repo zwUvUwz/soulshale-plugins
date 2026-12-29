@@ -90,6 +90,27 @@ impl FishStorage {
         is_record
     }
 
+    /// Returns how many times `player` has caught `species_id`.
+    #[must_use]
+    pub fn catch_count(&self, player: Uuid, species_id: &str) -> u64 {
+        let key = format!("{:016x}{:016x}", player.hi, player.lo);
+        let guard = self.conn.lock();
+        guard
+            .query_row(
+                "SELECT catch_count FROM fish_journal WHERE player_uuid = ?1 AND species_id = ?2",
+                params![key, species_id],
+                |r| r.get::<_, i64>(0),
+            )
+            .ok()
+            .map_or(0, |n| n.max(0) as u64)
+    }
+
+    /// Returns `true` if `player` has already discovered `species_id`.
+    #[must_use]
+    pub fn has_caught(&self, player: Uuid, species_id: &str) -> bool {
+        self.catch_count(player, species_id) > 0
+    }
+
     /// Loads full stats & per-species journal for `player`.
     #[must_use]
     pub fn stats(&self, player: Uuid) -> PlayerFishStats {

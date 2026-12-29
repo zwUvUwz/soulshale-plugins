@@ -15,6 +15,10 @@ catch:
   weather_bonus: "§b🌧 Thưởng trời mưa (+%pct%% kích cỡ & giá trị)!"
   caught: "§a✔ Câu được §f%name% §7(§e%size%cm§7 | §b$%price%§7 | §a%season%§7)!"
   new_record: "§6★ KỶ LỤC MỚI! §f%name%: §e%size%cm"
+  first_loot: "§d✦ KHÁM PHÁ MỚI! §fĐã mở khóa §e%name%§f trong Sổ Tay Cá (+%bonus%% thưởng)!"
+  env_lava: "§6🔥 Câu trong Dung Nham! §7Độ sâu: §e%depth%m"
+  env_void: "§5✧ Câu từ Hư Không! §7Độ sâu rơi: §e%depth%m"
+  env_depth: "§3↓ Thưởng vùng nước sâu (§e%depth%m§3)!"
 comp:
   started: "§6§l🎣 Giải đấu câu cá đã bắt đầu! §eMục tiêu: §f%goal% §7(%seconds%s)"
   ended: "§6§l🎣 Giải đấu kết thúc! §eQuán quân: §f%winner% §7(%score%)"

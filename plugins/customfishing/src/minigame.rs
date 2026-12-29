@@ -253,6 +253,14 @@ mod tests {
             weight: 10.0,
             minigame_enabled: true,
             item_model: None,
+            environments: vec![crate::config::FishingEnvironment::Water],
+            min_depth: None,
+            max_depth: None,
+            time_window: None,
+            biomes: Vec::new(),
+            loot_order: None,
+            first_loot_bonus: 0.25,
+            weight_multipliers: crate::config::WeightMultipliers::default(),
         }
     }
 

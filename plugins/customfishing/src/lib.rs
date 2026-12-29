@@ -22,7 +22,7 @@ use soulshale_plugin::services::{self, Economy, ServicePriority};
 use soulshale_plugin::{Particles, Sender, Sound};
 
 use crate::competition::CompetitionManager;
-use crate::config::{FishConfigBundle, FishItemDef};
+use crate::config::{FishConfigBundle, FishItemDef, FishingEnvironment};
 use crate::gui::FishGui;
 use crate::minigame::{MinigameManager, MinigameSession, ReelResult};
 use crate::storage::FishStorage;
@@ -113,7 +113,170 @@ fn weather_bonus(player: Uuid) -> (f64, bool) {
     }
 }
 
-/// Awards a caught fish, applies weather/minigame bonuses, updates journal & competition.
+/// Runtime fishing conditions evaluated against `FishItemDef` filters and dynamic weights.
+#[derive(Clone, Debug)]
+pub struct FishingContext<'a> {
+    pub season: &'a str,
+    pub environment: FishingEnvironment,
+    pub liquid_depth: u8,
+    pub is_night: bool,
+    pub is_rain: bool,
+    pub is_thunder: bool,
+    pub biome: &'a str,
+    pub caught_species: &'a std::collections::BTreeMap<String, (u64, f64)>,
+}
+
+impl<'a> FishingContext<'a> {
+    /// Simple default water context (keeps backwards compatibility for `roll_fish`).
+    #[must_use]
+    pub fn simple(season: &'a str, empty_stats: &'a std::collections::BTreeMap<String, (u64, f64)>) -> Self {
+        Self {
+            season,
+            environment: FishingEnvironment::Water,
+            liquid_depth: 1,
+            is_night: false,
+            is_rain: false,
+            is_thunder: false,
+            biome: "",
+            caught_species: empty_stats,
+        }
+    }
+}
+
+/// Computes dynamic selection weight for `fish` under `fctx`.
+#[must_use]
+pub fn effective_weight(fish: &FishItemDef, fctx: &FishingContext<'_>, deep_threshold: u8) -> f64 {
+    let mut w = fish.weight.max(0.0);
+    let m = &fish.weight_multipliers;
+    if fctx.is_thunder {
+        w *= m.thunder;
+    } else if fctx.is_rain {
+        w *= m.rain;
+    }
+    if fctx.is_night {
+        w *= m.night;
+    } else {
+        w *= m.day;
+    }
+    if !fish.seasons.is_empty() && fish.seasons.iter().any(|s| s.eq_ignore_ascii_case(fctx.season)) {
+        w *= m.season_match;
+    }
+    if fctx.liquid_depth >= deep_threshold {
+        w *= m.deep_water;
+    }
+    w.max(0.0)
+}
+
+/// Scans downward from `origin` counting consecutive matching liquid blocks (`water` / `lava`).
+fn scan_liquid_depth(ctx: &Ctx<'_>, world: soulshale_plugin::abi::WorldHandle, origin: BlockPos, target_substr: &str, max_scan: u8) -> u8 {
+    let w = ctx.world(world);
+    let mut depth = 0u8;
+    for dy in 0..i32::from(max_scan) {
+        let pos = BlockPos { x: origin.x, y: origin.y - dy, z: origin.z };
+        let Ok(bs) = w.block(pos) else {
+            break;
+        };
+        let key = bs.kind().and_then(|k| k.name()).unwrap_or_default().to_ascii_lowercase();
+        if key.contains(target_substr) {
+            depth = depth.saturating_add(1);
+        } else if dy == 0 {
+            // Allow starting 1 block above the surface.
+            continue;
+        } else {
+            break;
+        }
+    }
+    depth
+}
+
+/// Probes player's surroundings to determine `(environment, depth, biome, is_night, is_rain, is_thunder)`.
+fn probe_fishing_context(
+    cfg: &FishConfigBundle,
+    ctx: &Ctx<'_>,
+    player: Uuid,
+) -> (FishingEnvironment, u8, String, bool, bool, bool) {
+    let p = Player::new(player);
+    let Ok(info) = p.info() else {
+        return (FishingEnvironment::Water, 1, String::new(), false, false, false);
+    };
+    let (mut is_rain, mut is_thunder) = (false, false);
+    if let Ok(w) = World(info.world).weather() {
+        if w.weather == weather::THUNDER {
+            is_thunder = true;
+            is_rain = true;
+        } else if w.weather == weather::RAIN {
+            is_rain = true;
+        }
+    }
+    let is_night = World(info.world)
+        .time()
+        .map(|t| {
+            let tod = t.rem_euclid(24_000);
+            (13_000..23_000).contains(&tod)
+        })
+        .unwrap_or(false);
+
+    let Ok(pos_info) = p.position() else {
+        return (FishingEnvironment::Water, 1, String::new(), is_night, is_rain, is_thunder);
+    };
+    let feet = BlockPos {
+        x: pos_info.pos.x.floor() as i32,
+        y: pos_info.pos.y.floor() as i32,
+        z: pos_info.pos.z.floor() as i32,
+    };
+    let biome = ctx
+        .world(info.world)
+        .biome(feet)
+        .and_then(|k| k.name())
+        .map(|s| s.to_ascii_lowercase())
+        .unwrap_or_default();
+
+    // Sample a short ray in front of the player to estimate bobber location without raw entity hooks.
+    let yaw_rad = (pos_info.yaw as f64).to_radians();
+    let probe = BlockPos {
+        x: (pos_info.pos.x - yaw_rad.sin() * 4.0).floor() as i32,
+        y: pos_info.pos.y.floor() as i32,
+        z: (pos_info.pos.z + yaw_rad.cos() * 4.0).floor() as i32,
+    };
+    let max_scan = cfg.env_config.max_depth_scan;
+
+    if cfg.env_config.lava_enabled {
+        let lava_d = scan_liquid_depth(ctx, info.world, probe, "lava", max_scan);
+        if lava_d > 0 {
+            return (FishingEnvironment::Lava, lava_d, biome, is_night, is_rain, is_thunder);
+        }
+    }
+    let water_d = scan_liquid_depth(ctx, info.world, probe, "water", max_scan);
+    if water_d > 0 {
+        return (FishingEnvironment::Water, water_d, biome, is_night, is_rain, is_thunder);
+    }
+    // Void fishing check (inspired by `Xiao-MoMi/Custom-Fishing`'s `VoidFishingMechanic`):
+    // check air column down to world floor in End/low void areas.
+    if cfg.env_config.void_enabled {
+        let min_y = if biome.contains("end") || biome.contains("void") { 0 } else { -64 };
+        if probe.y <= min_y + cfg.env_config.void_max_above_bottom {
+            let mut all_air = true;
+            let w = ctx.world(info.world);
+            for y in min_y..=probe.y {
+                if let Ok(bs) = w.block(BlockPos { x: probe.x, y, z: probe.z }) {
+                    let name = bs.kind().and_then(|k| k.name()).unwrap_or_default();
+                    if name != "minecraft:air" && name != "minecraft:void_air" && name != "minecraft:cave_air" {
+                        all_air = false;
+                        break;
+                    }
+                }
+            }
+            if all_air {
+                let drop = (probe.y - min_y).max(1) as u8;
+                return (FishingEnvironment::Void, drop, biome, is_night, is_rain, is_thunder);
+            }
+        }
+    }
+    (FishingEnvironment::Water, 1, biome, is_night, is_rain, is_thunder)
+}
+
+/// Awards a caught fish, applies weather/minigame/first-loot bonuses, updates journal & competition.
+#[allow(clippy::too_many_arguments)]
 fn award_catch(
     plugin: &CustomFishing,
     ctx: &Ctx<'_>,
@@ -124,10 +287,14 @@ fn award_catch(
     rainy_bonus: bool,
     weather_mult: f64,
     perfect_bonus: bool,
+    env: FishingEnvironment,
+    liquid_depth: u8,
 ) {
+    let is_first = plugin.storage.catch_count(player, &fish.id) == 0;
+    let first_mult = if is_first { 1.0 + fish.first_loot_bonus } else { 1.0 };
     let mult = if perfect_bonus { 1.15 } else { 1.0 };
     let final_size = ((size_cm * mult) * 10.0).round() / 10.0;
-    let price = ((fish.price_for_size(final_size) * mult) * 100.0).round() / 100.0;
+    let price = ((fish.price_for_size(final_size) * mult * first_mult) * 100.0).round() / 100.0;
     let cfg = plugin.config();
     if let Ok(stack) = build_fish_stack(fish, final_size, season) {
         let _ = ctx.player(player).give(&stack);
@@ -145,6 +312,22 @@ fn award_catch(
     if rainy_bonus {
         let pct = (((weather_mult - 1.0) * 100.0).round() as i32).to_string();
         let _ = p.send(Text::legacy(&cfg.tr("catch.weather_bonus", &[("pct", &pct)])));
+    }
+    match env {
+        FishingEnvironment::Lava => {
+            let _ = p.send(Text::legacy(&cfg.tr("catch.env_lava", &[("depth", &liquid_depth.to_string())])));
+        }
+        FishingEnvironment::Void => {
+            let _ = p.send(Text::legacy(&cfg.tr("catch.env_void", &[("depth", &liquid_depth.to_string())])));
+        }
+        FishingEnvironment::Water if liquid_depth >= cfg.env_config.deep_water_threshold => {
+            let _ = p.send(Text::legacy(&cfg.tr("catch.env_depth", &[("depth", &liquid_depth.to_string())])));
+        }
+        FishingEnvironment::Water => {}
+    }
+    if is_first && fish.first_loot_bonus > 0.0 {
+        let bpct = ((fish.first_loot_bonus * 100.0).round() as i32).to_string();
+        let _ = p.send(Text::legacy(&cfg.tr("catch.first_loot", &[("name", &fish.display_name), ("bonus", &bpct)])));
     }
     let _ = p.send(Text::legacy(&cfg.tr(
         "catch.caught",
@@ -164,39 +347,91 @@ fn award_catch(
     if let Ok(pos) = p.position() {
         let pitch = if perfect_bonus { 1.7 } else { 1.4 };
         let _ = p.play_sound(&Sound::new("minecraft:entity.player.levelup").pitch(pitch).volume(0.6), pos.pos);
+        let particle_id = match env {
+            FishingEnvironment::Lava => "minecraft:flame",
+            FishingEnvironment::Void => "minecraft:end_rod",
+            FishingEnvironment::Water => "minecraft:splash",
+        };
         let _ = p.show_particles(
-            &Particles::new("minecraft:splash").count(14).spread(Vec3 { x: 0.4, y: 0.4, z: 0.4 }),
+            &Particles::new(particle_id).count(14).spread(Vec3 { x: 0.4, y: 0.4, z: 0.4 }),
             pos.pos,
         );
     }
 }
 
-/// Selects a weighted fish loot matching `season` (year-round entries always eligible).
+/// Selects a contextual fish loot supporting `environments`, `liquid-depth`, `time-window`,
+/// `biomes`, `loot-order` priority, and dynamic binary-search cumulative weights
+/// (patterned after `Xiao-MoMi/Custom-Fishing`'s `WeightUtils`).
 #[must_use]
-pub fn roll_fish<'a>(cfg: &'a FishConfigBundle, season: &str, seed: u64) -> Option<&'a FishItemDef> {
+pub fn roll_fish_with_ctx<'a>(
+    cfg: &'a FishConfigBundle,
+    fctx: &FishingContext<'_>,
+    seed: u64,
+) -> Option<&'a FishItemDef> {
     let eligible: Vec<&FishItemDef> = cfg
         .items
         .values()
         .filter(|i| i.show_in_journal)
-        .filter(|i| i.seasons.is_empty() || i.seasons.iter().any(|s| s.eq_ignore_ascii_case(season)))
+        .filter(|i| i.environments.contains(&fctx.environment))
+        .filter(|i| i.seasons.is_empty() || i.seasons.iter().any(|s| s.eq_ignore_ascii_case(fctx.season)))
+        .filter(|i| i.min_depth.is_none_or(|d| fctx.liquid_depth >= d))
+        .filter(|i| i.max_depth.is_none_or(|d| fctx.liquid_depth <= d))
+        .filter(|i| match i.time_window.as_deref() {
+            Some("day") => !fctx.is_night,
+            Some("night") => fctx.is_night,
+            _ => true,
+        })
+        .filter(|i| {
+            i.biomes.is_empty()
+                || (!fctx.biome.is_empty()
+                    && i.biomes.iter().any(|b| fctx.biome.contains(b.as_str())))
+        })
         .collect();
     if eligible.is_empty() {
         return None;
     }
-    let total_w: f64 = eligible.iter().map(|i| i.weight).sum();
-    let mut rng = seed
+
+    // Deterministic `loot-order`: lowest unmet order rolls before general pool.
+    if let Some(ordered) = eligible
+        .iter()
+        .filter_map(|f| {
+            let ord = f.loot_order?;
+            let caught = fctx.caught_species.get(&f.id).map_or(0, |(c, _)| *c);
+            (caught == 0).then_some((ord, *f))
+        })
+        .min_by_key(|(ord, _)| *ord)
+        .map(|(_, f)| f)
+    {
+        return Some(ordered);
+    }
+
+    // Dynamic weighted cumulative distribution with binary search (O(log N)).
+    let mut cdf: Vec<(f64, &FishItemDef)> = Vec::with_capacity(eligible.len());
+    let mut total_w = 0.0;
+    for fish in eligible {
+        let w = effective_weight(fish, fctx, cfg.env_config.deep_water_threshold);
+        if w > 0.0 {
+            total_w += w;
+            cdf.push((total_w, fish));
+        }
+    }
+    if cdf.is_empty() || total_w <= 0.0 {
+        return None;
+    }
+    let rng = seed
         .wrapping_mul(6364136223846793005)
         .wrapping_add(1442695040888963407);
-    let mut target = (((rng >> 11) as f64) / ((1u64 << 53) as f64)) * total_w;
-    for fish in &eligible {
-        if target <= fish.weight {
-            return Some(fish);
-        }
-        target -= fish.weight;
-    }
-    rng ^= 0x9E37_79B9_7F4A_7C15;
-    let _ = rng;
-    eligible.last().copied()
+    let target = (((rng >> 11) as f64) / ((1u64 << 53) as f64)) * total_w;
+    let idx = cdf.partition_point(|(cum, _)| *cum < target);
+    Some(cdf[idx.min(cdf.len() - 1)].1)
+}
+
+/// Selects a weighted fish loot matching `season` (year-round entries always eligible).
+#[must_use]
+pub fn roll_fish<'a>(cfg: &'a FishConfigBundle, season: &str, seed: u64) -> Option<&'a FishItemDef> {
+    let empty = std::collections::BTreeMap::new();
+    let fctx = FishingContext::simple(season, &empty);
+    roll_fish_with_ctx(cfg, &fctx, seed)
 }
 
 /// Builds a custom fish `ItemStack` tagged with `customfishing:id` & `customfishing:price` in lore/model.
@@ -295,6 +530,7 @@ impl ConcurrentPlugin for CustomFishing {
                 if let Some((sess, res)) = plugin.minigame.reel(player) {
                     match res {
                         ReelResult::Perfect => {
+                            let (env, depth, _, _, _, _) = probe_fishing_context(&plugin.config(), ctx, player);
                             award_catch(
                                 plugin,
                                 ctx,
@@ -305,11 +541,14 @@ impl ConcurrentPlugin for CustomFishing {
                                 sess.rainy_bonus,
                                 sess.weather_mult,
                                 true,
+                                env,
+                                depth,
                             );
                         }
                         ReelResult::Good => {
                             let _ = Player::new(player)
                                 .send(Text::legacy(&plugin.config().tr("catch.minigame_good", &[])));
+                            let (env, depth, _, _, _, _) = probe_fishing_context(&plugin.config(), ctx, player);
                             award_catch(
                                 plugin,
                                 ctx,
@@ -320,6 +559,8 @@ impl ConcurrentPlugin for CustomFishing {
                                 sess.rainy_bonus,
                                 sess.weather_mult,
                                 false,
+                                env,
+                                depth,
                             );
                         }
                         ReelResult::Miss => {
@@ -337,8 +578,21 @@ impl ConcurrentPlugin for CustomFishing {
             }
             let cfg = plugin.config();
             let season = current_season_tag();
+            let (env, liquid_depth, biome, is_night, is_rain, is_thunder) =
+                probe_fishing_context(&cfg, ctx, player);
+            let pstats = plugin.storage.stats(player);
+            let fctx = FishingContext {
+                season: &season,
+                environment: env,
+                liquid_depth,
+                is_night,
+                is_rain,
+                is_thunder,
+                biome: &biome,
+                caught_species: &pstats.by_species,
+            };
             let seed = (now_ms() as u64) ^ player.hi ^ player.lo;
-            let Some(fish) = roll_fish(&cfg, &season, seed) else {
+            let Some(fish) = roll_fish_with_ctx(&cfg, &fctx, seed) else {
                 return Ok(());
             };
             ev.cancel();
@@ -376,6 +630,8 @@ impl ConcurrentPlugin for CustomFishing {
                     rainy_bonus,
                     weather_mult,
                     false,
+                    env,
+                    liquid_depth,
                 );
             }
             Ok(())
@@ -864,5 +1120,110 @@ mod tests {
         let vi_keys: std::collections::BTreeSet<&String> = vi.keys().collect();
         assert_eq!(en_keys, vi_keys, "en.yml and vi.yml keys must match 1:1");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn dynamic_weights_depth_lava_void_and_loot_order_work() {
+        use crate::config::WeightMultipliers;
+        let tmp_dir = std::env::temp_dir().join("cfish_dyn_weights_test");
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+        let mut cfg = FishConfigBundle::load(&tmp_dir);
+        cfg.items.clear();
+        let mk_fish = |id: &str, envs: Vec<FishingEnvironment>, min_d: Option<u8>, order: Option<u32>, wm: WeightMultipliers| FishItemDef {
+            id: id.to_owned(),
+            material: "minecraft:cod".to_owned(),
+            display_name: id.to_owned(),
+            lore: Vec::new(),
+            min_size: 10.0,
+            max_size: 20.0,
+            base_price: 10.0,
+            size_bonus_price: 0.5,
+            show_in_journal: true,
+            seasons: vec!["winter".to_owned()],
+            weight: 10.0,
+            minigame_enabled: true,
+            item_model: None,
+            environments: envs,
+            min_depth: min_d,
+            max_depth: None,
+            time_window: None,
+            biomes: Vec::new(),
+            loot_order: order,
+            first_loot_bonus: 0.5,
+            weight_multipliers: wm,
+        };
+        let wm_boost = WeightMultipliers {
+            rain: 2.0,
+            thunder: 3.0,
+            day: 1.0,
+            night: 2.5,
+            season_match: 1.5,
+            deep_water: 2.0,
+        };
+        cfg.items.insert("lava_eel".to_owned(), mk_fish("lava_eel", vec![FishingEnvironment::Lava], Some(2), None, wm_boost.clone()));
+        cfg.items.insert("void_koi".to_owned(), mk_fish("void_koi", vec![FishingEnvironment::Void], None, None, WeightMultipliers::default()));
+        cfg.items.insert("deep_tuna".to_owned(), mk_fish("deep_tuna", vec![FishingEnvironment::Water], Some(6), Some(1), wm_boost.clone()));
+        cfg.items.insert("shallow_carp".to_owned(), mk_fish("shallow_carp", vec![FishingEnvironment::Water], None, Some(2), WeightMultipliers::default()));
+
+        let caught = std::collections::BTreeMap::new();
+        // Lava filters strictly to lava_eel when depth >= 2
+        let lava_ctx = FishingContext {
+            season: "winter",
+            environment: FishingEnvironment::Lava,
+            liquid_depth: 3,
+            is_night: true,
+            is_rain: false,
+            is_thunder: false,
+            biome: "minecraft:nether_wastes",
+            caught_species: &caught,
+        };
+        assert_eq!(roll_fish_with_ctx(&cfg, &lava_ctx, 7).unwrap().id, "lava_eel");
+        let shallow_lava = FishingContext { liquid_depth: 1, ..lava_ctx };
+        assert!(roll_fish_with_ctx(&cfg, &shallow_lava, 7).is_none());
+
+        // Void filters strictly to void_koi
+        let void_ctx = FishingContext {
+            season: "winter",
+            environment: FishingEnvironment::Void,
+            liquid_depth: 10,
+            is_night: false,
+            is_rain: false,
+            is_thunder: false,
+            biome: "minecraft:the_end",
+            caught_species: &caught,
+        };
+        assert_eq!(roll_fish_with_ctx(&cfg, &void_ctx, 1).unwrap().id, "void_koi");
+
+        // Loot-order picks lowest unmet eligible species first (`deep_tuna` order 1 when depth >= 6)
+        let deep_ctx = FishingContext {
+            season: "winter",
+            environment: FishingEnvironment::Water,
+            liquid_depth: 8,
+            is_night: true,
+            is_rain: true,
+            is_thunder: true,
+            biome: "minecraft:deep_ocean",
+            caught_species: &caught,
+        };
+        assert_eq!(roll_fish_with_ctx(&cfg, &deep_ctx, 99).unwrap().id, "deep_tuna");
+        // Once deep_tuna is caught, loot-order advances to shallow_carp (order 2)
+        let mut caught2 = caught.clone();
+        caught2.insert("deep_tuna".to_owned(), (1, 15.0));
+        let deep_ctx2 = FishingContext { caught_species: &caught2, ..deep_ctx };
+        assert_eq!(roll_fish_with_ctx(&cfg, &deep_ctx2, 99).unwrap().id, "shallow_carp");
+
+        // Dynamic weight calculation: 10 * thunder(3) * night(2.5) * season(1.5) * deep(2) = 225.0
+        let w = effective_weight(&cfg.items["deep_tuna"], &deep_ctx, 5);
+        assert!((w - 225.0).abs() < 1e-6, "got {w}");
+
+        // Storage catch_count / has_caught helper (zero schema migration!)
+        let st = FishStorage::in_memory().expect("db");
+        let u = Uuid { hi: 9, lo: 9 };
+        assert_eq!(st.catch_count(u, "deep_tuna"), 0);
+        assert!(!st.has_caught(u, "deep_tuna"));
+        let _ = st.record_catch(u, "deep_tuna", 18.0);
+        assert_eq!(st.catch_count(u, "deep_tuna"), 1);
+        assert!(st.has_caught(u, "deep_tuna"));
+        let _ = std::fs::remove_dir_all(&tmp_dir);
     }
 }
