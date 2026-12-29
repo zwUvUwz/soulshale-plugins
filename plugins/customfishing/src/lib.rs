@@ -195,10 +195,14 @@ fn scan_liquid_depth(ctx: &Ctx<'_>, world: soulshale_plugin::abi::WorldHandle, o
             break;
         };
         let key = bs.kind().and_then(|k| k.name()).unwrap_or_default().to_ascii_lowercase();
+        let is_air = key.is_empty()
+            || key == "minecraft:air"
+            || key == "minecraft:cave_air"
+            || key == "minecraft:void_air";
         if key.contains(target_substr) {
             depth = depth.saturating_add(1);
-        } else if dy == 0 {
-            // Allow starting 1 block above the surface.
+        } else if depth == 0 && dy < 8 && is_air {
+            // Allow standing on a bridge/ledge up to 8 blocks above the liquid surface.
             continue;
         } else {
             break;
@@ -317,7 +321,7 @@ fn award_catch(
     let final_size = ((size_cm * mult) * 10.0).round() / 10.0;
     let price = ((fish.price_for_size(final_size) * mult * first_mult) * 100.0).round() / 100.0;
     let cfg = plugin.config();
-    if let Ok(stack) = build_fish_stack(fish, final_size, season) {
+    if let Ok(stack) = build_fish_stack_with_price(fish, final_size, season, price) {
         let _ = ctx.player(player).give(&stack);
     }
     let is_record = plugin.storage.record_catch(player, &fish.id, final_size);
@@ -455,14 +459,24 @@ pub fn roll_fish<'a>(cfg: &'a FishConfigBundle, season: &str, seed: u64) -> Opti
     roll_fish_with_ctx(cfg, &fctx, seed)
 }
 
-/// Builds a custom fish `ItemStack` tagged with `customfishing:id` & `customfishing:price` in lore/model.
-pub fn build_fish_stack(fish: &FishItemDef, size_cm: f64, season: &str) -> Result<ItemStack> {
-    let price = fish.price_for_size(size_cm);
+/// Formats the hidden `[CF:id|price|size]` tag written to caught fish lore.
+#[must_use]
+pub fn format_fish_tag(id: &str, price: f64, size_cm: f64) -> String {
+    format!("§8[CF:{id}|{price:.2}|{size_cm:.1}]")
+}
+
+/// Builds a custom fish `ItemStack` tagged with an explicit `price` (including catch bonuses).
+pub fn build_fish_stack_with_price(
+    fish: &FishItemDef,
+    size_cm: f64,
+    season: &str,
+    price: f64,
+) -> Result<ItemStack> {
     let stack = ItemStack::of(&fish.material, 1)?;
     let mut lore: Vec<Text> = fish.lore.iter().map(|l| Text::legacy(l)).collect();
     lore.push(Text::legacy(&format!("§7Size: §e{size_cm:.1}cm §8| §7Season: §a{season}")));
     lore.push(Text::legacy(&format!("§7Sell Value: §6${price:.2}")));
-    lore.push(Text::legacy(&format!("§8[CF:{}|{price:.2}|{size_cm:.1}]", fish.id)));
+    lore.push(Text::legacy(&format_fish_tag(&fish.id, price, size_cm)));
     let meta = ItemMeta::new()
         .name(Text::legacy(&fish.display_name))
         .lore(lore);
@@ -478,12 +492,16 @@ pub fn build_fish_stack(fish: &FishItemDef, size_cm: f64, season: &str) -> Resul
     Ok(stack)
 }
 
-/// Extracts `(id, price, size_cm)` from a caught fish stack's `[CF:...]` metadata tag.
+/// Builds a custom fish `ItemStack` tagged with `customfishing:id` & base size-scaled price.
+pub fn build_fish_stack(fish: &FishItemDef, size_cm: f64, season: &str) -> Result<ItemStack> {
+    build_fish_stack_with_price(fish, size_cm, season, fish.price_for_size(size_cm))
+}
+
+/// Parses `(id, price, size_cm)` from raw SNBT or lore text containing `[CF:...]`.
 #[must_use]
-pub fn parse_fish_tag(stack: &ItemStack) -> Option<(String, f64, f64)> {
-    let snbt = soulshale_plugin::raw::items::to_snbt(stack.handle()).ok()?;
-    let start = snbt.find("[CF:")?;
-    let rest = &snbt[start + 4..];
+pub fn parse_fish_tag_str(text: &str) -> Option<(String, f64, f64)> {
+    let start = text.find("[CF:")?;
+    let rest = &text[start + 4..];
     let end = rest.find(']')?;
     let parts: Vec<&str> = rest[..end].split('|').collect();
     if parts.len() != 3 {
@@ -493,6 +511,13 @@ pub fn parse_fish_tag(stack: &ItemStack) -> Option<(String, f64, f64)> {
     let price = parts[1].parse::<f64>().ok()?;
     let size = parts[2].parse::<f64>().ok()?;
     Some((id, price, size))
+}
+
+/// Extracts `(id, price, size_cm)` from a caught fish stack's `[CF:...]` metadata tag.
+#[must_use]
+pub fn parse_fish_tag(stack: &ItemStack) -> Option<(String, f64, f64)> {
+    let snbt = soulshale_plugin::raw::items::to_snbt(stack.handle()).ok()?;
+    parse_fish_tag_str(&snbt)
 }
 
 impl ConcurrentPlugin for CustomFishing {
@@ -785,6 +810,16 @@ impl ConcurrentPlugin for CustomFishing {
             plugin.alt_casts.lock().remove(&pkey);
             plugin.gui.clear_player(ev.player());
             plugin.minigame.clear_player(ev.player());
+            Ok(())
+        })?;
+        load.on::<event::PlayerDeath>().handle(|plugin, _ctx, ev| {
+            let pkey = (u128::from(ev.player().hi) << 64) | u128::from(ev.player().lo);
+            plugin.alt_casts.lock().remove(&pkey);
+            Ok(())
+        })?;
+        load.on::<event::PlayerChangeWorld>().handle(|plugin, _ctx, ev| {
+            let pkey = (u128::from(ev.player().hi) << 64) | u128::from(ev.player().lo);
+            plugin.alt_casts.lock().remove(&pkey);
             Ok(())
         })?;
 
@@ -1412,5 +1447,16 @@ mod tests {
         assert_eq!(st.catch_count(u, "deep_tuna"), 1);
         assert!(st.has_caught(u, "deep_tuna"));
         let _ = std::fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[test]
+    fn fish_tag_preserves_boosted_price_round_trip() {
+        let boosted = 17.25_f64;
+        let size = 24.3_f64;
+        let tag = format_fish_tag("deep_tuna", boosted, size);
+        let parsed = parse_fish_tag_str(&format!("lore:[\"{tag}\"]")).expect("parsed tag");
+        assert_eq!(parsed.0, "deep_tuna");
+        assert!((parsed.1 - boosted).abs() < 1e-6);
+        assert!((parsed.2 - size).abs() < 1e-6);
     }
 }

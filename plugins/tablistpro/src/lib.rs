@@ -123,7 +123,10 @@ impl ConcurrentPlugin for TabListPro {
             .priority(Priority::MONITOR)
             .handle(|plugin, _ctx, e| {
                 plugin.engine.on_player_leave(e.player(), e.name());
-                if let Some((net_id, per_viewer)) = plugin.nametag.bubble_context_for(e.player()) {
+                plugin.bubbles.remove_viewer(e.player());
+                if let Some((net_id, per_viewer)) =
+                    plugin.nametag.bubble_context_for(e.player(), f64::MAX)
+                {
                     plugin.bubbles.despawn_for(e.player(), net_id, &per_viewer);
                 }
                 plugin.nametag.set_active_bubble_id(e.player(), None);
@@ -135,6 +138,12 @@ impl ConcurrentPlugin for TabListPro {
             .priority(Priority::MONITOR)
             .handle(|plugin, ctx, e| {
                 plugin.engine.invalidate_player(e.raw().player);
+                if let Some((net_id, per_viewer)) =
+                    plugin.nametag.bubble_context_for(e.player(), f64::MAX)
+                {
+                    plugin.bubbles.despawn_for(e.player(), net_id, &per_viewer);
+                }
+                plugin.nametag.set_active_bubble_id(e.player(), None);
                 plugin
                     .nametag
                     .on_player_world_or_respawn(ctx, e.player(), e.to().world);
@@ -148,7 +157,9 @@ impl ConcurrentPlugin for TabListPro {
             })?;
 
         load.on::<event::PlayerDeath>().handle(|plugin, _ctx, e| {
-            if let Some((net_id, per_viewer)) = plugin.nametag.bubble_context_for(e.player()) {
+            if let Some((net_id, per_viewer)) =
+                plugin.nametag.bubble_context_for(e.player(), f64::MAX)
+            {
                 plugin.bubbles.despawn_for(e.player(), net_id, &per_viewer);
             }
             plugin.nametag.set_active_bubble_id(e.player(), None);
@@ -157,6 +168,12 @@ impl ConcurrentPlugin for TabListPro {
         })?;
 
         load.on::<event::PlayerRespawn>().handle(|plugin, ctx, e| {
+            if let Some((net_id, per_viewer)) =
+                plugin.nametag.bubble_context_for(e.player(), f64::MAX)
+            {
+                plugin.bubbles.despawn_for(e.player(), net_id, &per_viewer);
+            }
+            plugin.nametag.set_active_bubble_id(e.player(), None);
             plugin
                 .nametag
                 .on_player_world_or_respawn(ctx, e.player(), e.to().world);
@@ -192,9 +209,10 @@ impl ConcurrentPlugin for TabListPro {
             .priority(Priority::MONITOR)
             .ignore_cancelled()
             .handle(|plugin, _ctx, e| {
-                if plugin.bubbles.config().enabled
+                let bcfg = plugin.bubbles.config();
+                if bcfg.enabled
                     && let Some((net_id, per_viewer)) =
-                        plugin.nametag.bubble_context_for(e.player())
+                        plugin.nametag.bubble_context_for(e.player(), bcfg.max_distance)
                 {
                     let new_bid = plugin.bubbles.show_bubble(
                         e.player(),

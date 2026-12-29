@@ -236,18 +236,43 @@ impl NameTagManager {
         }
     }
 
-    /// Returns `(speaker_net_id, Vec<(viewer_uuid, passengers_including_nametags)>)` so Chat
-    /// Bubbles NEVER overwrite a viewer's mounted nametag `text_display` entities!
+    /// Clears `active_bubble_id` for every owner (used when `/ntd bubbles off` shuts down bubbles).
+    pub fn clear_all_active_bubble_ids(&self) {
+        for mut entry in self.owners.iter_mut() {
+            entry.active_bubble_id = None;
+        }
+    }
+
+    /// Returns `(speaker_net_id, Vec<(viewer_uuid, passengers_including_nametags)>)` filtered
+    /// by `max_distance` so Chat Bubbles never spam distant clients or overwrite nametags!
     #[must_use]
-    pub fn bubble_context_for(&self, speaker: Uuid) -> Option<(i32, Vec<(Uuid, Vec<i32>)>)> {
+    pub fn bubble_context_for(
+        &self,
+        speaker: Uuid,
+        max_distance: f64,
+    ) -> Option<(i32, Vec<(Uuid, Vec<i32>)>)> {
         let entry = self.owners.get(&speaker.to_u128())?;
+        let positions = Player::positions().ok();
+        let speaker_pos = positions
+            .as_ref()
+            .and_then(|list| list.iter().find(|p| p.player == speaker))
+            .map(|p| p.pos);
+        let max_d = max_distance.max(0.0);
+
         let mut per_viewer = Vec::with_capacity(entry.tracked_viewers.len());
         for &v_u128 in &entry.tracked_viewers {
+            let v_uuid = Uuid::from_u128(v_u128);
+            if let (Some(sp), Some(list)) = (speaker_pos, positions.as_ref())
+                && let Some(vp) = list.iter().find(|p| p.player == v_uuid)
+                && distance_3d(sp, vp.pos) > max_d
+            {
+                continue;
+            }
             let mut pass = entry.real_passenger_ids.clone();
             if let Some(displays) = entry.viewer_displays.get(&v_u128) {
                 pass.extend(displays.iter().map(|d| d.entity_id));
             }
-            per_viewer.push((Uuid::from_u128(v_u128), pass));
+            per_viewer.push((v_uuid, pass));
         }
         Some((entry.network_id, per_viewer))
     }
@@ -394,6 +419,7 @@ impl NameTagManager {
             }
             entry.tracked_viewers.clear();
             entry.los_blocked.clear();
+            entry.active_bubble_id = None;
             entry.world = new_world;
             entry.dead = false;
             entry.dirty = true;

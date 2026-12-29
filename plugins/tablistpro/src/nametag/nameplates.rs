@@ -218,11 +218,12 @@ impl ChatBubbleManager {
         self.despawn_for(speaker, speaker_net_id, &per_viewer_passengers);
 
         let formatted = format_with_background(&cfg.background, &clean);
+        let used_graphic_bg = !cfg.background.is_empty() && formatted != clean;
         let text = Text::plain(formatted);
-        let bg_argb = if cfg.background.is_empty() {
-            0x6600_0000i32
-        } else {
+        let bg_argb = if used_graphic_bg {
             0
+        } else {
+            0x6600_0000i32
         };
         let state = DisplayPacketState {
             text,
@@ -241,7 +242,7 @@ impl ChatBubbleManager {
         };
         let add_pkt = packets::add_entity(
             eid,
-            Uuid::from_u128(0xB0BB_1E00_0000_0000 | (eid as u128)),
+            abi_support::ffi::uuid_from_bytes(*uuid::Uuid::new_v4().as_bytes()),
             "minecraft:text_display",
             Vec3 { x: 0.0, y: 0.0, z: 0.0 },
         )
@@ -323,6 +324,41 @@ impl ChatBubbleManager {
                         .find(|(u, _)| u.to_u128() == v_u128)
                         .map_or(&[][..], |(_, p)| p.as_slice());
                     let _ = set_passengers_packet(speaker_net_id, base).send(v);
+                }
+            }
+        }
+    }
+
+    /// Removes a leaving player from every active bubble's viewer list.
+    pub fn remove_viewer(&self, viewer: Uuid) {
+        let vk = viewer.to_u128();
+        for mut entry in self.active.iter_mut() {
+            entry.viewers.retain(|&u| u != vk);
+        }
+    }
+
+    /// Removes all active bubbles AND restores each viewer's exact nametag passengers.
+    pub fn shutdown_and_restore(
+        &self,
+        passenger_lookup: &HashMap<u128, (i32, HashMap<u128, Vec<i32>>)>,
+    ) {
+        let entries: Vec<(u128, ActiveBubble)> = self
+            .active
+            .iter()
+            .map(|e| (*e.key(), e.value().clone()))
+            .collect();
+        self.active.clear();
+        for (speaker_key, bubble) in entries {
+            let rm = packets::remove_entities(&[bubble.entity_id]);
+            let restore_entry = passenger_lookup.get(&speaker_key);
+            for v_u128 in bubble.viewers {
+                let v = Uuid::from_u128(v_u128);
+                let _ = rm.send(v);
+                if let Some((net_id, by_viewer)) = restore_entry
+                    && *net_id != 0
+                {
+                    let base = by_viewer.get(&v_u128).map_or(&[][..], Vec::as_slice);
+                    let _ = set_passengers_packet(*net_id, base).send(v);
                 }
             }
         }

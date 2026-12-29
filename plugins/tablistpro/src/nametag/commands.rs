@@ -136,6 +136,7 @@ fn handle_help(plugin: &TabListPro, inv: &Invocation<'_>) -> Result<i32> {
         i18n.raw("help.refresh"),
         i18n.raw("help.toggleown"),
         i18n.raw("help.debug"),
+        i18n.raw("help.bubbles"),
         i18n.raw("help.info"),
     ]
     .join("\n");
@@ -223,21 +224,38 @@ fn handle_bubbles(
     inv: &Invocation<'_>,
     toggle: Option<bool>,
 ) -> Result<i32> {
+    let i18n = &plugin.nametag.i18n;
     let mut cfg = plugin.bubbles.config();
     if let Some(en) = toggle {
         cfg.enabled = en;
         plugin.bubbles.set_config(cfg.clone());
         if !en {
-            plugin.bubbles.shutdown();
+            let pass_map = plugin.nametag.passenger_snapshot();
+            plugin.bubbles.shutdown_and_restore(&pass_map);
+            plugin.nametag.clear_all_active_bubble_ids();
         }
     }
-    let state = if cfg.enabled { "<green>ON</green>" } else { "<red>OFF</red>" };
-    let bg = if cfg.background.is_empty() { "default" } else { &cfg.background };
-    let msg = format!(
-        "<gray>Chat Bubbles:</gray> {state} <gray>| bg=<white>{bg}</white> | stay=<white>{}t</white> | maxDist=<white>{}m</white></gray>",
-        cfg.stay_ticks, cfg.max_distance
-    );
-    inv.reply(&Text::mini(&msg))?;
+    let state = if cfg.enabled {
+        i18n.raw("cmd.bubbles.on")
+    } else {
+        i18n.raw("cmd.bubbles.off")
+    };
+    let bg = if cfg.background.is_empty() {
+        "default"
+    } else {
+        &cfg.background
+    };
+    let stay_s = cfg.stay_ticks.to_string();
+    let dist_s = cfg.max_distance.to_string();
+    inv.reply(&Text::mini(&i18n.get(
+        "cmd.bubbles.status",
+        &[
+            ("state", &state),
+            ("bg", bg),
+            ("stay", &stay_s),
+            ("dist", &dist_s),
+        ],
+    )))?;
     Ok(1)
 }
 
