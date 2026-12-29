@@ -107,6 +107,23 @@ pub fn build_tree(alias: &str) -> Command<TabListPro, soulshale_plugin::Concurre
                 .requires(PERM_DEBUG)
                 .executes(|plugin, _ctx, inv| handle_debug(plugin, inv)),
         )
+        .then(
+            Cmd::literal("bubbles")
+                .requires(PERM_RELOAD)
+                .executes(|plugin, _ctx, inv| handle_bubbles(plugin, inv, None))
+                .then(
+                    Cmd::literal("on")
+                        .executes(|plugin, _ctx, inv| handle_bubbles(plugin, inv, Some(true))),
+                )
+                .then(
+                    Cmd::literal("off")
+                        .executes(|plugin, _ctx, inv| handle_bubbles(plugin, inv, Some(false))),
+                )
+                .then(
+                    Cmd::literal("status")
+                        .executes(|plugin, _ctx, inv| handle_bubbles(plugin, inv, None)),
+                ),
+        )
 }
 
 fn handle_help(plugin: &TabListPro, inv: &Invocation<'_>) -> Result<i32> {
@@ -172,6 +189,7 @@ fn handle_info(plugin: &TabListPro, inv: &Invocation<'_>) -> Result<i32> {
 fn handle_reload(plugin: &TabListPro, inv: &Invocation<'_>) -> Result<i32> {
     let i18n = &plugin.nametag.i18n;
     let cfg = plugin.nametag.reload();
+    plugin.bubbles.set_config(cfg.chat_bubbles.clone());
     plugin
         .engine
         .set_hide_nametags_override(plugin.nametag.should_hide_vanilla_nametag());
@@ -197,6 +215,29 @@ fn handle_reload(plugin: &TabListPro, inv: &Invocation<'_>) -> Result<i32> {
         let wmsg = i18n.get("cmd.reload.warning", &[("warning", warn)]);
         inv.reply(&Text::mini(&wmsg))?;
     }
+    Ok(1)
+}
+
+fn handle_bubbles(
+    plugin: &TabListPro,
+    inv: &Invocation<'_>,
+    toggle: Option<bool>,
+) -> Result<i32> {
+    let mut cfg = plugin.bubbles.config();
+    if let Some(en) = toggle {
+        cfg.enabled = en;
+        plugin.bubbles.set_config(cfg.clone());
+        if !en {
+            plugin.bubbles.shutdown();
+        }
+    }
+    let state = if cfg.enabled { "<green>ON</green>" } else { "<red>OFF</red>" };
+    let bg = if cfg.background.is_empty() { "default" } else { &cfg.background };
+    let msg = format!(
+        "<gray>Chat Bubbles:</gray> {state} <gray>| bg=<white>{bg}</white> | stay=<white>{}t</white> | maxDist=<white>{}m</white></gray>",
+        cfg.stay_ticks, cfg.max_distance
+    );
+    inv.reply(&Text::mini(&msg))?;
     Ok(1)
 }
 

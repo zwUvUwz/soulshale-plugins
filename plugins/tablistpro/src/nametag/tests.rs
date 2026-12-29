@@ -488,3 +488,38 @@ fn nametagdisplay_v1_ffi_service_reload_hook_and_packet_builders() {
     bind_on_reload(None);
     bind_manager(None);
 }
+
+#[test]
+fn parses_chat_bubbles_and_display_group_background_image() {
+    let yaml = r#"
+configVersion: 7
+chatBubbles:
+  enabled: true
+  background: dark_pill
+  yOffset: 1.4
+  stayTicks: 90
+  ticksPerChar: 3
+  maxStayTicks: 240
+  maxChars: 80
+  maxDistance: 40.0
+nameTags:
+  default:
+    displayGroups:
+      - backgroundImage: dark_pill
+        lines:
+          - text: "%player_name%"
+"#;
+    let cfg = NameTagSettings::from_yaml_str(yaml).expect("parse bubbles + bg yaml");
+    assert!(cfg.chat_bubbles.enabled);
+    assert_eq!(cfg.chat_bubbles.background, "dark_pill");
+    assert!((cfg.chat_bubbles.y_offset - 1.4).abs() < 1e-4);
+    assert_eq!(cfg.chat_bubbles.stay_ticks, 90);
+    assert_eq!(cfg.chat_bubbles.ticks_per_char, 3);
+    assert_eq!(cfg.chat_bubbles.max_stay_ticks, 240);
+    assert_eq!(cfg.chat_bubbles.max_chars, 80);
+    assert!((cfg.chat_bubbles.max_distance - 40.0).abs() < 1e-4);
+    assert_eq!(
+        cfg.name_tags[0].display_groups[0].background_image.as_deref(),
+        Some("dark_pill")
+    );
+}

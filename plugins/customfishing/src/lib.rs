@@ -34,6 +34,21 @@ pub const PERM_ADMIN: &str = "customfishing.admin";
 /// Player base permission.
 pub const PERM_USE: &str = "customfishing.use";
 
+/// Active waiting session for non-vanilla fishing environments (`Lava` and `Void`).
+#[derive(Clone, Debug)]
+struct AltEnvCast {
+    env: FishingEnvironment,
+    depth: u8,
+    biome: String,
+    is_night: bool,
+    is_rain: bool,
+    is_thunder: bool,
+    target_pos: Vec3,
+    bite_at_ms: i64,
+    bite_expires_ms: i64,
+    bite_announced: bool,
+}
+
 /// Concurrent plugin state.
 #[derive(Debug)]
 pub struct CustomFishing {
@@ -47,6 +62,8 @@ pub struct CustomFishing {
     pub gui: Arc<FishGui>,
     /// Interactive ActionBar timing minigame coordinator.
     pub minigame: Arc<MinigameManager>,
+    /// Active Lava/Void cast sessions (`player_u128 -> AltEnvCast`).
+    alt_casts: Arc<parking_lot::Mutex<std::collections::HashMap<u128, AltEnvCast>>>,
     enabled: Arc<AtomicBool>,
 }
 
@@ -67,6 +84,7 @@ impl CustomFishing {
             comps: Arc::clone(&self.comps),
             gui: Arc::clone(&self.gui),
             minigame: Arc::clone(&self.minigame),
+            alt_casts: Arc::clone(&self.alt_casts),
             enabled: Arc::clone(&self.enabled),
         }
     }
@@ -254,7 +272,10 @@ fn probe_fishing_context(
     // check air column down to world floor in End/low void areas.
     if cfg.env_config.void_enabled {
         let min_y = if biome.contains("end") || biome.contains("void") { 0 } else { -64 };
-        if probe.y <= min_y + cfg.env_config.void_max_above_bottom {
+        let drop_from_player = pos_info.pos.y - f64::from(min_y);
+        if probe.y <= min_y + cfg.env_config.void_max_above_bottom
+            && drop_from_player >= cfg.env_config.void_min_height_diff
+        {
             let mut all_air = true;
             let w = ctx.world(info.world);
             for y in min_y..=probe.y {
@@ -485,6 +506,7 @@ impl ConcurrentPlugin for CustomFishing {
         let comps = Arc::new(CompetitionManager::default());
         let gui = Arc::new(FishGui::default());
         let minigame = Arc::new(MinigameManager::default());
+        let alt_casts = Arc::new(parking_lot::Mutex::new(std::collections::HashMap::new()));
 
         load.permission(PERM_ADMIN, PermissionDefault::Op)?;
         load.permission(PERM_USE, PermissionDefault::True)?;
@@ -573,7 +595,118 @@ impl ConcurrentPlugin for CustomFishing {
                 return Ok(());
             }
 
-            if ev.state() != fish_state::CAUGHT_FISH {
+            // Handle non-vanilla Lava/Void casts & reel-ins (`Xiao-MoMi/Custom-Fishing` parity).
+            let state = ev.state();
+            let pkey = (u128::from(player.hi) << 64) | u128::from(player.lo);
+            if state == fish_state::FISHING {
+                let cfg = plugin.config();
+                let (env, depth, biome, is_night, is_rain, is_thunder) =
+                    probe_fishing_context(&cfg, ctx, player);
+                if matches!(env, FishingEnvironment::Lava | FishingEnvironment::Void) {
+                    let seed = (now_ms() as u64) ^ player.hi ^ player.lo;
+                    let wait_ms = 2_500 + ((seed % 3_000) as i64);
+                    let now = now_ms();
+                    let target_pos = Player::new(player)
+                        .position()
+                        .map(|pi| {
+                            let rad = (pi.yaw as f64).to_radians();
+                            Vec3 {
+                                x: pi.pos.x - rad.sin() * 4.0,
+                                y: pi.pos.y,
+                                z: pi.pos.z + rad.cos() * 4.0,
+                            }
+                        })
+                        .unwrap_or(Vec3 { x: 0.0, y: 0.0, z: 0.0 });
+                    plugin.alt_casts.lock().insert(
+                        pkey,
+                        AltEnvCast {
+                            env,
+                            depth,
+                            biome,
+                            is_night,
+                            is_rain,
+                            is_thunder,
+                            target_pos,
+                            bite_at_ms: now + wait_ms,
+                            bite_expires_ms: now + wait_ms + 3_500,
+                            bite_announced: false,
+                        },
+                    );
+                    let msg_key = if env == FishingEnvironment::Lava {
+                        "catch.alt_cast_lava"
+                    } else {
+                        "catch.alt_cast_void"
+                    };
+                    let _ = Player::new(player).action_bar(Text::legacy(&cfg.tr(msg_key, &[])));
+                } else {
+                    plugin.alt_casts.lock().remove(&pkey);
+                }
+                return Ok(());
+            }
+
+            if (state == fish_state::REEL_IN || state == fish_state::IN_GROUND)
+                && let Some(cast) = plugin.alt_casts.lock().remove(&pkey)
+            {
+                let now = now_ms();
+                if now >= cast.bite_at_ms && now <= cast.bite_expires_ms {
+                    let cfg = plugin.config();
+                    let season = current_season_tag();
+                    let pstats = plugin.storage.stats(player);
+                    let fctx = FishingContext {
+                        season: &season,
+                        environment: cast.env,
+                        liquid_depth: cast.depth,
+                        is_night: cast.is_night,
+                        is_rain: cast.is_rain,
+                        is_thunder: cast.is_thunder,
+                        biome: &cast.biome,
+                        caught_species: &pstats.by_species,
+                    };
+                    let seed = (now as u64) ^ player.hi ^ player.lo;
+                    if let Some(fish) = roll_fish_with_ctx(&cfg, &fctx, seed) {
+                        let (weather_mult, rainy_bonus) = weather_bonus(player);
+                        let span = (fish.max_size - fish.min_size).max(0.0);
+                        let frac = (((seed.rotate_left(13)) >> 11) as f64) / ((1u64 << 53) as f64);
+                        let size_cm = (((fish.min_size + frac * span) * weather_mult) * 10.0).round() / 10.0;
+                        if cfg.minigame_enabled
+                            && fish.minigame_enabled
+                            && plugin.minigame.is_enabled_for(player)
+                        {
+                            let sess = MinigameSession::new(
+                                fish.clone(),
+                                size_cm,
+                                season,
+                                weather_mult,
+                                rainy_bonus,
+                                8_000,
+                                now,
+                                seed,
+                                2,
+                            );
+                            let _ = Player::new(player)
+                                .send(Text::legacy(&cfg.tr("catch.minigame_start", &[])));
+                            plugin.minigame.start(player, sess);
+                        } else {
+                            award_catch(
+                                plugin,
+                                ctx,
+                                player,
+                                fish,
+                                size_cm,
+                                &season,
+                                rainy_bonus,
+                                weather_mult,
+                                false,
+                                cast.env,
+                                cast.depth,
+                            );
+                        }
+                    }
+                }
+                return Ok(());
+            }
+
+            if state != fish_state::CAUGHT_FISH {
                 return Ok(());
             }
             let cfg = plugin.config();
@@ -648,6 +781,8 @@ impl ConcurrentPlugin for CustomFishing {
                 Ok(())
             })?;
         load.on::<event::PlayerLeave>().handle(|plugin, _ctx, ev| {
+            let pkey = (u128::from(ev.player().hi) << 64) | u128::from(ev.player().lo);
+            plugin.alt_casts.lock().remove(&pkey);
             plugin.gui.clear_player(ev.player());
             plugin.minigame.clear_player(ev.player());
             Ok(())
@@ -660,6 +795,7 @@ impl ConcurrentPlugin for CustomFishing {
             comps,
             gui,
             minigame,
+            alt_casts,
             enabled: Arc::new(AtomicBool::new(false)),
         })
     }
@@ -691,6 +827,57 @@ impl ConcurrentPlugin for CustomFishing {
                     let _ = Player::new(u).send(Text::legacy(&cfg.tr("catch.minigame_escaped", &[])));
                 }
             }
+            // Drive active Lava/Void waiting & bite cues
+            let mut alt_guard = mg_handle.alt_casts.lock();
+            if !alt_guard.is_empty() {
+                let cfg = mg_handle.config();
+                let mut expired_keys = Vec::new();
+                for (&key, cast) in alt_guard.iter_mut() {
+                    let u = Uuid {
+                        hi: (key >> 64) as u64,
+                        lo: key as u64,
+                    };
+                    if now > cast.bite_expires_ms {
+                        expired_keys.push(key);
+                        continue;
+                    }
+                    let p = Player::new(u);
+                    let particle = if cast.env == FishingEnvironment::Lava {
+                        "minecraft:flame"
+                    } else {
+                        "minecraft:end_rod"
+                    };
+                    if now >= cast.bite_at_ms {
+                        if !cast.bite_announced {
+                            cast.bite_announced = true;
+                            let _ = p.action_bar(Text::legacy(&cfg.tr("catch.alt_bite", &[])));
+                            let _ = p.play_sound(
+                                &Sound::new("minecraft:entity.fishing_bobber.splash")
+                                    .volume(0.8)
+                                    .pitch(if cast.env == FishingEnvironment::Lava { 0.8 } else { 1.4 }),
+                                cast.target_pos,
+                            );
+                        }
+                        let _ = p.show_particles(
+                            &Particles::new(particle)
+                                .count(6)
+                                .spread(Vec3 { x: 0.35, y: 0.35, z: 0.35 }),
+                            cast.target_pos,
+                        );
+                    } else {
+                        let _ = p.show_particles(
+                            &Particles::new(particle)
+                                .count(1)
+                                .spread(Vec3 { x: 0.25, y: 0.1, z: 0.25 }),
+                            cast.target_pos,
+                        );
+                    }
+                }
+                for k in expired_keys {
+                    alt_guard.remove(&k);
+                }
+            }
+            drop(alt_guard);
             Ok(())
         });
 

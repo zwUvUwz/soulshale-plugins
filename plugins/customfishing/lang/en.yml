@@ -19,6 +19,9 @@ catch:
   env_lava: "§6🔥 Lava catch! §7Depth: §e%depth%m"
   env_void: "§5✧ Void catch! §7Void drop: §e%depth%m"
   env_depth: "§3↓ Deep water bonus (§e%depth%m§3)!"
+  alt_cast_lava: "§6🔥 Bobber cast into lava — wait for the flame burst!"
+  alt_cast_void: "§5✧ Bobber lowered into the void — wait for the end spark!"
+  alt_bite: "§e§l! BITE ! §aReel in right now!"
 comp:
   started: "§6§l🎣 Fishing Competition started! §eGoal: §f%goal% §7(%seconds%s)"
   ended: "§6§l🎣 Competition ended! §eWinner: §f%winner% §7(%score%)"

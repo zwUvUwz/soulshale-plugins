@@ -97,6 +97,8 @@ pub struct OwnerState {
     los_blocked: HashMap<u128, bool>,
     /// Active spawned text displays per viewer (`viewer_u128 -> Vec<SpawnedDisplay>`).
     viewer_displays: HashMap<u128, Vec<SpawnedDisplay>>,
+    /// Active floating Chat Bubble entity ID mounted alongside nametags (preserved across remounts).
+    active_bubble_id: Option<i32>,
 }
 
 impl OwnerState {
@@ -131,6 +133,7 @@ impl OwnerState {
             tracked_viewers: HashSet::new(),
             los_blocked: HashMap::new(),
             viewer_displays: HashMap::new(),
+            active_bubble_id: None,
         }
     }
 
@@ -225,20 +228,44 @@ impl NameTagManager {
         self.tick.load(Ordering::Relaxed)
     }
 
-    /// Returns `(speaker_net_id, tracked_viewers, current_passengers)` for attaching a chat bubble.
-    #[must_use]
-    pub fn bubble_context_for(&self, speaker: Uuid) -> Option<(i32, Vec<Uuid>, Vec<i32>)> {
-        let entry = self.owners.get(&speaker.to_u128())?;
-        let viewers: Vec<Uuid> = entry.tracked_viewers.iter().copied().map(Uuid::from_u128).collect();
-        Some((entry.network_id, viewers, entry.real_passenger_ids.clone()))
+    /// Records or clears the active floating Chat Bubble entity ID for `owner` so nametag
+    /// remounts ALWAYS preserve it (zero passenger clobbering!).
+    pub fn set_active_bubble_id(&self, owner: Uuid, bubble_id: Option<i32>) {
+        if let Some(mut entry) = self.owners.get_mut(&owner.to_u128()) {
+            entry.active_bubble_id = bubble_id;
+        }
     }
 
-    /// Returns `(net_id, real_passenger_ids)` for all active owners (used when expiring bubbles).
+    /// Returns `(speaker_net_id, Vec<(viewer_uuid, passengers_including_nametags)>)` so Chat
+    /// Bubbles NEVER overwrite a viewer's mounted nametag `text_display` entities!
     #[must_use]
-    pub fn passenger_snapshot(&self) -> HashMap<u128, (i32, Vec<i32>)> {
+    pub fn bubble_context_for(&self, speaker: Uuid) -> Option<(i32, Vec<(Uuid, Vec<i32>)>)> {
+        let entry = self.owners.get(&speaker.to_u128())?;
+        let mut per_viewer = Vec::with_capacity(entry.tracked_viewers.len());
+        for &v_u128 in &entry.tracked_viewers {
+            let mut pass = entry.real_passenger_ids.clone();
+            if let Some(displays) = entry.viewer_displays.get(&v_u128) {
+                pass.extend(displays.iter().map(|d| d.entity_id));
+            }
+            per_viewer.push((Uuid::from_u128(v_u128), pass));
+        }
+        Some((entry.network_id, per_viewer))
+    }
+
+    /// Returns per-owner `(net_id, viewer_id -> full_passengers_without_bubble)` for clean expiry.
+    #[must_use]
+    pub fn passenger_snapshot(&self) -> HashMap<u128, (i32, HashMap<u128, Vec<i32>>)> {
         self.owners
             .iter()
-            .map(|e| (*e.key(), (e.network_id, e.real_passenger_ids.clone())))
+            .map(|e| {
+                let mut by_viewer = HashMap::with_capacity(e.viewer_displays.len());
+                for (&v_u128, displays) in &e.viewer_displays {
+                    let mut pass = e.real_passenger_ids.clone();
+                    pass.extend(displays.iter().map(|d| d.entity_id));
+                    by_viewer.insert(v_u128, pass);
+                }
+                (*e.key(), (e.network_id, by_viewer))
+            })
             .collect()
     }
 
@@ -1134,6 +1161,9 @@ fn sync_viewer_displays(
     if need_remount {
         let mut passengers: Vec<i32> = owner.real_passenger_ids.clone();
         passengers.extend(current.iter().map(|d| d.entity_id));
+        if let Some(bid) = owner.active_bubble_id {
+            passengers.push(bid);
+        }
         let _ = set_passengers_packet(owner.network_id, &passengers).send(viewer);
     }
 }
@@ -1148,7 +1178,11 @@ fn despawn_displays_for_viewer(owner: &mut OwnerState, viewer: Uuid) {
     let ids: Vec<i32> = removed.into_iter().map(|d| d.entity_id).collect();
     let _ = packets::remove_entities(&ids).send(viewer);
     if owner.network_id != 0 {
-        let _ = set_passengers_packet(owner.network_id, &owner.real_passenger_ids).send(viewer);
+        let mut keep = owner.real_passenger_ids.clone();
+        if let Some(bid) = owner.active_bubble_id {
+            keep.push(bid);
+        }
+        let _ = set_passengers_packet(owner.network_id, &keep).send(viewer);
     }
 }
 

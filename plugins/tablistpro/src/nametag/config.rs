@@ -291,6 +291,9 @@ pub struct DisplayGroup {
     pub line_width: i32,
     /// Text alignment (`CENTER`, `LEFT`, `RIGHT`).
     pub alignment: TextAlignment,
+    /// Optional graphic nameplate background ID served by `nieko.nameplates.v1`
+    /// (`backgroundImage:` / `background-image:`; degrades cleanly when `nieko` is absent).
+    pub background_image: Option<String>,
 }
 
 impl Default for DisplayGroup {
@@ -310,6 +313,7 @@ impl Default for DisplayGroup {
             text_opacity: -1,
             line_width: 200,
             alignment: TextAlignment::Center,
+            background_image: None,
         }
     }
 }
@@ -543,6 +547,8 @@ pub struct NameTagSettings {
     pub performance: PerformanceConfig,
     /// Placeholder output replacement rules keyed by raw placeholder string.
     pub placeholder_replacements: HashMap<String, Vec<PlaceholderReplacement>>,
+    /// Optional floating Chat Bubbles settings (`chatBubbles:` section; default disabled).
+    pub chat_bubbles: super::nameplates::ChatBubbleConfig,
     /// Source file path from which this config was loaded (if any).
     pub source_path: Option<PathBuf>,
     /// Non-fatal parse warnings collected during load.
@@ -575,6 +581,7 @@ impl Default for NameTagSettings {
             visibility: VisibilityConfig::default(),
             performance: PerformanceConfig::default(),
             placeholder_replacements: HashMap::new(),
+            chat_bubbles: super::nameplates::ChatBubbleConfig::default(),
             source_path: None,
             warnings: Vec::new(),
         }
@@ -651,6 +658,7 @@ impl NameTagSettings {
         let performance = parse_performance(map, &mut warnings);
         let glow_animations = parse_glow_animations(map);
         let placeholder_replacements = parse_placeholder_replacements(map);
+        let chat_bubbles = parse_chat_bubbles(map);
         let name_tags = parse_name_tags(map, &behavior, &mut warnings);
 
         Ok(Self {
@@ -661,6 +669,7 @@ impl NameTagSettings {
             visibility,
             performance,
             placeholder_replacements,
+            chat_bubbles,
             source_path: None,
             warnings,
         })
@@ -1301,6 +1310,10 @@ fn parse_display_group(m: &Mapping, behavior: &BehaviorConfig) -> DisplayGroup {
     let alignment = get_str(m, &["alignment"])
         .and_then(TextAlignment::parse)
         .unwrap_or(TextAlignment::Center);
+    let background_image = get_str(m, &["backgroundImage", "background-image"])
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned);
 
     let _ = behavior;
     DisplayGroup {
@@ -1318,7 +1331,41 @@ fn parse_display_group(m: &Mapping, behavior: &BehaviorConfig) -> DisplayGroup {
         text_opacity,
         line_width,
         alignment,
+        background_image,
     }
+}
+
+fn parse_chat_bubbles(root: &Mapping) -> super::nameplates::ChatBubbleConfig {
+    let mut cfg = super::nameplates::ChatBubbleConfig::default();
+    let Some(Value::Mapping(m)) = map_get(root, &["chatBubbles", "chat-bubbles", "chat_bubbles"])
+    else {
+        return cfg;
+    };
+    if let Some(b) = get_bool(m, &["enabled"]) {
+        cfg.enabled = b;
+    }
+    if let Some(bg) = get_str(m, &["background", "backgroundImage", "background-image"]) {
+        cfg.background = bg.trim().to_owned();
+    }
+    if let Some(y) = get_f64(m, &["yOffset", "y-offset", "y_offset"]) {
+        cfg.y_offset = y as f32;
+    }
+    if let Some(t) = get_u64(m, &["stayTicks", "stay-ticks", "stay_ticks"]) {
+        cfg.stay_ticks = t.max(10);
+    }
+    if let Some(t) = get_u64(m, &["ticksPerChar", "ticks-per-char", "ticks_per_char"]) {
+        cfg.ticks_per_char = t;
+    }
+    if let Some(t) = get_u64(m, &["maxStayTicks", "max-stay-ticks", "max_stay_ticks"]) {
+        cfg.max_stay_ticks = t.max(cfg.stay_ticks);
+    }
+    if let Some(n) = get_u64(m, &["maxChars", "max-chars", "max_chars"]) {
+        cfg.max_chars = (n as usize).clamp(8, 256);
+    }
+    if let Some(d) = get_f64(m, &["maxDistance", "max-distance", "max_distance"]) {
+        cfg.max_distance = d.clamp(4.0, 96.0);
+    }
+    cfg
 }
 
 fn parse_name_tags(

@@ -436,6 +436,7 @@ fn handle_reload(plugin: &TabListPro, inv: &soulshale_plugin::Invocation<'_>) ->
     }
     let fresh = plugin.engine.reload();
     let nt_cfg = plugin.nametag.reload();
+    plugin.bubbles.set_config(nt_cfg.chat_bubbles.clone());
     plugin
         .engine
         .set_hide_nametags_override(plugin.nametag.should_hide_vanilla_nametag());

@@ -857,6 +857,10 @@ where
             resolved = apply_glow_animation(&resolved, glow, &settings.glow_animations, tick);
         }
 
+        if let Some(ref bg_id) = group.background_image {
+            resolved = super::nameplates::format_with_background(bg_id, &resolved);
+        }
+
         let comp = render_formatted_line(&resolved, settings.behavior.format);
         plain_lines.push(plain_check.trim().to_owned());
         rendered_lines.push(comp);

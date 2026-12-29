@@ -39,7 +39,7 @@ use soulshale_plugin::scheduler::TaskId;
 use soulshale_plugin::services::{self, Holder};
 
 use crate::engine::{TabEngine, register_tab_placeholders};
-use crate::nametag::{ChatBubbleConfig, ChatBubbleManager, NameTagManager};
+use crate::nametag::{ChatBubbleManager, NameTagManager};
 
 /// Plugin identifier matching `plugin.toml`.
 pub const PLUGIN_ID: &str = "tablistpro";
@@ -59,8 +59,8 @@ impl ConcurrentPlugin for TabListPro {
             soulshale_plugin::data_dir().unwrap_or_else(|_| PathBuf::from("plugins/tablistpro"));
         let engine = Arc::new(TabEngine::new(data_dir.clone()));
         let nametag = Arc::new(NameTagManager::new(data_dir));
-        let bubbles = Arc::new(ChatBubbleManager::new(ChatBubbleConfig::default()));
         let nt_cfg = nametag.settings();
+        let bubbles = Arc::new(ChatBubbleManager::new(nt_cfg.chat_bubbles.clone()));
         engine.set_hide_nametags_override(nametag.should_hide_vanilla_nametag());
 
         commands::register_permissions(load)?;
@@ -123,6 +123,10 @@ impl ConcurrentPlugin for TabListPro {
             .priority(Priority::MONITOR)
             .handle(|plugin, _ctx, e| {
                 plugin.engine.on_player_leave(e.player(), e.name());
+                if let Some((net_id, per_viewer)) = plugin.nametag.bubble_context_for(e.player()) {
+                    plugin.bubbles.despawn_for(e.player(), net_id, &per_viewer);
+                }
+                plugin.nametag.set_active_bubble_id(e.player(), None);
                 plugin.nametag.on_player_leave(e.player());
                 Ok(())
             })?;
@@ -144,6 +148,10 @@ impl ConcurrentPlugin for TabListPro {
             })?;
 
         load.on::<event::PlayerDeath>().handle(|plugin, _ctx, e| {
+            if let Some((net_id, per_viewer)) = plugin.nametag.bubble_context_for(e.player()) {
+                plugin.bubbles.despawn_for(e.player(), net_id, &per_viewer);
+            }
+            plugin.nametag.set_active_bubble_id(e.player(), None);
             plugin.nametag.on_player_death(e.player());
             Ok(())
         })?;
@@ -185,17 +193,17 @@ impl ConcurrentPlugin for TabListPro {
             .ignore_cancelled()
             .handle(|plugin, _ctx, e| {
                 if plugin.bubbles.config().enabled
-                    && let Some((net_id, viewers, passengers)) =
+                    && let Some((net_id, per_viewer)) =
                         plugin.nametag.bubble_context_for(e.player())
                 {
-                    plugin.bubbles.show_bubble(
+                    let new_bid = plugin.bubbles.show_bubble(
                         e.player(),
                         net_id,
                         e.text(),
                         plugin.nametag.current_tick(),
-                        viewers,
-                        &passengers,
+                        per_viewer,
                     );
+                    plugin.nametag.set_active_bubble_id(e.player(), new_bid);
                 }
                 Ok(())
             })?;
@@ -246,7 +254,10 @@ impl ConcurrentPlugin for TabListPro {
             nametag_for_tick.tick();
             if bubbles_for_tick.config().enabled {
                 let pass_map = nametag_for_tick.passenger_snapshot();
-                bubbles_for_tick.tick(nametag_for_tick.current_tick(), &pass_map);
+                let expired = bubbles_for_tick.tick(nametag_for_tick.current_tick(), &pass_map);
+                for u in expired {
+                    nametag_for_tick.set_active_bubble_id(u, None);
+                }
             }
             if n % tab_step_ticks == 0 {
                 engine_for_tick.refresh_batch(slices);

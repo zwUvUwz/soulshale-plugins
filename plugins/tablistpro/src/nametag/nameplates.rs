@@ -82,8 +82,8 @@ pub fn format_with_background(bg_id: &str, text: &str) -> String {
     String::from_utf8_lossy(slice).into_owned()
 }
 
-/// Optional **Chat Bubbles** configuration (loaded from `nametags.yml` / `settings.yml` or defaults).
-#[derive(Clone, Debug)]
+/// Optional **Chat Bubbles** configuration (loaded from `chatBubbles:` in `nametags.yml` / `settings.yml`).
+#[derive(Clone, Debug, PartialEq)]
 pub struct ChatBubbleConfig {
     /// Enable floating chat bubbles above speakers (default `false` — opt-in).
     pub enabled: bool,
@@ -195,26 +195,27 @@ impl ChatBubbleManager {
         id
     }
 
-    /// Displays a temporary chat bubble above `speaker` for nearby tracked viewers.
+    /// Displays a temporary chat bubble above `speaker` for nearby tracked viewers,
+    /// preserving each viewer's mounted nametag `text_display` entities!
+    /// Returns the newly spawned bubble entity ID (if any).
     pub fn show_bubble(
         &self,
         speaker: Uuid,
         speaker_net_id: i32,
         raw_message: &str,
         current_tick: u64,
-        viewers: Vec<Uuid>,
-        existing_passengers: &[i32],
-    ) {
+        per_viewer_passengers: Vec<(Uuid, Vec<i32>)>,
+    ) -> Option<i32> {
         let cfg = self.config();
-        if !cfg.enabled || viewers.is_empty() {
-            return;
+        if !cfg.enabled || per_viewer_passengers.is_empty() {
+            return None;
         }
         let clean = cfg.truncate_message(raw_message);
         if clean.is_empty() {
-            return;
+            return None;
         }
-        // Replace any previous bubble from this speaker.
-        self.despawn_for(speaker, speaker_net_id, existing_passengers);
+        // Replace any previous bubble from this speaker cleanly (preserving nametags!).
+        self.despawn_for(speaker, speaker_net_id, &per_viewer_passengers);
 
         let formatted = format_with_background(&cfg.background, &clean);
         let text = Text::plain(formatted);
@@ -236,11 +237,8 @@ impl ChatBubbleManager {
         };
         let eid = self.alloc_id();
         let Ok(spawn_data_pkt) = build_display_data_packet(eid, &state) else {
-            return;
+            return None;
         };
-        let mut mounted_passengers = existing_passengers.to_vec();
-        mounted_passengers.push(eid);
-        let pass_pkt = set_passengers_packet(speaker_net_id, &mounted_passengers);
         let add_pkt = packets::add_entity(
             eid,
             Uuid::from_u128(0xB0BB_1E00_0000_0000 | (eid as u128)),
@@ -249,8 +247,11 @@ impl ChatBubbleManager {
         )
         .build();
 
-        let mut sent_to = Vec::with_capacity(viewers.len());
-        for v in viewers {
+        let mut sent_to = Vec::with_capacity(per_viewer_passengers.len());
+        for (v, base_pass) in per_viewer_passengers {
+            let mut mounted = base_pass;
+            mounted.push(eid);
+            let pass_pkt = set_passengers_packet(speaker_net_id, &mounted);
             let _ = add_pkt.send(v);
             let _ = spawn_data_pkt.send(v);
             let _ = pass_pkt.send(v);
@@ -265,12 +266,18 @@ impl ChatBubbleManager {
                 viewers: sent_to,
             },
         );
+        Some(eid)
     }
 
-    /// Expires finished bubbles (called once per tick from `tablistpro`'s unified scheduler).
-    pub fn tick(&self, current_tick: u64, passenger_lookup: &HashMap<u128, (i32, Vec<i32>)>) {
+    /// Expires finished bubbles, returning expired speaker UUIDs so `NameTagManager` clears
+    /// `active_bubble_id` while restoring each viewer's exact nametag passengers!
+    pub fn tick(
+        &self,
+        current_tick: u64,
+        passenger_lookup: &HashMap<u128, (i32, HashMap<u128, Vec<i32>>)>,
+    ) -> Vec<Uuid> {
         if self.active.is_empty() {
-            return;
+            return Vec::new();
         }
         let expired: Vec<u128> = self
             .active
@@ -278,32 +285,45 @@ impl ChatBubbleManager {
             .filter(|e| current_tick >= e.expires_at_tick)
             .map(|e| *e.key())
             .collect();
+        let mut cleared = Vec::with_capacity(expired.len());
         for key in expired {
             if let Some((_, bubble)) = self.active.remove(&key) {
                 let rm = packets::remove_entities(&[bubble.entity_id]);
-                let restore = passenger_lookup
-                    .get(&key)
-                    .map(|(net_id, pass)| set_passengers_packet(*net_id, pass));
+                let entry = passenger_lookup.get(&key);
                 for v_u128 in bubble.viewers {
                     let v = Uuid::from_u128(v_u128);
                     let _ = rm.send(v);
-                    if let Some(ref pkt) = restore {
-                        let _ = pkt.send(v);
+                    if let Some((net_id, by_viewer)) = entry {
+                        let base = by_viewer.get(&v_u128).map_or(&[][..], Vec::as_slice);
+                        let _ = set_passengers_packet(*net_id, base).send(v);
                     }
                 }
+                cleared.push(Uuid::from_u128(key));
             }
         }
+        cleared
     }
 
-    /// Removes a speaker's active bubble immediately (e.g. leave/death/replace).
-    pub fn despawn_for(&self, speaker: Uuid, speaker_net_id: i32, restore_passengers: &[i32]) {
+    /// Removes a speaker's active bubble immediately (leave/death/replace), restoring each
+    /// viewer's exact nametag passengers.
+    pub fn despawn_for(
+        &self,
+        speaker: Uuid,
+        speaker_net_id: i32,
+        per_viewer_restore: &[(Uuid, Vec<i32>)],
+    ) {
         if let Some((_, bubble)) = self.active.remove(&speaker.to_u128()) {
             let rm = packets::remove_entities(&[bubble.entity_id]);
-            let restore = set_passengers_packet(speaker_net_id, restore_passengers);
             for v_u128 in bubble.viewers {
                 let v = Uuid::from_u128(v_u128);
                 let _ = rm.send(v);
-                let _ = restore.send(v);
+                if speaker_net_id != 0 {
+                    let base = per_viewer_restore
+                        .iter()
+                        .find(|(u, _)| u.to_u128() == v_u128)
+                        .map_or(&[][..], |(_, p)| p.as_slice());
+                    let _ = set_passengers_packet(speaker_net_id, base).send(v);
+                }
             }
         }
     }
