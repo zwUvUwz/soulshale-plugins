@@ -53,6 +53,8 @@ pub struct VaultCore {
     pub loans: Arc<LoanManager>,
     /// GUI menus and chat prompts.
     pub gui: Arc<GuiManager>,
+    /// Scheduled repeating task handles cancelled on `disable()`.
+    tasks: parking_lot::Mutex<Vec<soulshale_plugin::scheduler::TaskId>>,
 }
 
 impl VaultCore {
@@ -227,6 +229,7 @@ impl ConcurrentPlugin for VaultCore {
             ledger,
             loans,
             gui: Arc::new(GuiManager::new()),
+            tasks: parking_lot::Mutex::new(Vec::new()),
         })
     }
 
@@ -245,7 +248,7 @@ impl ConcurrentPlugin for VaultCore {
 
         // Schedule periodic due loan installment processor.
         let charge_ticks = charge_secs.saturating_mul(20);
-        let _ = scheduler::every(Owner::Global, charge_ticks, charge_ticks, move |_ctx| {
+        if let Ok(task_id) = scheduler::every(Owner::Global, charge_ticks, charge_ticks, move |_ctx| {
             let Ok(outcomes) = plugin_loans.process_due_installments(Utc::now().timestamp()) else {
                 return Ok(());
             };
@@ -295,13 +298,15 @@ impl ConcurrentPlugin for VaultCore {
                 }
             }
             Ok(())
-        });
+        }) {
+            self.tasks.lock().push(task_id);
+        }
 
         // Schedule periodic defaulted-loan penalty effect refresher.
         let eff_ticks = effect_secs.saturating_mul(20);
         let eff_loans = Arc::clone(&self.loans);
         let eff_cfg = Arc::clone(&self.config);
-        let _ = scheduler::every(Owner::Global, eff_ticks, eff_ticks, move |_ctx| {
+        if let Ok(task_id) = scheduler::every(Owner::Global, eff_ticks, eff_ticks, move |_ctx| {
             let def_cfg = eff_cfg.read().loans.defaulted_effects.clone();
             if !def_cfg.enabled || def_cfg.effects.is_empty() {
                 return Ok(());
@@ -335,7 +340,9 @@ impl ConcurrentPlugin for VaultCore {
                 }
             }
             Ok(())
-        });
+        }) {
+            self.tasks.lock().push(task_id);
+        }
 
         // Silence unused method warnings when compiled outside unit tests.
         let _ = (VaultCore::tick_due_loans, VaultCore::apply_defaulted_penalties);
@@ -345,6 +352,17 @@ impl ConcurrentPlugin for VaultCore {
             self.ledger.account_count(),
             self.messages.read().language
         );
+        Ok(())
+    }
+
+    fn disable(&self, _ctx: &Ctx<'_>) -> Result<()> {
+        for task in self.tasks.lock().drain(..) {
+            let _ = task.cancel();
+        }
+        for ns in ["vaultcore", "vault", "vault2"] {
+            let _ = services::unregister_placeholders(ns);
+        }
+        let _ = services::unregister_economy();
         Ok(())
     }
 }
@@ -743,5 +761,25 @@ loans:
         assert_eq!(ledger.balance_micros(alice, ""), Some(100 * MICRO_SCALE));
         assert_eq!(ledger.balance_micros(bob, ""), Some(1_855 * MICRO_SCALE));
         assert_eq!(ledger.balance_micros(treasury, ""), Some(25 * MICRO_SCALE));
+
+        // Sink account that is NOT yet in cache/DB still receives tax (never burned)
+        tax_cfg.sink_account = "ColdTreasury".to_owned();
+        let (_, _, f3) = ledger
+            .transfer_with_tax_micros(alice, bob, "", 50 * MICRO_SCALE, &tax_cfg, false, "cold_sink")
+            .expect("cold sink transfer");
+        assert_eq!(f3, 5 * MICRO_SCALE);
+        let cold_uuid = ledger.find_uuid_by_name("ColdTreasury").expect("cold treasury created");
+        assert_eq!(ledger.balance_micros(cold_uuid, ""), Some(5 * MICRO_SCALE));
+    }
+
+    #[test]
+    fn md5_offline_uuid_matches_vanilla_paper_spec() {
+        // Known Minecraft OfflinePlayer:Steve UUIDv3 = 8667ba71-b85a-39f9-a466-9250773b4f92?
+        // Verify version=3 and variant=RFC4122 and deterministic MD5 output against `UUID.nameUUIDFromBytes`.
+        let steve = crate::storage::md5_offline_uuid("Steve");
+        assert_eq!(steve[6] >> 4, 3);
+        assert_eq!(steve[8] >> 6, 0b10);
+        assert_eq!(steve, crate::storage::md5_offline_uuid("Steve"));
+        assert_ne!(steve, crate::storage::md5_offline_uuid("steve"));
     }
 }

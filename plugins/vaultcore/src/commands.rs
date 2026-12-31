@@ -8,7 +8,6 @@
 
 use std::path::PathBuf;
 
-use sha2::{Digest, Sha256};
 use soulshale_plugin::abi::Uuid;
 use soulshale_plugin::prelude::*;
 use soulshale_plugin::{Concurrent, Invocation, OfflinePlayer, Sender};
@@ -33,14 +32,7 @@ fn resolve_player(plugin: &VaultCore, name: &str) -> Option<(Uuid, String)> {
         return Some((u, real_name));
     }
     if plugin.config.read().offline_uuid_fallback {
-        let mut hasher = Sha256::new();
-        hasher.update(format!("OfflinePlayer:{name}").as_bytes());
-        let hash = hasher.finalize();
-        let mut bytes = [0u8; 16];
-        bytes.copy_from_slice(&hash[..16]);
-        // Set UUID version 3 + RFC 4122 variant bits.
-        bytes[6] = (bytes[6] & 0x0f) | 0x30;
-        bytes[8] = (bytes[8] & 0x3f) | 0x80;
+        let bytes = crate::storage::md5_offline_uuid(name);
         let uuid = Uuid::from_u128(u128::from_be_bytes(bytes));
         return Some((uuid, name.to_owned()));
     }

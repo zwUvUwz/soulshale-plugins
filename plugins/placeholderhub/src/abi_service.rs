@@ -309,6 +309,11 @@ unsafe extern "C" fn svc_register_expansion(
             .unwrap_or("1.0.0")
             .to_owned();
 
+        if let Some(existing) = rt.registry.info(&exp_id)
+            && existing.builtin
+        {
+            return status::INVALID_ARGUMENT;
+        }
         let wrapper = Arc::new(DynamicExpansion {
             user,
             resolve_fn,
@@ -336,6 +341,11 @@ unsafe extern "C" fn svc_unregister_expansion(id: Str) -> Status {
             Ok(s) if !s.is_empty() => s,
             _ => return status::INVALID_ARGUMENT,
         };
+        if let Some(existing) = rt.registry.info(exp_id)
+            && existing.builtin
+        {
+            return status::INVALID_ARGUMENT;
+        }
         if rt.registry.unregister(exp_id) {
             status::OK
         } else {

@@ -271,6 +271,155 @@ impl ShopStorage {
         Ok(())
     }
 
+    /// Atomically checks and decrements global item stock inside a single SQLite transaction.
+    /// Returns `Ok(None)` when reserved, or `Ok(Some(remaining))` when out of stock.
+    pub fn try_consume_item_stock(&self, item_key: &str, default_max: i64, qty: i64) -> ShopResult<Option<i64>> {
+        let mut conn = self.conn.lock();
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let rem: i64 = tx
+            .query_row("SELECT amount FROM itemstock WHERE item = ?1", params![item_key], |r| r.get(0))
+            .optional()?
+            .unwrap_or(default_max);
+        if rem < qty {
+            return Ok(Some(rem));
+        }
+        tx.execute(
+            "INSERT INTO itemstock (item, amount, restock) VALUES (?1, ?2, NULL)
+             ON CONFLICT(item) DO UPDATE SET amount = excluded.amount",
+            params![item_key, rem - qty],
+        )?;
+        tx.commit()?;
+        Ok(None)
+    }
+
+    /// Refunds global item stock inside a single SQLite transaction.
+    pub fn refund_item_stock(&self, item_key: &str, default_max: i64, qty: i64) -> ShopResult<()> {
+        let mut conn = self.conn.lock();
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let rem: i64 = tx
+            .query_row("SELECT amount FROM itemstock WHERE item = ?1", params![item_key], |r| r.get(0))
+            .optional()?
+            .unwrap_or(default_max);
+        tx.execute(
+            "INSERT INTO itemstock (item, amount, restock) VALUES (?1, ?2, NULL)
+             ON CONFLICT(item) DO UPDATE SET amount = excluded.amount",
+            params![item_key, rem.saturating_add(qty)],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Atomically checks and decrements per-player stock.
+    pub fn try_consume_player_stock(&self, item_key: &str, uuid: &str, default_max: i64, qty: i64) -> ShopResult<Option<i64>> {
+        let mut conn = self.conn.lock();
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let rem: i64 = tx
+            .query_row("SELECT amount FROM playerstock WHERE item = ?1 AND uuid = ?2", params![item_key, uuid], |r| r.get(0))
+            .optional()?
+            .unwrap_or(default_max);
+        if rem < qty {
+            return Ok(Some(rem));
+        }
+        tx.execute(
+            "INSERT INTO playerstock (item, uuid, amount, restock) VALUES (?1, ?2, ?3, NULL)
+             ON CONFLICT(item, uuid) DO UPDATE SET amount = excluded.amount",
+            params![item_key, uuid, rem - qty],
+        )?;
+        tx.commit()?;
+        Ok(None)
+    }
+
+    /// Refunds per-player stock.
+    pub fn refund_player_stock(&self, item_key: &str, uuid: &str, default_max: i64, qty: i64) -> ShopResult<()> {
+        let mut conn = self.conn.lock();
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let rem: i64 = tx
+            .query_row("SELECT amount FROM playerstock WHERE item = ?1 AND uuid = ?2", params![item_key, uuid], |r| r.get(0))
+            .optional()?
+            .unwrap_or(default_max);
+        tx.execute(
+            "INSERT INTO playerstock (item, uuid, amount, restock) VALUES (?1, ?2, ?3, NULL)
+             ON CONFLICT(item, uuid) DO UPDATE SET amount = excluded.amount",
+            params![item_key, uuid, rem.saturating_add(qty)],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Atomically checks and decrements global sell limit.
+    pub fn try_consume_sell_limit(&self, item_key: &str, default_max: i64, qty: i64) -> ShopResult<Option<i64>> {
+        let mut conn = self.conn.lock();
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let rem: i64 = tx
+            .query_row("SELECT amount FROM sellLimits WHERE item = ?1", params![item_key], |r| r.get(0))
+            .optional()?
+            .unwrap_or(default_max);
+        if rem < qty {
+            return Ok(Some(rem));
+        }
+        tx.execute(
+            "INSERT INTO sellLimits (item, amount, restock) VALUES (?1, ?2, NULL)
+             ON CONFLICT(item) DO UPDATE SET amount = excluded.amount",
+            params![item_key, rem - qty],
+        )?;
+        tx.commit()?;
+        Ok(None)
+    }
+
+    /// Refunds global sell limit.
+    pub fn refund_sell_limit(&self, item_key: &str, default_max: i64, qty: i64) -> ShopResult<()> {
+        let mut conn = self.conn.lock();
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let rem: i64 = tx
+            .query_row("SELECT amount FROM sellLimits WHERE item = ?1", params![item_key], |r| r.get(0))
+            .optional()?
+            .unwrap_or(default_max);
+        tx.execute(
+            "INSERT INTO sellLimits (item, amount, restock) VALUES (?1, ?2, NULL)
+             ON CONFLICT(item) DO UPDATE SET amount = excluded.amount",
+            params![item_key, rem.saturating_add(qty)],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Atomically checks and decrements per-player sell limit.
+    pub fn try_consume_player_sell_limit(&self, item_key: &str, uuid: &str, default_max: i64, qty: i64) -> ShopResult<Option<i64>> {
+        let mut conn = self.conn.lock();
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let rem: i64 = tx
+            .query_row("SELECT amount FROM playerSellLimits WHERE item = ?1 AND uuid = ?2", params![item_key, uuid], |r| r.get(0))
+            .optional()?
+            .unwrap_or(default_max);
+        if rem < qty {
+            return Ok(Some(rem));
+        }
+        tx.execute(
+            "INSERT INTO playerSellLimits (item, uuid, amount, restock) VALUES (?1, ?2, ?3, NULL)
+             ON CONFLICT(item, uuid) DO UPDATE SET amount = excluded.amount",
+            params![item_key, uuid, rem - qty],
+        )?;
+        tx.commit()?;
+        Ok(None)
+    }
+
+    /// Refunds per-player sell limit.
+    pub fn refund_player_sell_limit(&self, item_key: &str, uuid: &str, default_max: i64, qty: i64) -> ShopResult<()> {
+        let mut conn = self.conn.lock();
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let rem: i64 = tx
+            .query_row("SELECT amount FROM playerSellLimits WHERE item = ?1 AND uuid = ?2", params![item_key, uuid], |r| r.get(0))
+            .optional()?
+            .unwrap_or(default_max);
+        tx.execute(
+            "INSERT INTO playerSellLimits (item, uuid, amount, restock) VALUES (?1, ?2, ?3, NULL)
+             ON CONFLICT(item, uuid) DO UPDATE SET amount = excluded.amount",
+            params![item_key, uuid, rem.saturating_add(qty)],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
     /// Clears all stock and sell-limit override rows (`resetstock`).
     pub fn reset_all_stock(&self) -> ShopResult<usize> {
         let conn = self.conn.lock();

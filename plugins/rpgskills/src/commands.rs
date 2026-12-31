@@ -801,7 +801,8 @@ fn cmd_skill_info(plugin: &RpgSkills, _ctx: &Ctx<'_>, inv: &Invocation<'_>) -> R
         return Ok(0);
     };
     let raw_cmd = inv.line().trim().trim_start_matches('/');
-    let cmd_name = raw_cmd.split_whitespace().next().unwrap_or("mining");
+    let cmd_first = raw_cmd.split_whitespace().next().unwrap_or("mining");
+    let cmd_name = cmd_first.rsplit(':').next().unwrap_or(cmd_first);
     let normalized = if cmd_name.eq_ignore_ascii_case("mcrepair") {
         "repair"
     } else {
@@ -867,7 +868,7 @@ fn cmd_mmopower(plugin: &RpgSkills, _ctx: &Ctx<'_>, inv: &Invocation<'_>) -> Res
         inv,
         &format!(
             "§6§lPower Level: §e{} §7| §f{} §7(Rank §e#{}§7)",
-            target.username, power, rank
+            power, target.username, rank
         ),
     );
     Ok(1)

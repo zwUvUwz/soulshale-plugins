@@ -274,6 +274,47 @@ pub fn reply_msg(inv: &Invocation<'_>, msg: &str) {
 }
 
 /// Registers a simple command literal supporting optional greedy arguments.
+pub fn register_alias_with_suggest<F>(
+    load: &mut Load<AdminSuite, Concurrent>,
+    name: &str,
+    handler: fn(&AdminSuite, &Ctx<'_>, &Invocation<'_>, &str),
+    suggest: F,
+) where
+    F: Fn(&AdminSuite, &Ctx<'_>, &soulshale_plugin::SuggestRequest<'_>) -> Result<Vec<String>>
+        + Send
+        + Sync
+        + 'static,
+{
+    let cmd = Command::<AdminSuite, Concurrent>::literal(name)
+        .executes(move |plugin, ctx, inv| {
+            handler(plugin, ctx, inv, "");
+            Ok(1)
+        })
+        .then(
+            Command::<AdminSuite, Concurrent>::argument("mode", ArgType::Word)
+                .suggests(suggest)
+                .executes(move |plugin, ctx, inv| {
+                    let raw = inv.string("mode").unwrap_or("");
+                    handler(plugin, ctx, inv, raw);
+                    Ok(1)
+                })
+                .then(
+                    Command::<AdminSuite, Concurrent>::argument("target", ArgType::Word)
+                        .suggests(crate::commands::essentials::suggest_online_players_pub)
+                        .executes(move |plugin, ctx, inv| {
+                            let mode = inv.string("mode").unwrap_or("");
+                            let target = inv.string("target").unwrap_or("");
+                            handler(plugin, ctx, inv, &format!("{mode} {target}"));
+                            Ok(1)
+                        }),
+                ),
+        );
+    if let Err(e) = load.command(cmd) {
+        soulshale_plugin::warn!("adminsuite: skipped command '/{name}': {e}");
+    }
+}
+
+/// Registers a simple command literal supporting optional greedy arguments.
 pub fn register_alias(
     load: &mut Load<AdminSuite, Concurrent>,
     name: &str,

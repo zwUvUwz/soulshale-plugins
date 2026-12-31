@@ -1,6 +1,6 @@
 //! Lightweight `/nbl` (`/noteblocklib`, `/nbs`) admin command for NoteBlockLib.
 
-use std::path::PathBuf;
+use std::path::{Component, Path, PathBuf};
 
 use soulshale_plugin::prelude::*;
 
@@ -75,6 +75,10 @@ pub fn build_tree(alias: &str) -> Command<NoteBlockLib, soulshale_plugin::Concur
         .then(
             Cmd::literal("play")
                 .requires(PERM_ADMIN)
+                .executes(|_plugin, _ctx, inv| {
+                    inv.reply(&Text::legacy("§eUsage: §f/nbl play <file.nbs> [player]"))?;
+                    Ok(0)
+                })
                 .then(
                     Cmd::argument("file", ArgType::Word)
                         .executes(|plugin, _ctx, inv| {
@@ -138,17 +142,53 @@ pub fn build_tree(alias: &str) -> Command<NoteBlockLib, soulshale_plugin::Concur
 }
 
 fn send_status(plugin: &NoteBlockLib, inv: &soulshale_plugin::Invocation<'_>) -> Result<i32> {
-    let active = plugin.engine.active_count().to_string();
+    let active = plugin.engine.active_count();
+    let speakers = plugin.spatial.active_count();
+    let active_s = active.to_string();
     let songs_dir = plugin.songs_dir().display().to_string();
-    inv.reply(&Text::plain(plugin.i18n.get(
+    let base = plugin.i18n.get(
         "cmd.status",
         &[
             ("version", env!("CARGO_PKG_VERSION")),
-            ("active", &active),
+            ("active", &active_s),
             ("songs_dir", &songs_dir),
         ],
-    )))?;
+    );
+    inv.reply(&Text::plain(format!("{base} | loa không gian={speakers}")))?;
     Ok(1)
+}
+
+/// Validates that `user_path` is a safe relative `.nbs` path inside `songs_dir`.
+/// Rejects absolute paths, `..` traversal, prefixes, symlinks escaping `songs_dir`,
+/// and non-`.nbs` files.
+pub fn resolve_safe_nbs_path(songs_dir: &Path, user_path: &str) -> Option<PathBuf> {
+    let trimmed = user_path.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let rel = Path::new(trimmed);
+    if rel.is_absolute() {
+        return None;
+    }
+    for comp in rel.components() {
+        match comp {
+            Component::Normal(_) | Component::CurDir => {}
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => return None,
+        }
+    }
+    let is_nbs = rel
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("nbs"));
+    if !is_nbs {
+        return None;
+    }
+    let canon_root = std::fs::canonicalize(songs_dir).ok()?;
+    let canon_target = std::fs::canonicalize(songs_dir.join(rel)).ok()?;
+    if !canon_target.starts_with(&canon_root) || !canon_target.is_file() {
+        return None;
+    }
+    Some(canon_target)
 }
 
 fn handle_play(
@@ -158,11 +198,12 @@ fn handle_play(
     file: &str,
 ) -> Result<i32> {
     let uuid = uuid::Uuid::from_bytes(abi_support::ffi::uuid_to_bytes(target));
-    let raw = PathBuf::from(file);
-    let resolved = if raw.is_absolute() {
-        raw
-    } else {
-        plugin.songs_dir().join(raw)
+    let Some(resolved) = resolve_safe_nbs_path(plugin.songs_dir(), file) else {
+        inv.reply(&Text::plain(plugin.i18n.get(
+            "cmd.play.fail",
+            &[("path", file), ("error", "invalid or disallowed NBS path")],
+        )))?;
+        return Ok(0);
     };
     match play_file_with_engine(&plugin.engine, uuid, &resolved, 1.0, LoopMode::Off) {
         Ok(song) => {
@@ -176,11 +217,10 @@ fn handle_play(
             Ok(1)
         }
         Err(err) => {
-            let path = resolved.display().to_string();
             let err_s = err.to_string();
             inv.reply(&Text::plain(plugin.i18n.get(
                 "cmd.play.fail",
-                &[("path", &path), ("error", &err_s)],
+                &[("path", file), ("error", &err_s)],
             )))?;
             Ok(0)
         }

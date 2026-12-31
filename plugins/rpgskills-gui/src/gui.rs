@@ -166,13 +166,16 @@ impl RuntimeState {
         bundle.default_locale().to_ascii_lowercase()
     }
 
-    /// Persists a player's language preference to `data.yml`.
+    /// Persists a player's language preference to `data.yml` (drops write lock before disk IO).
     pub fn set_player_locale(&self, player: Uuid, locale: &str) -> RpgSkillsGuiResult<()> {
         let loc = locale.to_ascii_lowercase();
         let data_path = self.bundle().data_path.clone();
-        let mut guard = self.data.write();
-        guard.set_language(to_std_uuid(player), &loc);
-        guard.save(&data_path)
+        let snapshot = {
+            let mut guard = self.data.write();
+            guard.set_language(to_std_uuid(player), &loc);
+            guard.clone()
+        };
+        snapshot.save(&data_path)
     }
 
     /// Hot-reloads all YAML files and `data.yml`.
@@ -992,6 +995,9 @@ fn handle_slot_click(
 ) {
     match action {
         SlotAction::OpenOverview => {
+            if !has_perm(viewer, PERM_USE) {
+                return;
+            }
             let st = Arc::clone(state);
             abi_support::menu::defer_on_player(viewer, move |pctx| {
                 let _ = open_overview_gui(&st, pctx, viewer);
@@ -999,6 +1005,9 @@ fn handle_slot_click(
             });
         }
         SlotAction::OpenSkill(skill) => {
+            if !has_perm(viewer, PERM_USE) {
+                return;
+            }
             let st = Arc::clone(state);
             abi_support::menu::defer_on_player(viewer, move |pctx| {
                 let _ = open_skill_gui(&st, pctx, viewer, &skill);

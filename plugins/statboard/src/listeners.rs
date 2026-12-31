@@ -29,7 +29,9 @@ pub fn register_listeners(load: &mut Load<StatBoard, soulshale_plugin::Concurren
     load.on::<event::PlayerLeave>()
         .priority(Priority::MONITOR)
         .handle(|plugin, _ctx, ev| {
-            let uuid = to_std_uuid(ev.player());
+            let raw = ev.player();
+            plugin.gui().close(raw);
+            let uuid = to_std_uuid(raw);
             plugin.stats().on_leave(uuid);
             Ok(())
         })?;
@@ -236,9 +238,16 @@ pub fn register_listeners(load: &mut Load<StatBoard, soulshale_plugin::Concurren
                 return Ok(());
             }
             let count = i64::from(item.count().unwrap_or(1).max(1));
+            let ent = ev.entity();
+            let is_player = Player::online()
+                .ok()
+                .is_some_and(|list| list.iter().any(|p| p.uuid().to_u128() == ent.to_u128()));
+            if !is_player {
+                return Ok(());
+            }
             plugin
                 .stats()
-                .record_item(to_std_uuid(ev.entity()), ItemAction::PickedUp, &id, count);
+                .record_item(to_std_uuid(ent), ItemAction::PickedUp, &id, count);
             Ok(())
         })?;
 
@@ -250,7 +259,15 @@ pub fn register_listeners(load: &mut Load<StatBoard, soulshale_plugin::Concurren
             Ok(())
         })?;
 
+    load.on::<event::InventoryDrag>()
+        .priority(Priority::HIGH)
+        .handle(|plugin, _ctx, ev| {
+            plugin.gui().handle_drag(ev);
+            Ok(())
+        })?;
+
     load.on::<event::InventoryClose>()
+        .skip_own()
         .priority(Priority::MONITOR)
         .handle(|plugin, _ctx, ev| {
             plugin.gui().handle_close(ev);

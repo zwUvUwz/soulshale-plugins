@@ -306,6 +306,8 @@ pub fn cluster_ores(
     if hits.is_empty() || max_veins == 0 {
         return Vec::new();
     }
+    // Bound pairwise clustering work to prevent O(N^2) tick stalls on giant ore veins.
+    let hits = if hits.len() > 512 { &hits[..512] } else { hits };
     let n = hits.len();
     let merge_sq = merge_radius * merge_radius;
     let mut parent: Vec<usize> = (0..n).collect();

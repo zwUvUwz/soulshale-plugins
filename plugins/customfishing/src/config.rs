@@ -114,6 +114,9 @@ pub struct FishItemDef {
     pub minigame_enabled: bool,
     /// Optional `minecraft:item_model` override for custom textures.
     pub item_model: Option<String>,
+    /// Optional canonical `nieko_id` written into `minecraft:custom_data` so caught fish/seafood
+    /// work seamlessly in Nieko cooking stations & crafting recipes.
+    pub nieko_id: Option<String>,
     /// Allowed fishing environments (default `[Water]`).
     pub environments: Vec<FishingEnvironment>,
     /// Minimum required liquid depth in blocks (`liquid-depth`).
@@ -159,8 +162,18 @@ pub struct CompetitionDef {
 pub struct GearModifierDef {
     /// Entry ID.
     pub id: String,
+    /// Vanilla base material (`"minecraft:fishing_rod"`, `"minecraft:paper"`, etc.).
+    pub material: String,
+    /// Display name (legacy `§` codes).
+    pub display_name: String,
+    /// Lore lines (legacy `§` codes).
+    pub lore: Vec<String>,
+    /// Optional `minecraft:item_model` override for custom textures.
+    pub item_model: Option<String>,
     /// Optional `custom-model-data`.
     pub custom_model_data: Option<i32>,
+    /// Optional custom max durability.
+    pub max_durability: Option<i32>,
     /// Difficulty offset (`-10`, `+20`, etc.).
     pub difficulty_delta: f64,
     /// Size multiplier (`1.0` default).
@@ -448,6 +461,13 @@ fn parse_fish_item(id: &str, v: &serde_yaml::Value, is_munchies: bool) -> Option
         .and_then(serde_yaml::Value::as_str)
         .map(str::to_owned)
         .or_else(|| is_munchies.then(|| format!("munchies:{id}")));
+    let nieko_id = v
+        .get("nieko-id")
+        .or_else(|| v.get("nieko_id"))
+        .and_then(serde_yaml::Value::as_str)
+        .map(|s| s.trim().to_ascii_lowercase())
+        .filter(|s| !s.is_empty())
+        .or_else(|| is_munchies.then(|| format!("munchies:{id}")));
 
     let environments = v
         .get("environments")
@@ -536,6 +556,7 @@ fn parse_fish_item(id: &str, v: &serde_yaml::Value, is_munchies: bool) -> Option
         weight,
         minigame_enabled,
         item_model,
+        nieko_id,
         environments,
         min_depth,
         max_depth,
@@ -691,10 +712,51 @@ fn load_gear_dir(dir: &Path) -> BTreeMap<String, GearModifierDef> {
             if !v.is_mapping() {
                 continue;
             }
+            let raw_mat = v
+                .get("material")
+                .and_then(serde_yaml::Value::as_str)
+                .unwrap_or("paper");
+            let material = if raw_mat.contains(':') {
+                raw_mat.to_ascii_lowercase()
+            } else {
+                format!("minecraft:{}", raw_mat.to_ascii_lowercase())
+            };
+            let raw_name = v
+                .get("display")
+                .and_then(|d| d.get("name"))
+                .and_then(serde_yaml::Value::as_str)
+                .or_else(|| v.get("nick").and_then(serde_yaml::Value::as_str))
+                .unwrap_or(id);
+            let lore = v
+                .get("display")
+                .and_then(|d| d.get("lore"))
+                .and_then(serde_yaml::Value::as_sequence)
+                .map(|seq| {
+                    seq.iter()
+                        .filter_map(serde_yaml::Value::as_str)
+                        .map(mini_to_legacy)
+                        .collect()
+                })
+                .unwrap_or_default();
+            let item_model = v
+                .get("item-model")
+                .or_else(|| v.get("item_model"))
+                .and_then(serde_yaml::Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned);
             let mut def = GearModifierDef {
                 id: id.to_owned(),
+                material,
+                display_name: mini_to_legacy(raw_name),
+                lore,
+                item_model,
                 custom_model_data: v
                     .get("custom-model-data")
+                    .and_then(serde_yaml::Value::as_i64)
+                    .map(|n| n as i32),
+                max_durability: v
+                    .get("max-durability")
                     .and_then(serde_yaml::Value::as_i64)
                     .map(|n| n as i32),
                 difficulty_delta: 0.0,

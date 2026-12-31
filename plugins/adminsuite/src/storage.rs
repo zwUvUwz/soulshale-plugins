@@ -411,6 +411,16 @@ impl CmiStorage {
         Ok(entries.len())
     }
 
+    /// Updates a player's `ChatColor` column in `cmi.sqlite.db` without altering schema.
+    pub fn set_chat_color(&self, uuid: &str, color: Option<&str>) -> AdminResult<()> {
+        let conn = self.conn.lock();
+        conn.execute(
+            "UPDATE users SET ChatColor = ?1 WHERE LOWER(player_uuid) = LOWER(?2)",
+            params![color, uuid],
+        )?;
+        Ok(())
+    }
+
     /// Updates a player's nickname and display name.
     pub fn set_nickname(&self, uuid: &str, nickname: Option<&str>) -> AdminResult<()> {
         let conn = self.conn.lock();

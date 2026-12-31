@@ -21,7 +21,7 @@ const PLACEHOLDER_TOKENS: &[&str] = &[
     "NONE",
 ];
 
-/// Masks a secret token so raw credentials never appear in logs or status output.
+/// Masks a secret token so no credential characters ever appear in logs or status output.
 pub fn mask_token(token: &str) -> String {
     let trimmed = token.trim();
     if trimmed.is_empty() {
@@ -30,16 +30,7 @@ pub fn mask_token(token: &str) -> String {
     if is_placeholder_token(trimmed) {
         return "<placeholder>".to_owned();
     }
-    let chars: Vec<char> = trimmed.chars().collect();
-    if chars.len() <= 8 {
-        return "****".to_owned();
-    }
-    let prefix: String = chars.iter().take(4).collect();
-    let suffix: String = chars
-        .iter()
-        .skip(chars.len().saturating_sub(4))
-        .collect();
-    format!("{prefix}...{suffix}")
+    "<configured>".to_owned()
 }
 
 /// Returns `true` when the bot token is empty or a known placeholder value.
@@ -202,6 +193,15 @@ pub struct LinkingConfig {
     pub kicked_for_unlinking_message: String,
     /// Linking code TTL in seconds.
     pub code_ttl_seconds: i64,
+    /// Whether Discord DMs can redeem linking codes.
+    pub dm_linking_enabled: bool,
+    /// Exact length of generated and accepted account linking codes (clamped `4..=16`).
+    pub code_length: usize,
+    /// When `true`, only ASCII digits (`0-9`) are generated and accepted as linking codes.
+    pub digits_only: bool,
+    /// When `true`, DMs that do not match the exact linking code format are silently ignored
+    /// so other bot DM features can operate without "invalid code" spam.
+    pub ignore_non_code_dms: bool,
 }
 
 impl Default for LinkingConfig {
@@ -214,6 +214,10 @@ impl Default for LinkingConfig {
             not_linked_message: "&7You must link your &9Discord &7account to play. Code: &b{CODE} &7({INVITE})".to_owned(),
             kicked_for_unlinking_message: "&cYou have been kicked for unlinking your accounts.".to_owned(),
             code_ttl_seconds: 300,
+            dm_linking_enabled: true,
+            code_length: 4,
+            digits_only: true,
+            ignore_non_code_dms: true,
         }
     }
 }
@@ -267,7 +271,7 @@ pub struct MessagesConfig {
     pub server_startup_color: u32,
     /// Embed color for server shutdown message (defaults to red `#ff0000`).
     pub server_shutdown_color: u32,
-    /// Whether to wrap server startup/shutdown messages in embeds (matches ExampleServer DiscordSRV UX).
+    /// Whether to wrap server startup/shutdown messages in embeds (matches Toka BEOS DiscordSRV UX).
     pub server_lifecycle_as_embed: bool,
 }
 
@@ -348,6 +352,9 @@ pub struct DiscordSrvConfig {
     pub list_command_message: String,
     /// Whether console channel ignores messages from bots.
     pub console_block_bots: bool,
+    /// Explicit allowlist of Discord user snowflake IDs allowed in the console channel.
+    /// Default-deny: empty (along with empty `chat_console_roles_allowed`) denies all commands.
+    pub console_allowed_users: Vec<String>,
     /// Blacklisted commands in the console channel.
     pub console_command_blacklist: Vec<String>,
     /// Allowed Discord role names for chat-channel `!c` commands.
@@ -401,6 +408,7 @@ impl Default for DiscordSrvConfig {
             list_command_enabled: true,
             list_command_message: "playerlist".to_owned(),
             console_block_bots: true,
+            console_allowed_users: Vec::new(),
             console_command_blacklist: vec!["stop".to_owned(), "op".to_owned(), "deop".to_owned()],
             chat_console_roles_allowed: Vec::new(),
             chat_console_whitelist: Vec::new(),
@@ -587,6 +595,19 @@ impl DiscordSrvConfig {
         if let Some(b) = get("DiscordConsoleChannelBlockBots").and_then(Value::as_bool) {
             self.console_block_bots = b;
         }
+        if let Some(list) =
+            get("DiscordConsoleChannelAllowedUsers").and_then(Value::as_sequence)
+        {
+            self.console_allowed_users = list
+                .iter()
+                .filter_map(|v| match v {
+                    Value::String(s) => Some(s.trim().to_owned()),
+                    Value::Number(n) => Some(n.to_string()),
+                    _ => None,
+                })
+                .filter(|s| !s.is_empty())
+                .collect();
+        }
         if let Some(list) = get("DiscordConsoleChannelBlacklistedCommands").and_then(Value::as_sequence)
         {
             self.console_command_blacklist = list
@@ -621,6 +642,18 @@ impl DiscordSrvConfig {
         if let Some(level) = get("DebugLevel").and_then(Value::as_i64) {
             self.debug = level > 0;
         }
+        if let Some(b) = get("DiscordLinkDmEnabled").and_then(Value::as_bool) {
+            self.linking.dm_linking_enabled = b;
+        }
+        if let Some(n) = get("DiscordLinkCodeLength").and_then(Value::as_u64) {
+            self.linking.code_length = usize::try_from(n).unwrap_or(4).clamp(4, 16);
+        }
+        if let Some(b) = get("DiscordLinkDigitsOnly").and_then(Value::as_bool) {
+            self.linking.digits_only = b;
+        }
+        if let Some(b) = get("DiscordLinkIgnoreNonCodeDms").and_then(Value::as_bool) {
+            self.linking.ignore_non_code_dms = b;
+        }
     }
 
     /// Parses `linking.yml` YAML value into this config.
@@ -628,6 +661,30 @@ impl DiscordSrvConfig {
         let Some(root) = value.as_mapping() else {
             return;
         };
+        if let Some(b) = root
+            .get(Value::String("DM linking enabled".to_owned()))
+            .and_then(Value::as_bool)
+        {
+            self.linking.dm_linking_enabled = b;
+        }
+        if let Some(n) = root
+            .get(Value::String("Code length".to_owned()))
+            .and_then(Value::as_u64)
+        {
+            self.linking.code_length = usize::try_from(n).unwrap_or(4).clamp(4, 16);
+        }
+        if let Some(b) = root
+            .get(Value::String("Digits only".to_owned()))
+            .and_then(Value::as_bool)
+        {
+            self.linking.digits_only = b;
+        }
+        if let Some(b) = root
+            .get(Value::String("Ignore non-code DMs".to_owned()))
+            .and_then(Value::as_bool)
+        {
+            self.linking.ignore_non_code_dms = b;
+        }
         let Some(req) = root
             .get(Value::String("Require linked account to play".to_owned()))
             .and_then(Value::as_mapping)

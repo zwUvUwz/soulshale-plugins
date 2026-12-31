@@ -55,7 +55,7 @@ impl Drop for TempDirGuard {
 
 #[test]
 fn test_real_coreprotect_database_readonly() {
-    let real_db = Path::new(r"test_fixtures/plugins/CoreProtect\database.db");
+    let real_db = Path::new(r"d:\MC\MC_Soulshale_Test\run\plugins\CoreProtect\database.db");
     if !real_db.is_file() {
         // Gracefully skip if running in an environment without the lab CoreProtect DB.
         return;
@@ -86,8 +86,8 @@ fn test_real_coreprotect_database_readonly() {
     assert_eq!(storage.lookup_world_id("world"), Some(1));
     assert_eq!(storage.lookup_world_id("world_nether"), Some(2));
     assert_eq!(storage.lookup_world_id("world_the_end"), Some(3));
-    assert_eq!(storage.lookup_user_id("Alex"), Some(1));
-    assert_eq!(storage.lookup_user_id("Alex"), Some(1));
+    assert_eq!(storage.lookup_user_id("FDxMinh"), Some(1));
+    assert_eq!(storage.lookup_user_id("fdxminh"), Some(1));
     assert_eq!(storage.lookup_user_id("#water"), Some(2));
     assert_eq!(storage.lookup_material_id("air"), Some(1));
     assert_eq!(storage.lookup_material_id("minecraft:amethyst_cluster"), Some(4));
@@ -104,10 +104,10 @@ fn test_real_coreprotect_database_readonly() {
         Some("facing=east,waterlogged=false")
     );
 
-    // Lookup real command & session history for Alex.
+    // Lookup real command & session history for FDxMinh.
     let cmd_res = storage
         .lookup(&LookupQuery {
-            users: vec!["Alex".to_owned()],
+            users: vec!["FDxMinh".to_owned()],
             action: Some(ActionFilter::Command),
             limit: 50,
             ..LookupQuery::default()
@@ -118,7 +118,7 @@ fn test_real_coreprotect_database_readonly() {
 
     let sess_res = storage
         .lookup(&LookupQuery {
-            users: vec!["Alex".to_owned()],
+            users: vec!["FDxMinh".to_owned()],
             action: Some(ActionFilter::Session),
             limit: 50,
             ..LookupQuery::default()
@@ -154,7 +154,7 @@ fn test_real_coreprotect_database_readonly() {
 
 #[test]
 fn test_real_coreprotect_config_and_language_parsing() {
-    let cp_dir = Path::new(r"test_fixtures/plugins/CoreProtect");
+    let cp_dir = Path::new(r"d:\MC\MC_Soulshale_Test\run\plugins\CoreProtect");
     if !cp_dir.is_dir() {
         return;
     }
@@ -715,7 +715,8 @@ fn test_lookup_filtering_rollback_restore_preview_undo_and_purge() {
 
     // Undo (restores `rolled_back = 0`).
     let completed = mgr.take_last_completed(sender).expect("undo entry");
-    let mut undo_entries = completed.entries;
+    let mut undo_entries = std::sync::Arc::try_unwrap(completed.entries)
+        .unwrap_or_else(|arc| (*arc).clone());
     undo_entries.reverse();
     let restored = mgr
         .apply_db_only(

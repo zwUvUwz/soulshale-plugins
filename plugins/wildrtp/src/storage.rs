@@ -290,20 +290,41 @@ impl RtpStorage {
         z: i32,
         generated_ms: i64,
     ) -> Result<i64, WildRtpError> {
+        self.enqueue_location_with_biome(world, x, z, "", generated_ms)
+    }
+
+    /// Enqueues a pre-validated safe `(x, z)` location with optional normalized biome tag.
+    pub fn enqueue_location_with_biome(
+        &self,
+        world: &str,
+        x: i32,
+        z: i32,
+        biome: &str,
+        generated_ms: i64,
+    ) -> Result<i64, WildRtpError> {
         let conn = self.conn.lock();
         conn.execute(
-            "INSERT INTO `Queue` (`x`, `z`, `world`, `generated`) VALUES (?1, ?2, ?3, ?4)",
-            params![i64::from(x), i64::from(z), world, generated_ms],
+            "INSERT INTO `Queue` (`x`, `z`, `world`, `generated`, `biome`) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![i64::from(x), i64::from(z), world, generated_ms, biome],
         )?;
         Ok(conn.last_insert_rowid())
     }
 
     /// Atomically pops the oldest queued location for `world` from `Queue`.
     pub fn pop_queued_location(&self, world: &str) -> Result<Option<QueuedLocation>, WildRtpError> {
+        self.pop_queued_location_for_biomes(world, &[])
+    }
+
+    /// Atomically pops the oldest queued location for `world` matching `allowed_biomes` (empty = any).
+    pub fn pop_queued_location_for_biomes(
+        &self,
+        world: &str,
+        allowed_biomes: &[String],
+    ) -> Result<Option<QueuedLocation>, WildRtpError> {
         let mut conn = self.conn.lock();
         let tx = conn.transaction()?;
-        let row = tx
-            .query_row(
+        let row = if allowed_biomes.is_empty() {
+            tx.query_row(
                 "SELECT `id`, `x`, `z`, `world`, `generated` FROM `Queue` WHERE `world` = ?1 ORDER BY `id` ASC LIMIT 1",
                 params![world],
                 |r| {
@@ -316,7 +337,33 @@ impl RtpStorage {
                     })
                 },
             )
-            .optional()?;
+            .optional()?
+        } else {
+            let mut stmt = tx.prepare(
+                "SELECT `id`, `x`, `z`, `world`, `generated`, COALESCE(`biome`, '') FROM `Queue` WHERE `world` = ?1 ORDER BY `id` ASC LIMIT 128",
+            )?;
+            let mut found = None;
+            let iter = stmt.query_map(params![world], |r| {
+                Ok((
+                    QueuedLocation {
+                        id: r.get(0)?,
+                        x: r.get::<_, i64>(1)? as i32,
+                        z: r.get::<_, i64>(2)? as i32,
+                        world: r.get(3)?,
+                        generated_ms: r.get(4)?,
+                    },
+                    r.get::<_, String>(5)?,
+                ))
+            })?;
+            for item in iter {
+                let (q, b) = item?;
+                if !b.is_empty() && crate::sampler::biome_matches(&b, allowed_biomes) {
+                    found = Some(q);
+                    break;
+                }
+            }
+            found
+        };
         if let Some(ref item) = row {
             tx.execute("DELETE FROM `Queue` WHERE `id` = ?1", params![item.id])?;
         }
@@ -445,9 +492,12 @@ fn ensure_core_schema(conn: &Connection) -> Result<(), WildRtpError> {
              `x` long,
              `z` long,
              `world` varchar(32),
-             `generated` long
+             `generated` long,
+             `biome` varchar(64) DEFAULT ''
          );",
     )?;
+    // Backwards-compatible migration for existing BetterRTP `database.db` files.
+    let _ = conn.execute("ALTER TABLE `Queue` ADD COLUMN `biome` varchar(64) DEFAULT ''", []);
     Ok(())
 }
 

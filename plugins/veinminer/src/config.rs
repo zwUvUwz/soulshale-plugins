@@ -692,7 +692,17 @@ pub fn load_config(dir: &Path) -> (VeinminerConfig, Option<String>) {
     )
 }
 
-/// Saves `settings.json`, `groups.json`, and `blocks.json` to `dir`.
+fn write_file_atomic(path: &Path, content: &str) -> Result<(), String> {
+    let tmp = path.with_extension(format!("json.{}.tmp", std::process::id()));
+    fs::write(&tmp, content).map_err(|e| format!("write {}: {e}", tmp.display()))?;
+    if let Err(e) = fs::rename(&tmp, path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(format!("rename {} -> {}: {e}", tmp.display(), path.display()));
+    }
+    Ok(())
+}
+
+/// Saves `settings.json`, `groups.json`, and `blocks.json` to `dir` atomically.
 pub fn save_config(dir: &Path, cfg: &VeinminerConfig) -> Result<(), String> {
     fs::create_dir_all(dir).map_err(|e| format!("create_dir_all failed: {e}"))?;
     let settings_json =
@@ -703,12 +713,9 @@ pub fn save_config(dir: &Path, cfg: &VeinminerConfig) -> Result<(), String> {
         .blocks
         .to_json_pretty()
         .map_err(|e| format!("blocks serialize: {e}"))?;
-    fs::write(dir.join("settings.json"), settings_json)
-        .map_err(|e| format!("write settings.json: {e}"))?;
-    fs::write(dir.join("groups.json"), groups_json)
-        .map_err(|e| format!("write groups.json: {e}"))?;
-    fs::write(dir.join("blocks.json"), blocks_json)
-        .map_err(|e| format!("write blocks.json: {e}"))?;
+    write_file_atomic(&dir.join("settings.json"), &settings_json)?;
+    write_file_atomic(&dir.join("groups.json"), &groups_json)?;
+    write_file_atomic(&dir.join("blocks.json"), &blocks_json)?;
     Ok(())
 }
 

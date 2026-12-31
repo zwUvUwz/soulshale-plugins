@@ -430,11 +430,31 @@ pub fn sync_and_release_session(
         }
 
         let encoded = encode_container_snbt(&entries);
+        let mut cache_ok = true;
+        if let Some(ref db) = state.db {
+            let editor = uuid_hex(player);
+            if let Err(e) = db.upsert_cache(lock.shulker_uuid, &encoded, &editor) {
+                cache_ok = false;
+                soulshale_plugin::warn!(
+                    "shulkerview: DB upsert_cache failed for {}; refusing to obfuscate container: {e}",
+                    lock.shulker_uuid
+                );
+            }
+            let _ = db.log_audit(lock.shulker_uuid, &editor, "close_save", item_count);
+        }
+
         if let Some(target_stack) = read_player_slot(ctx, player, lock.source_slot.inv_slot)
             && let Some(target_id) = item_id_of(&target_stack)
             && is_shulker_box_id(&target_id)
+            && target_stack
+                .data(SHULKER_UUID_PDC_KEY)
+                .ok()
+                .flatten()
+                .and_then(|(_, bytes)| std::str::from_utf8(&bytes).ok().map(str::to_owned))
+                .and_then(|s| StdUuid::parse_str(s.trim()).ok())
+                .is_some_and(|uid| uid == lock.shulker_uuid)
         {
-            if bundle.config.enable_obfuscation {
+            if bundle.config.enable_obfuscation && state.db.is_some() && cache_ok {
                 let _ = target_stack.set_component("minecraft:container", "");
             } else {
                 let _ = target_stack.set_component("minecraft:container", &encoded);
@@ -445,12 +465,12 @@ pub fn sync_and_release_session(
                 let _ = target_stack.remove_data(SHULKER_UUID_PDC_KEY);
             }
             let _ = write_player_slot(ctx, player, lock.source_slot.inv_slot, &target_stack);
-        }
-
-        if let Some(ref db) = state.db {
-            let editor = uuid_hex(player);
-            let _ = db.upsert_cache(lock.shulker_uuid, &encoded, &editor);
-            let _ = db.log_audit(lock.shulker_uuid, &editor, "close_save", item_count);
+        } else {
+            soulshale_plugin::warn!(
+                "shulkerview: target slot {} no longer matches shulker UUID {}; skipping item overwrite to prevent corruption",
+                lock.source_slot.inv_slot,
+                lock.shulker_uuid
+            );
         }
     }
 
@@ -597,6 +617,38 @@ pub fn register_events(load: &mut Load<crate::ShulkerView, Concurrent>) -> Resul
                 }
             }
 
+            // Anti-nesting & blacklist check when swapping via hotbar (1-9) or offhand (F-key) into top 27 slots.
+            if in_top && e.click() == click::SWAP {
+                let inv_slot = if e.button() == 40 {
+                    Some(40u32)
+                } else if (0..=8).contains(&e.button()) {
+                    Some(e.button() as u32)
+                } else {
+                    None
+                };
+                if let Some(src_slot) = inv_slot
+                    && let Some(swapped) = read_player_slot(_ctx, player, src_slot)
+                    && let Some(swap_id) = item_id_of(&swapped)
+                {
+                    let plain_name = custom_name_plain_of(&swapped);
+                    let blacklisted = bundle
+                        .config
+                        .is_item_blacklisted(&swap_id, plain_name.as_deref());
+                    let verdict = validate_item_insert(lock.can_modify, &swap_id, blacklisted);
+                    if verdict != ItemInsertVerdict::Allow {
+                        e.cancel();
+                        if verdict == ItemInsertVerdict::BlockedBlacklisted
+                            || verdict == ItemInsertVerdict::BlockedNestedShulker
+                        {
+                            let _ = Player::new(player).send(to_text(
+                                &bundle.prefixed(&bundle.messages.errors.banned_item),
+                            ));
+                        }
+                        return Ok(());
+                    }
+                }
+            }
+
             // Anti-nesting & blacklist check when shift-clicking from player inventory into shulker.
             if !in_top && e.click() == click::QUICK_MOVE {
                 let item = e.item();
@@ -702,22 +754,35 @@ pub fn register_events(load: &mut Load<crate::ShulkerView, Concurrent>) -> Resul
             let cursor = e.cursor();
             if let Ok(key) = cursor.kind()
                 && let Ok(cursor_id) = key.name()
-                && is_shulker_box_id(&cursor_id)
             {
-                e.cancel();
+                let bundle = plugin.state.bundle();
+                let plain_name = cursor
+                    .to_owned()
+                    .ok()
+                    .and_then(|owned| custom_name_plain_of(&owned));
+                let blacklisted = bundle
+                    .config
+                    .is_item_blacklisted(&cursor_id, plain_name.as_deref());
+                if validate_item_insert(lock.can_modify, &cursor_id, blacklisted)
+                    != ItemInsertVerdict::Allow
+                {
+                    e.cancel();
+                }
             }
         }
         Ok(())
     })?;
 
     // 4. Sync modified contents back when the menu closes.
-    load.on::<event::InventoryClose>().handle(|plugin, ctx, e| {
-        if e.flags() & menu_flag::PLUGIN == 0 {
-            return Ok(());
-        }
-        sync_and_release_session(&plugin.state, ctx, e.player(), Some(e.container()));
-        Ok(())
-    })?;
+    load.on::<event::InventoryClose>()
+        .skip_own()
+        .handle(|plugin, ctx, e| {
+            if e.flags() & menu_flag::PLUGIN == 0 {
+                return Ok(());
+            }
+            sync_and_release_session(&plugin.state, ctx, e.player(), Some(e.container()));
+            Ok(())
+        })?;
 
     // 5. Block dropping items while viewing a shulker (prevents drop-while-open dupes).
     load.on::<event::PlayerDropItem>().handle(|plugin, _ctx, e| {
@@ -809,9 +874,16 @@ pub fn register_events(load: &mut Load<crate::ShulkerView, Concurrent>) -> Resul
         Ok(())
     })?;
 
-    // 11. Cleanup lock on disconnect.
+    // 11. Flush & cleanup lock on player death (prevents post-death looting dupe).
+    load.on::<event::PlayerDeath>().handle(|plugin, ctx, e| {
+        sync_and_release_session(&plugin.state, ctx, e.player(), None);
+        Ok(())
+    })?;
+
+    // 12. Cleanup lock & cooldown cache on disconnect.
     load.on::<event::PlayerLeave>().handle(|plugin, ctx, e| {
         sync_and_release_session(&plugin.state, ctx, e.player(), None);
+        plugin.state.guard.remove_cooldown(e.player());
         Ok(())
     })?;
 

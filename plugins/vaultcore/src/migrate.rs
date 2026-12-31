@@ -467,37 +467,75 @@ pub fn import_vault_dir(
     let mut loans_imported = 0usize;
 
     if !dry_run {
-        for acc in &accounts {
-            storage.upsert_account(acc.uuid, &acc.world, &acc.name, acc.balance_micros)?;
-            accounts_imported += 1;
-        }
-        let existing_loans = storage.all_loans()?;
-        for loan in &loans {
-            let duplicate = existing_loans.iter().any(|e| {
-                e.borrower_uuid.to_u128() == loan.borrower_uuid.to_u128()
-                    && e.principal_micros == loan.principal_micros
-                    && e.next_charge_at == loan.next_charge_at
-                    && e.status == loan.status
-            });
-            if !duplicate {
-                storage.insert_loan(
-                    loan.borrower_uuid,
-                    &loan.borrower_name,
-                    loan.principal_micros,
-                    loan.remaining_micros,
-                    loan.installment_micros,
-                    loan.interval_seconds,
-                    loan.next_charge_at,
-                    loan.missed_payments,
-                    loan.max_missed_payments,
-                    &loan.status,
-                )?;
-                loans_imported += 1;
+        storage.with_conn_lock(|conn| -> Result<(), String> {
+            let tx = conn.transaction().map_err(|e| e.to_string())?;
+            let now = chrono::Utc::now().timestamp();
+            for acc in &accounts {
+                let u_str = uuid::Uuid::from_u128(acc.uuid.to_u128()).hyphenated().to_string();
+                tx.execute(
+                    "INSERT INTO accounts (uuid, world, name, balance_micros, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5)
+                     ON CONFLICT(uuid, world) DO UPDATE SET
+                        name = CASE WHEN excluded.name != '' THEN excluded.name ELSE accounts.name END,
+                        balance_micros = excluded.balance_micros,
+                        updated_at = excluded.updated_at",
+                    rusqlite::params![&u_str, &acc.world, &acc.name, acc.balance_micros.to_string(), now],
+                )
+                .map_err(|e| e.to_string())?;
+                accounts_imported += 1;
             }
-        }
-        storage.set_meta("last_import_checksum", &checksum_sha256)?;
-        storage.set_meta("last_import_total_micros", &total_balance_micros.to_string())?;
-        storage.set_meta("last_import_accounts", &accounts_imported.to_string())?;
+            let existing_loans: Vec<(String, String, i64, String)> = {
+                let mut stmt = tx
+                    .prepare("SELECT borrower_uuid, principal_micros, next_charge_at, status FROM loans")
+                    .map_err(|e| e.to_string())?;
+                stmt
+                    .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+                    .map_err(|e| e.to_string())?
+                    .collect::<Result<Vec<_>, _>>()
+                    .map_err(|e| e.to_string())?
+            };
+            for loan in &loans {
+                let b_str = uuid::Uuid::from_u128(loan.borrower_uuid.to_u128()).hyphenated().to_string();
+                let p_str = loan.principal_micros.to_string();
+                let duplicate = existing_loans.iter().any(|(bu, pm, nc, st)| {
+                    bu == &b_str && pm == &p_str && *nc == loan.next_charge_at && st == &loan.status
+                });
+                if !duplicate {
+                    tx.execute(
+                        "INSERT INTO loans (borrower_uuid, borrower_name, principal_micros, remaining_micros, installment_micros, interval_seconds, next_charge_at, missed_payments, max_missed_payments, status, created_at, updated_at)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11)",
+                        rusqlite::params![
+                            &b_str,
+                            &loan.borrower_name,
+                            &p_str,
+                            loan.remaining_micros.to_string(),
+                            loan.installment_micros.to_string(),
+                            loan.interval_seconds,
+                            loan.next_charge_at,
+                            i64::from(loan.missed_payments),
+                            i64::from(loan.max_missed_payments),
+                            &loan.status,
+                            now,
+                        ],
+                    )
+                    .map_err(|e| e.to_string())?;
+                    loans_imported += 1;
+                }
+            }
+            for (k, v) in [
+                ("last_import_checksum", checksum_sha256.as_str()),
+                ("last_import_total_micros", &total_balance_micros.to_string()),
+                ("last_import_accounts", &accounts_imported.to_string()),
+            ] {
+                tx.execute(
+                    "INSERT INTO meta (key, value) VALUES (?1, ?2)
+                     ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                    rusqlite::params![k, v],
+                )
+                .map_err(|e| e.to_string())?;
+            }
+            tx.commit().map_err(|e| e.to_string())
+        })?;
         ledger.reload_cache()?;
     }
 

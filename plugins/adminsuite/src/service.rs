@@ -77,26 +77,30 @@ fn current_state() -> Option<Arc<AdminState>> {
         .and_then(|c| c.read().as_ref().map(Arc::clone))
 }
 
-/// Registers `adminsuite.v1` and `%cmi_*%` placeholders.
+/// Registers `adminsuite.v1`, `%adminsuite_*%` (canonical), and `%cmi_*%` (legacy alias) placeholders.
 pub fn register_all(state: Arc<AdminState>) {
     bind_state(Arc::clone(&state));
     if let Err(e) = service::provide(&ADMINSUITE_SERVICE_V1) {
         soulshale_plugin::warn!("adminsuite: failed to provide {SERVICE_ADMINSUITE_V1}: {e}");
     }
-    let ph_state = Arc::clone(&state);
-    if let Err(e) = services::register_placeholders(
-        "cmi",
-        ServicePriority::Highest,
-        move |player, params| ph_state.resolve_placeholder(player, params),
-    ) {
-        soulshale_plugin::warn!("adminsuite: failed to register cmi placeholders: {e}");
+    for ns in ["adminsuite", "cmi"] {
+        let ph_state = Arc::clone(&state);
+        if let Err(e) = services::register_placeholders(
+            ns,
+            ServicePriority::Highest,
+            move |player, params| ph_state.resolve_placeholder(player, params),
+        ) {
+            soulshale_plugin::warn!("adminsuite: failed to register {ns} placeholders: {e}");
+        }
     }
 }
 
-/// Withdraws `adminsuite.v1` and unregisters `%cmi_*%` placeholders on disable.
+/// Withdraws `adminsuite.v1` and unregisters `%adminsuite_*%` / `%cmi_*%` placeholders on disable.
 pub fn withdraw_all() {
     let _ = service::withdraw::<AdminSuiteServiceV1>();
-    let _ = services::unregister_placeholders("cmi");
+    for ns in ["adminsuite", "cmi"] {
+        let _ = services::unregister_placeholders(ns);
+    }
     clear_state();
 }
 

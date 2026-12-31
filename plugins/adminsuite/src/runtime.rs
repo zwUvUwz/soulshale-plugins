@@ -190,6 +190,7 @@ pub fn register_listeners(load: &mut Load<AdminSuite, Concurrent>) -> Result<()>
                 }
             }
         }
+        crate::chatcolor::gui::on_player_join(&plugin.state.chatcolor, uuid);
         Ok(())
     })?;
 
@@ -202,8 +203,10 @@ pub fn register_listeners(load: &mut Load<AdminSuite, Concurrent>) -> Result<()>
         let loc = player_location(uuid);
         plugin.state.homes_gui.clear_player(uuid);
         plugin.state.kits_gui.clear_player(uuid);
+        plugin.state.admin_menus.close(uuid);
         plugin.state.playerwarps.gui.clear_player(uuid);
         plugin.state.playerwarps.teleports.clear_player(uuid);
+        crate::chatcolor::gui::on_player_leave(&plugin.state.chatcolor, uuid);
         plugin.state.on_quit(uuid, loc.as_ref());
         Ok(())
     })?;
@@ -374,6 +377,9 @@ pub fn register_listeners(load: &mut Load<AdminSuite, Concurrent>) -> Result<()>
                 }
             }
 
+            // Integrated ChatColor2 formatting (single unified pass AFTER mute/filter/ignore!)
+            crate::chatcolor::gui::apply_to_chat(&plugin.state.chatcolor, ev);
+
             Ok(())
         })?;
 
@@ -449,9 +455,21 @@ pub fn register_listeners(load: &mut Load<AdminSuite, Concurrent>) -> Result<()>
             Ok(())
         })?;
 
-    // 10. Unified Chest GUI routing (Homes GUI -> Kits GUI -> PlayerWarps 9 GUIs)
+    // 10. Unified Chest GUI routing (Admin menus -> Homes GUI -> Kits GUI -> PlayerWarps 9 GUIs)
     load.on::<event::InventoryClick>().handle(|plugin, ctx, ev| {
         let st = &plugin.state;
+        if (ev.flags() & soulshale_plugin::abi::events::menu_flag::PLUGIN) != 0
+            && let Some(session) = st.admin_menus.get_cloned(ev.player())
+            && session.menu_type == ev.menu_type()
+        {
+            if session.data == crate::state::AdminMenuKind::InvSee {
+                ev.cancel();
+            }
+            return Ok(());
+        }
+        if crate::chatcolor::gui::handle_inventory_click(&st.chatcolor, ev) {
+            return Ok(());
+        }
         match st.homes_gui.on_click(st, ctx, ev) {
             Ok(true) => return Ok(()),
             Ok(false) => {}
@@ -480,6 +498,18 @@ pub fn register_listeners(load: &mut Load<AdminSuite, Concurrent>) -> Result<()>
         }
     })?;
     load.on::<event::InventoryDrag>().handle(|plugin, _ctx, ev| {
+        if (ev.flags() & soulshale_plugin::abi::events::menu_flag::PLUGIN) != 0
+            && let Some(session) = plugin.state.admin_menus.get_cloned(ev.player())
+            && session.menu_type == ev.menu_type()
+        {
+            if session.data == crate::state::AdminMenuKind::InvSee {
+                ev.cancel();
+            }
+            return Ok(());
+        }
+        if crate::chatcolor::gui::handle_inventory_drag(&plugin.state.chatcolor, ev) {
+            return Ok(());
+        }
         if plugin.state.homes_gui.on_drag(ev) {
             return Ok(());
         }
@@ -489,7 +519,20 @@ pub fn register_listeners(load: &mut Load<AdminSuite, Concurrent>) -> Result<()>
         crate::playerwarps::gui::handle_inventory_drag(&plugin.state.playerwarps, ev);
         Ok(())
     })?;
-    load.on::<event::InventoryClose>().skip_own().handle(|plugin, _ctx, ev| {
+    load.on::<event::InventoryClose>().skip_own().handle(|plugin, ctx, ev| {
+        let viewer = ev.player();
+        if let Some(session) = plugin.state.admin_menus.close_if_container(viewer, ev.container())
+            && session.data == crate::state::AdminMenuKind::EnderChest
+        {
+            let menu = ctx.player(viewer).menu();
+            let ent = ctx.entity(viewer);
+            for i in 0..27u32 {
+                if let Ok(stack) = menu.slot(i) {
+                    let _ = ent.set_slot(&format!("enderchest.{i}"), &stack);
+                }
+            }
+        }
+        crate::chatcolor::gui::handle_inventory_close(&plugin.state.chatcolor, ev);
         plugin.state.homes_gui.on_close(ev);
         plugin.state.kits_gui.on_close(ev);
         crate::playerwarps::gui::handle_inventory_close(&plugin.state.playerwarps, ev);
@@ -573,11 +616,14 @@ fn sweep_auto_rankups(state: &AdminState, now: i64) {
         }
         if eligible_auto.len() == 1 {
             let target = &eligible_auto[0];
-            if target.money_cost > 0.0
-                && let Ok(out) = soulshale_plugin::services::Economy::withdraw(uuid, "", target.money_cost)
-                && !out.is_done()
-            {
-                continue;
+            if target.money_cost > 0.0 {
+                if !target.money_cost.is_finite() {
+                    continue;
+                }
+                match soulshale_plugin::services::Economy::withdraw(uuid, "", target.money_cost) {
+                    Ok(out) if out.is_done() => {}
+                    _ => continue,
+                }
             }
             if state.set_rank(uuid, &username, &target.name).is_ok() {
                 run_rankup_commands(&target.commands, &username, &target.display_name);

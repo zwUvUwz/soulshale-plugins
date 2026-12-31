@@ -149,12 +149,17 @@ pub fn parse_penalty_effects(specs: &[String]) -> Vec<PenaltyEffect> {
 #[derive(Debug)]
 pub struct LoanManager {
     ledger: Arc<Ledger>,
+    /// Serializes loan creation, repayments, and installment ticks to eliminate TOCTOU races.
+    op_lock: parking_lot::Mutex<()>,
 }
 
 impl LoanManager {
     /// Creates a new loan manager backed by `ledger`.
     pub fn new(ledger: Arc<Ledger>) -> Self {
-        Self { ledger }
+        Self {
+            ledger,
+            op_lock: parking_lot::Mutex::new(()),
+        }
     }
 
     /// Creates and immediately funds a new loan for `borrower` (with rollback if deposit fails).
@@ -193,8 +198,11 @@ impl LoanManager {
         if principal_micros <= 0 {
             return Err(LoanError::InvalidAmount("must be positive".to_owned()));
         }
-        let min_micros = (cfg.min_amount * MICRO_SCALE as f64).round() as i128;
-        let max_micros = (cfg.max_amount * MICRO_SCALE as f64).round() as i128;
+        if !cfg.min_amount.is_finite() || !cfg.max_amount.is_finite() {
+            return Err(LoanError::InvalidAmount("loan limits invalid".to_owned()));
+        }
+        let min_micros = (cfg.min_amount.max(0.0) * MICRO_SCALE as f64).round() as i128;
+        let max_micros = (cfg.max_amount.max(0.0) * MICRO_SCALE as f64).round() as i128;
         if principal_micros < min_micros {
             return Err(LoanError::TooSmall(format_raw_micros(min_micros)));
         }
@@ -206,6 +214,7 @@ impl LoanManager {
             return Err(LoanError::TooManyInstallments(cfg.max_installments));
         }
 
+        let _guard = self.op_lock.lock();
         let existing = self
             .ledger
             .storage()
@@ -291,6 +300,7 @@ impl LoanManager {
         amount_micros: i128,
         pay_all: bool,
     ) -> Result<(i128, i128, i64), LoanError> {
+        let _guard = self.op_lock.lock();
         let loans = self
             .ledger
             .storage()
@@ -344,6 +354,7 @@ impl LoanManager {
 
     /// Processes all `ACTIVE` loans due at or before `now_secs`.
     pub fn process_due_installments(&self, now_secs: i64) -> Result<Vec<LoanChargeOutcome>, String> {
+        let _guard = self.op_lock.lock();
         let due = self.ledger.storage().due_active_loans(now_secs)?;
         let mut outcomes = Vec::with_capacity(due.len());
 
@@ -379,7 +390,7 @@ impl LoanManager {
                         });
                     }
                 }
-                Err(_) => {
+                Err(LedgerError::InsufficientFunds | LedgerError::NoAccount) => {
                     let missed = loan.missed_payments.saturating_add(1);
                     if missed >= loan.max_missed_payments {
                         self.ledger.storage().update_loan(
@@ -411,6 +422,10 @@ impl LoanManager {
                         });
                     }
                 }
+                Err(err) => {
+                    // Transient storage errors must NOT penalize solvent borrowers with missed payments.
+                    return Err(format!("loan {} installment withdraw error: {err}", loan.id));
+                }
             }
         }
 
@@ -419,6 +434,7 @@ impl LoanManager {
 
     /// Returns active or defaulted loan for `borrower`, if any.
     pub fn active_loan(&self, borrower: Uuid) -> Result<Option<LoanRow>, String> {
+        let _guard = self.op_lock.lock();
         let loans = self.ledger.storage().loans_for_player(borrower)?;
         Ok(loans
             .into_iter()

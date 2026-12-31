@@ -208,7 +208,7 @@ mod tests {
 
     #[test]
     fn parse_real_lab_fancyglow_config_readonly() {
-        let lab_dir = Path::new(r"test_fixtures/plugins/FancyGlow");
+        let lab_dir = Path::new(r"d:\MC\MC_Soulshale_Test\run\plugins\FancyGlow");
         if !lab_dir.join("config.yml").is_file() {
             return;
         }
@@ -621,7 +621,7 @@ mod tests {
         // Static red glow
         engine.set_mode_in_memory(
             p,
-            "Alex",
+            "Toka",
             "world",
             GlowMode::Static(GlowColor::Red),
             SpeedModifier::Normal,
@@ -659,7 +659,7 @@ mod tests {
         // Rainbow mode
         engine.set_mode_in_memory(
             p,
-            "Alex",
+            "Toka",
             "world",
             GlowMode::Rainbow,
             SpeedModifier::Normal,

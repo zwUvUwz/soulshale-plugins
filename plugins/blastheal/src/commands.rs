@@ -27,9 +27,9 @@ pub fn register_perm_meta() {
 
 type Cmd = Command<BlastHeal, soulshale_plugin::Concurrent>;
 
-/// Registers `/bh`, `/blastheal`, `/creeperguard`, and `/cg` with `on`, `off`, `toggle`, `reload`, `status`, and `version`.
+/// Registers `/bh` and `/blastheal` with `on`, `off`, `toggle`, `reload`, `status`, and `version`.
 pub fn register_commands(load: &mut Load<BlastHeal, soulshale_plugin::Concurrent>) -> Result<()> {
-    for root in ["bh", "blastheal", "creeperguard", "cg"] {
+    for root in ["bh", "blastheal"] {
         load.command(
             Cmd::literal(root)
                 .executes(|plugin, _ctx, inv| send_status(plugin, inv))

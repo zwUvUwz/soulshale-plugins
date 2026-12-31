@@ -88,6 +88,8 @@ pub struct StatsEngine {
     store: Arc<StatsStore>,
     skills: Arc<dyn RpgSkillsProvider>,
     cache: DashMap<String, PlayerRecord>,
+    /// Serializes per-player mutations (`allocate`, `reset`, `give`, `take`, `set`, `claim`, `sync`).
+    mutate_lock: parking_lot::Mutex<()>,
 }
 
 impl StatsEngine {
@@ -105,6 +107,7 @@ impl StatsEngine {
             store,
             skills: Arc::new(HostRpgSkillsProvider),
             cache: DashMap::new(),
+            mutate_lock: parking_lot::Mutex::new(()),
         })
     }
 
@@ -126,6 +129,7 @@ impl StatsEngine {
             store,
             skills,
             cache: DashMap::new(),
+            mutate_lock: parking_lot::Mutex::new(()),
         })
     }
 
@@ -212,18 +216,33 @@ impl StatsEngine {
         Ok(())
     }
 
-    /// Flushes all cached players to SQLite.
+    /// Flushes all cached players to SQLite, logging any persistence errors.
     pub fn flush_all(&self) {
         for entry in self.cache.iter() {
-            let _ = self.store.save_player(entry.value());
+            if let Err(err) = self.store.save_player(entry.value()) {
+                soulshale_plugin::warn!(
+                    "mcmmo-stats: failed to flush player {}: {err}",
+                    entry.key()
+                );
+            }
         }
     }
 
-    /// Removes a player from the live cache after persisting them.
+    /// Removes a player from the live cache only after persisting them successfully.
     pub fn unload_player(&self, uuid: Uuid) {
         let key = uuid_to_dashed(uuid);
-        if let Some((_, rec)) = self.cache.remove(&key) {
-            let _ = self.store.save_player(&rec);
+        let rec_opt = self.cache.get(&key).map(|e| e.clone());
+        if let Some(rec) = rec_opt {
+            match self.store.save_player(&rec) {
+                Ok(()) => {
+                    self.cache.remove(&key);
+                }
+                Err(err) => {
+                    soulshale_plugin::warn!(
+                        "mcmmo-stats: failed to save player {key} on leave (kept in cache): {err}"
+                    );
+                }
+            }
         }
     }
 
@@ -330,6 +349,7 @@ impl StatsEngine {
         if points <= 0 {
             return Err("points must be positive".to_owned());
         }
+        let _mu = self.mutate_lock.lock();
         let mut rec = self.get_or_create_player(uuid, player_name);
         rec.available_points = rec.available_points.saturating_add(points);
         rec.total_earned_points = rec.total_earned_points.saturating_add(points);
@@ -352,6 +372,7 @@ impl StatsEngine {
         if points <= 0 {
             return Err("points must be positive".to_owned());
         }
+        let _mu = self.mutate_lock.lock();
         let mut rec = self.get_or_create_player(uuid, player_name);
         let taken = points.min(rec.available_points.max(0));
         rec.available_points = (rec.available_points - taken).max(0);
@@ -374,6 +395,7 @@ impl StatsEngine {
         if points < 0 {
             return Err("points must be non-negative".to_owned());
         }
+        let _mu = self.mutate_lock.lock();
         let mut rec = self.get_or_create_player(uuid, player_name);
         rec.available_points = points;
         rec.last_updated = now_ms();
@@ -437,6 +459,7 @@ impl StatsEngine {
             return Ok(AllocateResult::UnknownStat);
         };
 
+        let _mu = self.mutate_lock.lock();
         let mut rec = self.get_or_create_player(uuid, player_name);
         if rec.available_points <= 0 {
             return Ok(AllocateResult::NotEnoughPoints);
@@ -478,6 +501,7 @@ impl StatsEngine {
 
     /// Resets all allocated points back into `available_points`. Returns points refunded.
     pub fn reset_stats(&self, uuid: Uuid, player_name: Option<&str>) -> Result<i32, String> {
+        let _mu = self.mutate_lock.lock();
         let mut rec = self.get_or_create_player(uuid, player_name);
         let refunded = rec.used_points();
         for pts in rec.allocated.values_mut() {
@@ -505,9 +529,9 @@ impl StatsEngine {
             return Ok(Vec::new());
         }
         let skill_levels = self.read_skill_levels(uuid);
+        let _mu = self.mutate_lock.lock();
         let mut rec = self.get_or_create_player(uuid, player_name);
-        let mut claimed_now = Vec::new();
-        let mut total_points_awarded = 0i32;
+        let mut candidates: Vec<(String, i32, i32)> = Vec::new();
 
         for (raw_skill, &skill_level) in &skill_levels {
             let skill = normalize_skill_id(raw_skill);
@@ -518,32 +542,36 @@ impl StatsEngine {
                 if rec.claimed_milestones.contains(&(skill.clone(), milestone_level)) {
                     continue;
                 }
-                let inserted = self
-                    .store
-                    .claim_milestone(&rec.uuid, &skill, milestone_level)
-                    .map_err(|e| format!("failed to claim milestone {skill}@{milestone_level}: {e}"))?;
-                if inserted {
-                    rec.claimed_milestones
-                        .insert((skill.clone(), milestone_level));
-                    total_points_awarded = total_points_awarded.saturating_add(reward_pts);
-                    claimed_now.push(ClaimedMilestone {
-                        skill: skill.clone(),
-                        level: milestone_level,
-                        points: reward_pts,
-                    });
-                }
+                candidates.push((skill.clone(), milestone_level, reward_pts));
             }
+        }
+
+        if candidates.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        rec.last_updated = now_ms();
+        let awarded = self
+            .store
+            .claim_milestones_and_save(&rec, &candidates)
+            .map_err(|e| format!("failed to claim milestones: {e}"))?;
+
+        let mut total_points_awarded = 0i32;
+        let mut claimed_now = Vec::with_capacity(awarded.len());
+        for (skill, level, points) in awarded {
+            rec.claimed_milestones.insert((skill.clone(), level));
+            total_points_awarded = total_points_awarded.saturating_add(points);
+            claimed_now.push(ClaimedMilestone {
+                skill,
+                level,
+                points,
+            });
         }
 
         if total_points_awarded > 0 {
             rec.available_points = rec.available_points.saturating_add(total_points_awarded);
             rec.total_earned_points = rec.total_earned_points.saturating_add(total_points_awarded);
-            rec.last_updated = now_ms();
-            let key = rec.uuid.clone();
-            self.store
-                .save_player(&rec)
-                .map_err(|e| format!("failed to persist milestone points: {e}"))?;
-            self.cache.insert(key, rec);
+            self.cache.insert(rec.uuid.clone(), rec);
         }
 
         Ok(claimed_now)

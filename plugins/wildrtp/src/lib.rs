@@ -13,10 +13,12 @@
 //!   post-RTP invincibility.
 //! - Shared `#[repr(C)]` C-ABI service `wildrtp.v1` for `wildrtp-addons` and native plugins.
 
+pub mod addons;
 pub mod commands;
 pub mod config;
 pub mod engine;
 pub mod error;
+pub mod gui;
 pub mod locale;
 pub mod placeholders;
 pub mod sampler;
@@ -47,6 +49,12 @@ pub(crate) fn register_permission_meta() {
         ("wildrtp.world", "RTP trong thế giới chỉ định", "RTP in a specified world", "/wrtp world", 1),
         ("wildrtp.location", "RTP tới vùng vị trí đã đặt", "RTP to a configured location", "/wrtp location", 1),
         ("wildrtp.version", "Xem phiên bản WildRTP", "View WildRTP version", "/wrtp version", 1),
+        ("wildrtp.addons.*", "Toàn quyền các tiện ích mở rộng WildRTP", "All WildRTP addon permissions", "/wrtpa", 2),
+        ("wildrtp.addons.admin", "Quản trị tiện ích mở rộng WildRTP", "Administer WildRTP addons", "/wrtpa", 2),
+        ("wildrtp.addons.portals", "Quản lý cổng dịch chuyển RTP", "Manage RTP portals", "/wrtpa", 2),
+        ("wildrtp.addon.portals", "Quản lý cổng RTP (tương thích cũ)", "Manage RTP portals (legacy alias)", "/wrtpa", 2),
+        ("wildrtp.addons.flashback", "Sử dụng tiện ích flashback (quay về chỗ cũ)", "Use flashback addon", "/wrtp back", 1),
+        ("wildrtp.addons.magicstick", "Sử dụng gậy phép RTP (magicstick)", "Use magicstick addon", "/wrtpa magicstick", 1),
     ];
     for &(node, desc_vi, desc_en, command, default_val) in META {
         abi_support::perms::register_perm_meta(node, desc_vi, desc_en, command, default_val);
@@ -63,8 +71,10 @@ use parking_lot::{Mutex, RwLock};
 use soulshale_plugin::prelude::*;
 use soulshale_plugin::scheduler::TaskId;
 
+use crate::addons::{AddonEngine, AddonsRuntimeSnapshot};
 use crate::config::{BetterRtpBundle, DEFAULT_PLUGIN_CONFIG_TOML, PluginConfig};
 use crate::engine::{ActiveRtpManager, RtpRequest, start_rtp_detached};
+use crate::gui::RtpGuiManager;
 use crate::locale::LocaleRegistry;
 use crate::service::RtpServiceState;
 use crate::storage::RtpStorage;
@@ -109,7 +119,7 @@ impl RuntimeSnapshot {
     }
 }
 
-/// Main concurrent Soulshale plugin struct for `wildrtp`.
+/// Main concurrent Soulshale plugin struct for `wildrtp` (with integrated addons).
 #[derive(Debug)]
 pub struct WildRtp {
     data_dir: PathBuf,
@@ -117,7 +127,10 @@ pub struct WildRtp {
     storage: Arc<RtpStorage>,
     active: Arc<ActiveRtpManager>,
     service_state: Arc<RtpServiceState>,
+    addons: Arc<AddonEngine>,
+    gui: Arc<RtpGuiManager>,
     queue_task: Mutex<Option<TaskId>>,
+    addon_task: Mutex<Option<TaskId>>,
 }
 
 impl WildRtp {
@@ -146,11 +159,27 @@ impl WildRtp {
         &self.service_state
     }
 
-    /// Atomically reloads all YAML configs and localization from disk.
+    /// Returns the integrated addon engine (Portals, Flashback, Logger, MagicStick, Party).
+    pub fn addons(&self) -> &Arc<AddonEngine> {
+        &self.addons
+    }
+
+    /// Returns the `/rtp gui` manager.
+    pub fn gui(&self) -> &Arc<RtpGuiManager> {
+        &self.gui
+    }
+
+    /// Atomically reloads all YAML configs and localization (including addons) from disk.
     pub fn reload_runtime(&self) -> Arc<RuntimeSnapshot> {
         let fresh = Arc::new(RuntimeSnapshot::load_from_disk(&self.data_dir));
         *self.runtime.write() = Arc::clone(&fresh);
+        let _ = self.addons.reload(&self.data_dir);
         fresh
+    }
+
+    /// Atomically reloads only addon YAML configs and portals from disk.
+    pub fn reload_addons(&self) -> Arc<AddonsRuntimeSnapshot> {
+        self.addons.reload(&self.data_dir)
     }
 
     /// Atomically swaps the in-memory bundle after `/rtp edit`.
@@ -180,12 +209,16 @@ impl ConcurrentPlugin for WildRtp {
             None,
         ));
 
+        let (_addons_rt, addons) = AddonEngine::open_from_disk(&data_dir)?;
+        let gui = Arc::new(RtpGuiManager::new());
+
         // Wire the C-ABI `trigger_rtp` callback into the live RTP engine.
         {
             let rt_h = Arc::clone(&runtime);
             let st_h = Arc::clone(&storage);
             let act_h = Arc::clone(&active);
             let svc_h = Arc::clone(&service_state);
+            let add_h = Arc::clone(&addons);
             *service_state.trigger_hook.write() = Some(Arc::new(
                 move |uuid, target_world, bypass_cooldown, bypass_cost| {
                     let req = RtpRequest {
@@ -197,12 +230,15 @@ impl ConcurrentPlugin for WildRtp {
                         bypass_delay: true,
                         bypass_cost,
                         initiator: None,
+                        consume_stick_hand: None,
+                        include_party: false,
                     };
                     start_rtp_detached(
                         Arc::clone(&rt_h),
                         Arc::clone(&st_h),
                         Arc::clone(&act_h),
                         Arc::clone(&svc_h),
+                        Arc::clone(&add_h),
                         req,
                     )
                 },
@@ -213,8 +249,11 @@ impl ConcurrentPlugin for WildRtp {
         service::provide()?;
 
         commands::register_permissions(load)?;
+        addons::commands::register_permissions(load)?;
         commands::register_commands(load)?;
+        addons::commands::register_commands(load)?;
         engine::register_handlers(load)?;
+        addons::register_handlers(load)?;
 
         Ok(Self {
             data_dir,
@@ -222,7 +261,10 @@ impl ConcurrentPlugin for WildRtp {
             storage,
             active,
             service_state,
+            addons,
+            gui,
             queue_task: Mutex::new(None),
+            addon_task: Mutex::new(None),
         })
     }
 
@@ -247,15 +289,27 @@ impl ConcurrentPlugin for WildRtp {
                 soulshale_plugin::warn!("{PLUGIN_ID}: failed to start queue refiller: {e}");
             }
         }
+        match addons::start_addon_ticker(self) {
+            Ok(task_id) => {
+                *self.addon_task.lock() = Some(task_id);
+            }
+            Err(e) => {
+                soulshale_plugin::warn!("{PLUGIN_ID}: failed to start addon ticker: {e}");
+            }
+        }
         let queued = self.storage.queue_count(None).unwrap_or(0);
+        let portals_count = self.addons.portals().len();
+        let logs_count = self.addons.logger_db().count().unwrap_or(0);
         soulshale_plugin::info!(
-            "{PLUGIN_ID} v{} enabled (dir={}, db={}, lang={}, queue={}, cooldown={}s, service={})",
+            "{PLUGIN_ID} v{} enabled (dir={}, db={}, lang={}, queue={}, cooldown={}s, portals={}, addon_logs={}, service={})",
             env!("CARGO_PKG_VERSION"),
             rt.betterrtp_dir.display(),
             rt.db_path.display(),
             rt.locale.language_file(),
             queued,
             rt.bundle.main.settings.cooldown.time_secs,
+            portals_count,
+            logs_count,
             service::SERVICE_WILDRTP_V1,
         );
         Ok(())
@@ -265,6 +319,12 @@ impl ConcurrentPlugin for WildRtp {
         if let Some(task_id) = self.queue_task.lock().take() {
             let _ = task_id.cancel();
         }
+        if let Some(task_id) = self.addon_task.lock().take() {
+            let _ = task_id.cancel();
+        }
+        self.gui.clear_all();
+        self.addons.clear_all();
+        self.active.clear_all();
         placeholders::unregister();
         let _ = service::withdraw();
         service::clear_global_state();

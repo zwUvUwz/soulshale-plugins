@@ -48,6 +48,9 @@ pub struct SkinBridgeConfig {
     pub disable_skull_command: bool,
     /// Prevents registering `/skins` GUI command when true.
     pub disable_gui_command: bool,
+    /// Optionally registers `%skinsrestorer_*%` placeholder alias alongside `%skinbridge_*%`
+    /// for servers migrating from legacy Java plugins (default: `false`).
+    pub enable_sr_placeholder_alias: bool,
 
     // --- Storage ---
     /// Default skins configuration.
@@ -160,6 +163,7 @@ impl Default for SkinBridgeConfig {
             disable_skin_command: false,
             disable_skull_command: false,
             disable_gui_command: false,
+            enable_sr_placeholder_alias: false,
             default_skins: DefaultSkinsConfig {
                 enabled: false,
                 apply_for_premium: false,
@@ -422,15 +426,46 @@ impl SkinBridgeConfig {
     }
 
     /// Returns true if `url` is allowed by `commands.restrictSkinUrls`.
+    /// Validates proper `https://`/`http://` host boundaries to prevent prefix-bypass SSRF
+    /// (e.g. `https://i.imgur.com.evil.com/x.png` or `https://i.imgur.com@127.0.0.1/x.png`).
     pub fn is_url_allowed(&self, url: &str) -> bool {
         if !self.restrict_skin_urls.enabled {
             return true;
         }
-        let lower = url.trim().to_ascii_lowercase();
-        self.restrict_skin_urls
-            .list
-            .iter()
-            .any(|prefix| lower.starts_with(&prefix.trim().to_ascii_lowercase()))
+        let trimmed = url.trim();
+        let Some((scheme, rest)) = trimmed.split_once("://") else {
+            return false;
+        };
+        if !scheme.eq_ignore_ascii_case("https") && !scheme.eq_ignore_ascii_case("http") {
+            return false;
+        }
+        let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+        if authority.contains('@') || authority.is_empty() {
+            return false;
+        }
+        let host = authority
+            .split(':')
+            .next()
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        if host.is_empty() {
+            return false;
+        }
+        let lower_full = trimmed.to_ascii_lowercase();
+        self.restrict_skin_urls.list.iter().any(|prefix| {
+            let p = prefix.trim().to_ascii_lowercase();
+            let Some((_, p_rest)) = p.split_once("://") else {
+                return false;
+            };
+            let p_host = p_rest
+                .split(['/', '?', '#', ':'])
+                .next()
+                .unwrap_or("");
+            if p_host.is_empty() || host != p_host {
+                return false;
+            }
+            lower_full.starts_with(&p)
+        })
     }
 
     /// Returns true if per-skin permissions are actively enforced.
@@ -444,7 +479,12 @@ impl SkinBridgeConfig {
 
     /// Skin cache TTL in seconds (`0` means always expired / re-fetch).
     pub const fn skin_ttl_secs(&self) -> i64 {
-        (self.skin_expires_after_mins as i64).saturating_mul(60)
+        let mins = if self.skin_expires_after_mins > (i64::MAX as u64) / 60 {
+            (i64::MAX as u64) / 60
+        } else {
+            self.skin_expires_after_mins
+        };
+        (mins as i64).saturating_mul(60)
     }
 
     /// UUID cache TTL in seconds (`0` means always expired / re-fetch).

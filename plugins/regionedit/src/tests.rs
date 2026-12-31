@@ -53,7 +53,7 @@ fn temp_test_dir(tag: &str) -> PathBuf {
 
 #[test]
 fn real_lab_worldedit_config_parses_read_only() {
-    let lab_dir = Path::new(r"test_fixtures/plugins/WorldEdit");
+    let lab_dir = Path::new(r"d:\MC\MC_Soulshale_Test\run\plugins\WorldEdit");
     if !lab_dir.join("config.yml").is_file() {
         return;
     }
@@ -366,6 +366,41 @@ fn limit_and_disallowed_blocks_guards() {
     assert!(check_disallowed_blocks(&cfg, &["minecraft:bedrock"], false).is_err());
     assert!(check_disallowed_blocks(&cfg, &["minecraft:bedrock"], true).is_ok());
     assert_eq!(normalize_id("Stone"), "minecraft:stone");
+}
+
+#[test]
+fn schematic_dos_guards_and_default_limits() {
+    // Default LimitPair must be finite positive (not unlimited -1).
+    let def_cfg = WorldEditConfig::default();
+    assert!(def_cfg.limits.max_blocks_changed.default > 0);
+    assert!(def_cfg.limits.max_blocks_changed.maximum > 0);
+
+    // Crafted Sponge v2 NBT with huge palette ID must be rejected before allocating vector.
+    use soulshale_plugin::nbt::{Compound, Nbt};
+    let mut palette = Compound::new();
+    palette.insert("minecraft:stone".to_owned(), Nbt::Int(100_000));
+    let nbt = Compound::new()
+        .with("Version", Nbt::Int(2))
+        .with("Width", Nbt::Short(1))
+        .with("Height", Nbt::Short(1))
+        .with("Length", Nbt::Short(1))
+        .with("Palette", Nbt::Compound(palette))
+        .with("BlockData", Nbt::ByteArray(vec![0]))
+        .to_bytes();
+    assert!(crate::schematic::decode_sponge_nbt(&nbt).is_err());
+
+    // Huge volume must be rejected before decoding BlockData.
+    let mut small_pal = Compound::new();
+    small_pal.insert("minecraft:air".to_owned(), Nbt::Int(0));
+    let big_nbt = Compound::new()
+        .with("Version", Nbt::Int(2))
+        .with("Width", Nbt::Short(1000))
+        .with("Height", Nbt::Short(100))
+        .with("Length", Nbt::Short(100))
+        .with("Palette", Nbt::Compound(small_pal))
+        .with("BlockData", Nbt::ByteArray(vec![0]))
+        .to_bytes();
+    assert!(crate::schematic::decode_sponge_nbt(&big_nbt).is_err());
 }
 
 #[test]

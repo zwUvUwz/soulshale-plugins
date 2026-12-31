@@ -99,6 +99,14 @@ impl MenuState {
             let _ = task.cancel();
         }
     }
+
+    /// Cancels all active periodic refresh timers (used on reload/disable).
+    pub fn cancel_all_update_tasks(&self) {
+        let tasks: Vec<scheduler::TaskId> = self.update_tasks.write().drain().map(|(_, t)| t).collect();
+        for task in tasks {
+            let _ = task.cancel();
+        }
+    }
 }
 
 /// Resolves which item wins each slot for `menu` based on lowest `priority` passing `view_requirement`.
@@ -132,6 +140,77 @@ pub fn resolve_menu_items(
         }
     }
     best.into_iter().map(|(slot, (_, idx))| (slot, idx)).collect()
+}
+
+/// Validates a command string before dispatching as console or player command.
+/// Rejects control characters (including CR/LF command injection) and null bytes.
+pub fn is_safe_command_line(cmd: &str) -> bool {
+    let trimmed = cmd.trim();
+    !trimmed.is_empty() && !trimmed.chars().any(|c| c.is_control() || c == '\0')
+}
+
+/// Sanitizes an untrusted user-supplied placeholder value (`%arg_N%`, `{named_arg}`,
+/// `%player_name%`) when substituted inside a command action payload.
+/// Strips control characters and rejects shell/command separators.
+pub fn sanitize_command_arg(val: &str) -> String {
+    val.chars()
+        .filter(|c| !c.is_control() && *c != '\0' && *c != ';' && *c != '\n' && *c != '\r')
+        .collect()
+}
+
+/// Returns `true` if a command string contains any argument/named-arg placeholder
+/// that will be filled from player-supplied menu arguments.
+fn is_command_action(kind: &actions::ActionKind) -> bool {
+    matches!(
+        kind,
+        actions::ActionKind::Console
+            | actions::ActionKind::Player
+            | actions::ActionKind::CommandEvent
+    )
+}
+
+/// Validates a player name token before interpolating into a console command.
+fn is_safe_player_token(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 32
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'.' || b == b'+')
+}
+
+/// Resolves built-in viewer/arg placeholders with command-safe sanitization for command lines,
+/// then delegates to `soulshale.services`.
+pub fn resolve_command_text_for_player(
+    player: Uuid,
+    player_name: &str,
+    world_name: &str,
+    args: &[String],
+    named_args: &[String],
+    raw: &str,
+) -> Result<String> {
+    let safe_name = sanitize_command_arg(player_name);
+    let safe_world = sanitize_command_arg(world_name);
+    let mut out = raw
+        .replace("%player_name%", &safe_name)
+        .replace("%player%", &safe_name)
+        .replace("%player_uuid%", &format!("{:016x}{:016x}", player.hi, player.lo))
+        .replace("%player_world%", &safe_world);
+
+    for (i, val) in args.iter().enumerate() {
+        let safe_val = sanitize_command_arg(val);
+        out = out.replace(&format!("%arg_{}%", i + 1), &safe_val);
+        if let Some(arg_name) = named_args.get(i) {
+            out = out.replace(&format!("{{{arg_name}}}"), &safe_val);
+            out = out.replace(&format!("%{arg_name}%"), &safe_val);
+        }
+    }
+
+    let resolved = services::resolve_placeholders(Some(player), &out).unwrap_or(out);
+    if !is_safe_command_line(&resolved) {
+        return Err(Error::msg("rejected unsafe command line with control characters"));
+    }
+    // Reject obvious chained/newline injection from args or placeholders.
+    Ok(resolved)
 }
 
 /// Resolves built-in viewer/arg placeholders, then delegates to `soulshale.services`.
@@ -330,6 +409,8 @@ struct LiveActionHost<'a, 'c> {
     pending_refresh: bool,
     pending_close: bool,
     pending_open: Option<(String, Vec<String>)>,
+    /// Set to `true` when a `[takemoney]`/`[givemoney]` call fails so subsequent actions abort.
+    aborted: bool,
 }
 
 impl<'a, 'c> LiveActionHost<'a, 'c> {
@@ -357,6 +438,7 @@ impl<'a, 'c> LiveActionHost<'a, 'c> {
             pending_refresh: false,
             pending_close: false,
             pending_open: None,
+            aborted: false,
         }
     }
 }
@@ -374,6 +456,9 @@ impl ActionHost for LiveActionHost<'_, '_> {
     }
 
     fn run_player_command(&mut self, cmd: &str) {
+        if self.aborted || !is_safe_command_line(cmd) {
+            return;
+        }
         if let Some(world) = self.world_handle {
             let sender = abi_cmd::Sender {
                 size: soulshale_plugin::abi::size_of::<abi_cmd::Sender>(),
@@ -386,6 +471,7 @@ impl ActionHost for LiveActionHost<'_, '_> {
                     z: 0.0,
                 },
                 answer: 0,
+                typed: 0,
             };
             if raw::commands::run(self.ctx, world, &sender, cmd).is_err() {
                 let cmd_owned = cmd.to_owned();
@@ -403,6 +489,7 @@ impl ActionHost for LiveActionHost<'_, '_> {
                                 z: 0.0,
                             },
                             answer: 0,
+                            typed: 0,
                         };
                         let _ = raw::commands::run(c, info.world, &s, &cmd_owned);
                     }
@@ -413,7 +500,17 @@ impl ActionHost for LiveActionHost<'_, '_> {
     }
 
     fn run_console_command(&mut self, cmd: &str) {
-        let _ = soulshale_plugin::run_console(cmd);
+        if self.aborted {
+            return;
+        }
+        if !is_safe_command_line(cmd) {
+            soulshale_plugin::warn!("menucraft blocked unsafe console command for {}", self.player_name);
+            self.aborted = true;
+            return;
+        }
+        if let Err(e) = soulshale_plugin::run_console(cmd) {
+            soulshale_plugin::warn!("menucraft console command failed: {e}");
+        }
     }
 
     fn run_command_event(&mut self, cmd: &str) {
@@ -488,14 +585,43 @@ impl ActionHost for LiveActionHost<'_, '_> {
     }
 
     fn give_money(&mut self, amount: f64) {
-        let _ = services::Economy::deposit(self.player, "", amount);
+        if self.aborted || !amount.is_finite() || amount <= 0.0 {
+            self.aborted = true;
+            return;
+        }
+        match services::Economy::deposit(self.player, "", amount) {
+            Ok(out) if out.is_done() => {}
+            Ok(_) | Err(_) => {
+                soulshale_plugin::warn!(
+                    "menucraft Economy::deposit failed for {} ({amount}); aborting action chain",
+                    self.player_name
+                );
+                self.aborted = true;
+            }
+        }
     }
 
     fn take_money(&mut self, amount: f64) {
-        let _ = services::Economy::withdraw(self.player, "", amount);
+        if self.aborted || !amount.is_finite() || amount <= 0.0 {
+            self.aborted = true;
+            return;
+        }
+        match services::Economy::withdraw(self.player, "", amount) {
+            Ok(out) if out.is_done() => {}
+            Ok(_) | Err(_) => {
+                soulshale_plugin::warn!(
+                    "menucraft Economy::withdraw failed for {} ({amount}); aborting action chain",
+                    self.player_name
+                );
+                self.aborted = true;
+            }
+        }
     }
 
     fn give_exp(&mut self, amount: i64, levels: bool) {
+        if self.aborted || !is_safe_player_token(&self.player_name) {
+            return;
+        }
         let amt = amount.max(0);
         if levels {
             let _ = soulshale_plugin::run_console(&format!(
@@ -511,6 +637,9 @@ impl ActionHost for LiveActionHost<'_, '_> {
     }
 
     fn take_exp(&mut self, amount: i64, levels: bool) {
+        if self.aborted || !is_safe_player_token(&self.player_name) {
+            return;
+        }
         let amt = amount.max(0);
         if levels {
             let cur = self
@@ -599,7 +728,49 @@ pub fn execute_action_list(
                 Ok(())
             });
         } else {
-            actions::execute_parsed(&parsed, &mut host);
+            if is_command_action(&parsed.kind) {
+                let sanitized = resolve_command_text_for_player(
+                    player,
+                    &host.player_name,
+                    &host.world_name,
+                    args,
+                    named_args,
+                    &parsed.payload,
+                );
+                match sanitized {
+                    Ok(cmd_payload) => {
+                        let safe_parsed = ParsedAction {
+                            kind: parsed.kind.clone(),
+                            payload: cmd_payload,
+                            delay_ticks: 0,
+                            chance: None,
+                        };
+                        // Avoid double-resolving placeholders on already-sanitized command text.
+                        let cmd = safe_parsed
+                            .payload
+                            .strip_prefix('/')
+                            .unwrap_or(&safe_parsed.payload)
+                            .trim();
+                        if !cmd.is_empty() {
+                            match safe_parsed.kind {
+                                actions::ActionKind::Console => host.run_console_command(cmd),
+                                actions::ActionKind::Player => host.run_player_command(cmd),
+                                actions::ActionKind::CommandEvent => host.run_command_event(cmd),
+                                _ => {}
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        soulshale_plugin::warn!("menucraft rejected unsafe command action: {e}");
+                        host.aborted = true;
+                    }
+                }
+            } else {
+                actions::execute_parsed(&parsed, &mut host);
+            }
+            if host.aborted {
+                break;
+            }
         }
     }
 
@@ -636,8 +807,35 @@ fn execute_single_delayed(
     args: Vec<String>,
     named_args: Vec<String>,
 ) {
-    let mut host = LiveActionHost::new(state, ctx, player, args, named_args);
-    actions::execute_parsed(&parsed, &mut host);
+    let mut host = LiveActionHost::new(state, ctx, player, args.clone(), named_args.clone());
+    if is_command_action(&parsed.kind) {
+        match resolve_command_text_for_player(
+            player,
+            &host.player_name,
+            &host.world_name,
+            &args,
+            &named_args,
+            &parsed.payload,
+        ) {
+            Ok(cmd_payload) => {
+                let cmd = cmd_payload.strip_prefix('/').unwrap_or(&cmd_payload).trim();
+                if !cmd.is_empty() {
+                    match parsed.kind {
+                        actions::ActionKind::Console => host.run_console_command(cmd),
+                        actions::ActionKind::Player => host.run_player_command(cmd),
+                        actions::ActionKind::CommandEvent => host.run_command_event(cmd),
+                        _ => {}
+                    }
+                }
+            }
+            Err(e) => {
+                soulshale_plugin::warn!("menucraft rejected delayed unsafe command action: {e}");
+                host.aborted = true;
+            }
+        }
+    } else {
+        actions::execute_parsed(&parsed, &mut host);
+    }
     let pending_close = host.pending_close;
     let pending_refresh = host.pending_refresh;
     let pending_open = host.pending_open.take();
@@ -884,7 +1082,9 @@ pub fn register_events(load: &mut Load<crate::MenuCraft, Concurrent>) -> Result<
         Ok(())
     })?;
 
-    load.on::<event::InventoryClose>().handle(|plugin, ctx, e| {
+    load.on::<event::InventoryClose>()
+        .skip_own()
+        .handle(|plugin, ctx, e| {
         let player = e.player();
         if let Some(closed) = plugin.state.sessions.close_if_container(player, e.container()) {
             plugin.state.cancel_update_task(player);
@@ -1014,55 +1214,55 @@ fn rewrite_command_body(tag: &str, body: &str) -> Option<String> {
     }
 
     // Dedicated Soulshale menu/plugin commands referenced by live DeluxeMenus YAML.
-    if let Some(after) = strip_prefix_ci(body, "fancyglow") {
-        if after.is_empty() || after.starts_with(' ') {
-            return Some(format!("gfx{after}"));
-        }
+    if let Some(after) = strip_prefix_ci(body, "fancyglow")
+        && (after.is_empty() || after.starts_with(' '))
+    {
+        return Some(format!("gfx{after}"));
     }
-    if let Some(after) = strip_prefix_ci(body, "glow_color") {
-        if after.is_empty() || after.starts_with(' ') {
-            return Some(format!("gfx color{after}"));
-        }
+    if let Some(after) = strip_prefix_ci(body, "glow_color")
+        && (after.is_empty() || after.starts_with(' '))
+    {
+        return Some(format!("gfx color{after}"));
     }
-    if let Some(after) = strip_prefix_ci(body, "glow_custom") {
-        if after.is_empty() || after.starts_with(' ') {
-            return Some(format!("gfx gui{after}"));
-        }
+    if let Some(after) = strip_prefix_ci(body, "glow_custom")
+        && (after.is_empty() || after.starts_with(' '))
+    {
+        return Some(format!("gfx gui{after}"));
     }
-    if let Some(after) = strip_prefix_ci(body, "chatcolor_custom_aesthetic") {
-        if after.is_empty() || after.starts_with(' ') {
-            return Some(format!("mc open ChatColor-Aesthetic{after}"));
-        }
+    if let Some(after) = strip_prefix_ci(body, "chatcolor_custom_aesthetic")
+        && (after.is_empty() || after.starts_with(' '))
+    {
+        return Some(format!("mc open ChatColor-Aesthetic{after}"));
     }
-    if let Some(after) = strip_prefix_ci(body, "chatcolor_custom_environmental") {
-        if after.is_empty() || after.starts_with(' ') {
-            return Some(format!("mc open ChatColor-Environmental{after}"));
-        }
+    if let Some(after) = strip_prefix_ci(body, "chatcolor_custom_environmental")
+        && (after.is_empty() || after.starts_with(' '))
+    {
+        return Some(format!("mc open ChatColor-Environmental{after}"));
     }
-    if let Some(after) = strip_prefix_ci(body, "chatcolor_custom_glitch") {
-        if after.is_empty() || after.starts_with(' ') {
-            return Some(format!("mc open ChatColor-Glitch{after}"));
-        }
+    if let Some(after) = strip_prefix_ci(body, "chatcolor_custom_glitch")
+        && (after.is_empty() || after.starts_with(' '))
+    {
+        return Some(format!("mc open ChatColor-Glitch{after}"));
     }
-    if let Some(after) = strip_prefix_ci(body, "chatcolor_custom") {
-        if after.is_empty() || after.starts_with(' ') {
-            return Some(format!("mc open ChatColor-CustomMenu{after}"));
-        }
+    if let Some(after) = strip_prefix_ci(body, "chatcolor_custom")
+        && (after.is_empty() || after.starts_with(' '))
+    {
+        return Some(format!("mc open ChatColor-CustomMenu{after}"));
     }
-    if let Some(after) = strip_prefix_ci(body, "chatcolor_color") {
-        if after.is_empty() || after.starts_with(' ') {
-            return Some(format!("mc open ChatColor-Minecraft{after}"));
-        }
+    if let Some(after) = strip_prefix_ci(body, "chatcolor_color")
+        && (after.is_empty() || after.starts_with(' '))
+    {
+        return Some(format!("mc open ChatColor-Minecraft{after}"));
     }
-    if let Some(after) = strip_prefix_ci(body, "axplayerwarps") {
-        if after.is_empty() || after.starts_with(' ') {
-            return Some(format!("pw{after}"));
-        }
+    if let Some(after) = strip_prefix_ci(body, "axplayerwarps")
+        && (after.is_empty() || after.starts_with(' '))
+    {
+        return Some(format!("pw{after}"));
     }
-    if let Some(after) = strip_prefix_ci(body, "mcmmogui") {
-        if after.is_empty() || after.starts_with(' ') {
-            return Some(format!("skills{after}"));
-        }
+    if let Some(after) = strip_prefix_ci(body, "mcmmogui")
+        && (after.is_empty() || after.starts_with(' '))
+    {
+        return Some(format!("skills{after}"));
     }
     if let Some(after) = strip_prefix_ci(body, "money ") {
         return Some(format!("eco {after}"));
@@ -1267,5 +1467,19 @@ items:
             rewrite_legacy_action_command("[console] money give Steve 500"),
             "[console] eco give Steve 500"
         );
+    }
+
+    #[test]
+    fn command_injection_sanitization_blocks_control_chars_and_separators() {
+        assert!(is_safe_command_line("give Steve diamond 1"));
+        assert!(!is_safe_command_line(""));
+        assert!(!is_safe_command_line("give Steve diamond 1\nop Evil"));
+        assert!(!is_safe_command_line("say hi\r\nstop"));
+        assert!(!is_safe_command_line("say hi\0stop"));
+        assert_eq!(sanitize_command_arg("foo\nop Evil;rm"), "fooop Evilrm");
+        assert!(is_safe_player_token("Steve_123"));
+        assert!(is_safe_player_token("+Betu_Sama"));
+        assert!(!is_safe_player_token("Steve\nop"));
+        assert!(!is_safe_player_token("Steve;op"));
     }
 }

@@ -509,11 +509,20 @@ impl InvRestoreGui {
                                     .send(Text::plain("Invalid player UUID in backup record."));
                                 return Ok(());
                             };
+                            let st_pre = std::sync::Arc::clone(storage);
+                            let cfg_pre = cfg.clone();
                             abi_support::menu::defer_on_player(target_id, move |tctx| {
+                                let _ = crate::snapshot::capture_and_store(
+                                    tctx,
+                                    &st_pre,
+                                    &cfg_pre,
+                                    target_id,
+                                    "MANUAL",
+                                );
                                 if restore_to_player(tctx, target_id, &snap, restore_xp) {
                                     let mode = if restore_xp { "all items + XP" } else { "items only" };
                                     let _ = Player::new(viewer).send(Text::plain(format!(
-                                        "Restored backup #{} ({mode}) for {}.",
+                                        "Restored backup #{} ({mode}) for {} (safety snapshot saved).",
                                         snap.id, snap.player_name
                                     )));
                                 } else {
@@ -531,21 +540,35 @@ impl InvRestoreGui {
                     }
                 }
                 SLOT_TELEPORT => {
+                    let p = Player::new(viewer);
+                    if !p.has_permission("axinventoryrestore.teleport").unwrap_or(false)
+                        && !p.has_permission("axinventoryrestore.admin").unwrap_or(false)
+                    {
+                        let _ = p.send(Text::plain("You do not have permission to teleport to backups."));
+                        return Ok(());
+                    }
                     if let Ok(Some(snap)) = storage.get_backup(backup_id) {
                         if teleport_to_snapshot(viewer, &snap) {
-                            let _ = Player::new(viewer).send(Text::plain(format!(
+                            let _ = p.send(Text::plain(format!(
                                 "Teleported to backup #{} location: {}",
                                 snap.id,
                                 snap.location_label()
                             )));
                         } else {
-                            let _ = Player::new(viewer).send(Text::plain(
+                            let _ = p.send(Text::plain(
                                 "The world of this backup is not loaded.",
                             ));
                         }
                     }
                 }
                 SLOT_EXPORT_SHULKER => {
+                    let p = Player::new(viewer);
+                    if !p.has_permission("axinventoryrestore.export").unwrap_or(false)
+                        && !p.has_permission("axinventoryrestore.admin").unwrap_or(false)
+                    {
+                        let _ = p.send(Text::plain("You do not have permission to export backups."));
+                        return Ok(());
+                    }
                     if let Ok(Some(snap)) = storage.get_backup(backup_id) {
                         let fmt = cfg.chrono_date_format();
                         abi_support::menu::defer_on_player(viewer, move |pctx| {

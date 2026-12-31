@@ -31,6 +31,39 @@ struct CurrencyPrompt {
     currency_id: String,
 }
 
+/// Maps a raw chest menu click slot index (in the bottom player inventory area) to the
+/// corresponding `container.<idx>` player inventory index (`0..=8` hotbar, `9..=35` main).
+#[must_use]
+pub fn menu_slot_to_player_container_idx(slot_u32: u32, top_size: u32) -> Option<u32> {
+    if slot_u32 < top_size {
+        return None;
+    }
+    let rel = slot_u32 - top_size;
+    if rel < 27 {
+        Some(rel + 9)
+    } else if rel < 36 {
+        Some(rel - 27)
+    } else {
+        None
+    }
+}
+
+/// Counts genuinely empty slots in `player`'s `container.0..36` inventory.
+/// Returns `None` if the player inventory could not be read.
+#[must_use]
+pub fn count_empty_inv_slots(ctx: &Ctx<'_>, player: Uuid) -> Option<usize> {
+    let p = ctx.player(player);
+    let mut empty = 0usize;
+    for i in 0u32..36 {
+        let slot_name = format!("container.{i}");
+        let stack = p.slot(&slot_name).ok()?;
+        if stack.is_empty() {
+            empty += 1;
+        }
+    }
+    Some(empty)
+}
+
 /// Manages open trade Chest GUIs and pending currency-amount chat prompts.
 #[derive(Debug, Default)]
 pub struct TradeGuiManager {
@@ -280,13 +313,20 @@ impl TradeGuiManager {
 
         // Click inside player's own bottom inventory -> offer that item into the first free slot.
         if slot_u32 >= gui_session.data.top_size {
-            let Ok(clicked) = ev.item().to_owned() else {
-            return Ok(true);
-        };
-            if clicked.is_empty() {
+            let Some(container_idx) =
+                menu_slot_to_player_container_idx(slot_u32, gui_session.data.top_size)
+            else {
+                return Ok(true);
+            };
+            let slot_name = format!("container.{container_idx}");
+            // Read the live inventory slot synchronously (never trust a potentially stale event snapshot).
+            let Ok(live_stack) = ctx.player(player).slot(&slot_name) else {
+                return Ok(true);
+            };
+            if live_stack.is_empty() {
                 return Ok(true);
             }
-            let Some(offered) = snapshot_item(&clicked) else {
+            let Some(offered) = snapshot_item(&live_stack) else {
                 return Ok(true);
             };
             if bundle
@@ -299,10 +339,37 @@ impl TradeGuiManager {
                 return Ok(true);
             }
 
-            let free_partner_slots = 36usize;
+            // Refresh own empty-slot count accurately while we own this player's thread.
+            let own_empty = count_empty_inv_slots(ctx, player);
+            let partner_empty = count_empty_inv_slots(ctx, gui_session.data.partner);
+
+            // Clear the player's actual inventory slot synchronously and verify BEFORE adding
+            // the item to the trade offer so rapid double-clicks / shift-clicks / closes can NEVER
+            // duplicate the item.
+            let Ok(air) = ItemStack::of("minecraft:air", 1) else {
+                return Ok(true);
+            };
+            if let Err(e) = ctx.player(player).set_slot(&slot_name, &air) {
+                soulshale_plugin::warn!(
+                    "safetrade: failed to clear {slot_name} for offer by {}: {e}",
+                    crate::engine::format_uuid(player)
+                );
+                return Ok(true);
+            }
+
             let offer_res = state.engine.with_session_mut(player, |ts| {
-                if let Some(p_side) = ts.side_mut(gui_session.data.partner) {
-                    p_side.free_inv_slots = free_partner_slots;
+                if ts.id != gui_session.data.trade_id {
+                    return Err(crate::error::TradeError::SessionNotFound);
+                }
+                if let Some(empty) = own_empty
+                    && let Some(own_side) = ts.side_mut(player)
+                {
+                    own_side.free_inv_slots = empty + 1;
+                }
+                if let Some(empty) = partner_empty
+                    && let Some(p_side) = ts.side_mut(gui_session.data.partner)
+                {
+                    p_side.free_inv_slots = empty;
                 }
                 let own_len = ts.max_slots;
                 let next_idx = (0..own_len).find(|idx| {
@@ -329,9 +396,6 @@ impl TradeGuiManager {
                     let b = updated.side_b.player;
                     let other = if a == player { b } else { a };
                     abi_support::menu::defer_on_player(player, move |pctx| {
-                        if let Ok(air) = ItemStack::of("minecraft:air", 0) {
-                            let _ = pctx.player(player).set_menu_slot(slot_u32, &air);
-                        }
                         let bundle = st_a.bundle.read().clone();
                         let _ = st_a.gui.open_for_player(&bundle, pctx, &sess_a, player);
                         Ok(())
@@ -345,12 +409,23 @@ impl TradeGuiManager {
                     });
                     play_sound(player, &bundle.lang.get("sounds.cancel", &[]));
                 }
-                Err(crate::error::TradeError::InventoryFull) => {
-                    let _ = Player::new(player).send(Text::legacy(&format_text(
-                        &bundle.prefixed(&bundle.lang.get("trade.inventory-full", &[])),
-                    )));
+                Err(err) => {
+                    // Roll back the cleared slot synchronously!
+                    if let Err(restore_err) = ctx.player(player).set_slot(&slot_name, &live_stack) {
+                        soulshale_plugin::error!(
+                            "safetrade CRITICAL: failed to restore {slot_name} ({}x {}) for {}: {restore_err}",
+                            offered.count,
+                            offered.material,
+                            crate::engine::format_uuid(player)
+                        );
+                        give_item_back(ctx, player, &offered);
+                    }
+                    if matches!(err, crate::error::TradeError::InventoryFull) {
+                        let _ = Player::new(player).send(Text::legacy(&format_text(
+                            &bundle.prefixed(&bundle.lang.get("trade.inventory-full", &[])),
+                        )));
+                    }
                 }
-                Err(_) => {}
             }
             return Ok(true);
         }
@@ -359,6 +434,9 @@ impl TradeGuiManager {
         if slot_u32 == bundle.gui.own_confirm.slot {
             let now_ms = chrono::Utc::now().timestamp_millis();
             let res = state.engine.with_session_mut(player, |ts| {
+                if ts.id != gui_session.data.trade_id {
+                    return Err(crate::error::TradeError::SessionNotFound);
+                }
                 // Enforce minimum required currency amounts before allowing ready.
                 if let Some((own, _)) = ts.sides_for(player)
                     && !own.ready
@@ -412,6 +490,9 @@ impl TradeGuiManager {
         // Click on own offered item slot -> remove item & return immediately to owner
         if let Some(idx) = bundle.gui.own_slots.iter().position(|&s| s == slot_u32) {
             let res = state.engine.with_session_mut(player, |ts| {
+                if ts.id != gui_session.data.trade_id {
+                    return Err(crate::error::TradeError::SessionNotFound);
+                }
                 let removed = ts.set_offer_item(player, idx, None, false)?;
                 Ok((removed, ts.clone()))
             });
@@ -654,8 +735,24 @@ fn restore_stack(item: &OfferedItem) -> Option<ItemStack> {
 }
 
 fn give_item_back(ctx: &Ctx<'_>, player: Uuid, item: &OfferedItem) {
-    if let Some(stack) = restore_stack(item) {
-        let _ = ctx.player(player).give(&stack);
+    let Some(stack) = restore_stack(item) else {
+        soulshale_plugin::error!(
+            "safetrade CRITICAL: failed to deserialize item ({}x {}) for {}: snbt={}",
+            item.count,
+            item.material,
+            crate::engine::format_uuid(player),
+            item.snbt
+        );
+        return;
+    };
+    if let Err(e) = ctx.player(player).give(&stack) {
+        soulshale_plugin::error!(
+            "safetrade CRITICAL: failed to return item ({}x {}) to {}: {e} | snbt={}",
+            item.count,
+            item.material,
+            crate::engine::format_uuid(player),
+            item.snbt
+        );
     }
 }
 

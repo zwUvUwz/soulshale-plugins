@@ -395,6 +395,8 @@ fn distance_culling_sneak_opacity_through_wall_and_visibility_math() {
         within_view_distance: true,
         looking_at_owner: true,
         line_of_sight_blocked: true,
+        owner_disguised: false,
+        viewer_has_disguise_seethrough: false,
     };
     assert_eq!(
         evaluate_viewer_visibility(&vis_cfg, base_input),
@@ -409,6 +411,42 @@ fn distance_culling_sneak_opacity_through_wall_and_visibility_math() {
             }
         ),
         ViewerVisibility::Hidden
+    );
+    // Disguised owner: hidden for regular viewer, visible for seethrough viewer, or visible if disabled.
+    assert_eq!(
+        evaluate_viewer_visibility(
+            &vis_cfg,
+            ViewerVisibilityInput {
+                owner_disguised: true,
+                ..base_input
+            }
+        ),
+        ViewerVisibility::Hidden
+    );
+    assert_eq!(
+        evaluate_viewer_visibility(
+            &vis_cfg,
+            ViewerVisibilityInput {
+                owner_disguised: true,
+                viewer_has_disguise_seethrough: true,
+                ..base_input
+            }
+        ),
+        ViewerVisibility::Obscured
+    );
+    let show_disguised_cfg = VisibilityConfig {
+        hide_when_disguised: false,
+        ..vis_cfg.clone()
+    };
+    assert_eq!(
+        evaluate_viewer_visibility(
+            &show_disguised_cfg,
+            ViewerVisibilityInput {
+                owner_disguised: true,
+                ..base_input
+            }
+        ),
+        ViewerVisibility::Obscured
     );
 }
 

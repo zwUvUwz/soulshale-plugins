@@ -128,6 +128,8 @@ fn register_events(load: &mut Load<SitPose, soulshale_plugin::Concurrent>) -> Re
             };
             let origin = ctx.entity(player).location().ok();
             let yaw = origin.as_ref().map(|l| l.yaw).unwrap_or(0.0);
+            // Clean up any previous live session/seat BEFORE spawning a replacement seat.
+            let _ = plugin.engine.end_session_live(ctx, player);
             let seat_entity = plugin
                 .engine
                 .try_spawn_and_mount_seat(ctx, e.world(), player, seat_pos, yaw);
@@ -195,6 +197,19 @@ fn register_events(load: &mut Load<SitPose, soulshale_plugin::Concurrent>) -> Re
             }
             let world_name = crate::engine::player_world_name(player);
             let origin = ctx.entity(player).location().ok();
+            if cfg.player_sit.max_distance > 0.0
+                && let (Some(p_loc), Ok(h_loc)) = (&origin, ctx.entity(host).location())
+            {
+                let dx = p_loc.pos.x - h_loc.pos.x;
+                let dy = p_loc.pos.y - h_loc.pos.y;
+                let dz = p_loc.pos.z - h_loc.pos.z;
+                if dx * dx + dy * dy + dz * dz
+                    > cfg.player_sit.max_distance * cfg.player_sit.max_distance
+                {
+                    return Ok(());
+                }
+            }
+            let _ = plugin.engine.end_session_live(ctx, player);
             match plugin
                 .engine
                 .start_session(player, &world_name, SessionKind::PlayerSit { host }, origin)
@@ -270,7 +285,7 @@ fn register_events(load: &mut Load<SitPose, soulshale_plugin::Concurrent>) -> Re
         .handle(|plugin, ctx, e| {
             let passenger = e.passenger();
             if plugin.engine.get_session(passenger).is_some() {
-                let _ = plugin.engine.end_session_live(ctx, passenger);
+                let _ = plugin.engine.end_session_on_vehicle_exit(ctx, passenger);
             }
             Ok(())
         })?;
@@ -326,6 +341,7 @@ fn register_events(load: &mut Load<SitPose, soulshale_plugin::Concurrent>) -> Re
         .priority(Priority::MONITOR)
         .handle(|plugin, ctx, e| {
             let player = e.player();
+            plugin.engine.evict_player_transient(player);
             plugin.engine.eject_passengers_live(ctx, player);
             let _ = plugin.engine.end_session_live(ctx, player);
             Ok(())
@@ -412,7 +428,7 @@ mod tests {
 
     #[test]
     fn parse_real_lab_gsit_config_and_lang_readonly() {
-        let lab_dir = Path::new(r"test_fixtures/plugins/GSit");
+        let lab_dir = Path::new(r"d:\MC\MC_Soulshale_Test\run\plugins\GSit");
         if !lab_dir.join("config.yml").is_file() {
             return;
         }
@@ -454,7 +470,7 @@ mod tests {
 
     #[test]
     fn verify_real_lab_gsit_db_schema_parity() {
-        let db_path = Path::new(r"test_fixtures/plugins/GSit\data\data.db");
+        let db_path = Path::new(r"d:\MC\MC_Soulshale_Test\run\plugins\GSit\data\data.db");
         if !db_path.is_file() {
             return;
         }

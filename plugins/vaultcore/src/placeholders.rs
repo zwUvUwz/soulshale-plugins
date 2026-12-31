@@ -153,9 +153,9 @@ pub enum GroupMetaKind {
     Rank,
 }
 
-/// Registers the `vault` and `vault2` placeholder namespaces at [`ServicePriority::Highest`].
+/// Registers `vaultcore` (canonical) plus legacy `vault` and `vault2` placeholder namespaces at [`ServicePriority::Highest`].
 pub fn register_vault_placeholders(ledger: Arc<Ledger>) -> soulshale_plugin::Result<()> {
-    for ns in ["vault", "vault2"] {
+    for ns in ["vaultcore", "vault", "vault2"] {
         let ledger_cl = Arc::clone(&ledger);
         services::register_placeholders(ns, ServicePriority::Highest, move |player, params| {
             resolve_vault_placeholder(&ledger_cl, player, params, |uuid, kind| match kind {

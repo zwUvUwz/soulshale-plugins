@@ -106,7 +106,7 @@ fn has_perm(inv: &Invocation<'_>, node: &str) -> bool {
     }
 }
 
-fn build_check_ctx(_ctx: &Ctx<'_>, player: Uuid) -> Option<PlayerCheckCtx> {
+fn build_check_ctx(ctx: &Ctx<'_>, player: Uuid) -> Option<PlayerCheckCtx> {
     let p = Player::new(player);
     let name = p.name().ok()?;
     let pos = p.position().ok()?;
@@ -119,6 +119,7 @@ fn build_check_ctx(_ctx: &Ctx<'_>, player: Uuid) -> Option<PlayerCheckCtx> {
             world = folder.to_owned();
         }
     });
+    let free_inv_slots = crate::gui::count_empty_inv_slots(ctx, player).unwrap_or(0);
     Some(PlayerCheckCtx {
         uuid: player,
         name,
@@ -126,7 +127,7 @@ fn build_check_ctx(_ctx: &Ctx<'_>, player: Uuid) -> Option<PlayerCheckCtx> {
         pos: (pos.pos.x, pos.pos.y, pos.pos.z),
         gamemode: "SURVIVAL".to_owned(),
         ip: None,
-        free_inv_slots: 36,
+        free_inv_slots,
     })
 }
 
@@ -135,6 +136,14 @@ fn schedule_open_both(state: &Arc<TradeState>, session: &crate::engine::TradeSes
         let st = Arc::clone(state);
         let sess = session.clone();
         let _ = scheduler::run_on(Owner::of_entity(viewer), 0, move |pctx| {
+            if let Some(empty) = crate::gui::count_empty_inv_slots(pctx, viewer) {
+                let _ = st.engine.with_session_mut(viewer, |ts| {
+                    if let Some(s) = ts.side_mut(viewer) {
+                        s.free_inv_slots = empty;
+                    }
+                    Ok(())
+                });
+            }
             let bundle = st.bundle.read().clone();
             let _ = st.gui.open_for_player(&bundle, pctx, &sess, viewer);
             Ok(())

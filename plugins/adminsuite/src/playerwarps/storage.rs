@@ -553,7 +553,7 @@ impl WarpStorage {
         let Some(amount) = earned else {
             return Err(PlayerWarpsError::WarpNotFound(warp_id.to_string()));
         };
-        if amount <= 0.0 {
+        if !amount.is_finite() || amount <= 0.0 {
             return Ok(0.0);
         }
         tx.execute(
@@ -562,6 +562,19 @@ impl WarpStorage {
         )?;
         tx.commit()?;
         Ok(amount)
+    }
+
+    /// Restores `amount` back into a warp's `earned` bank balance (e.g. if economy deposit failed).
+    pub fn refund_earned(&self, warp_id: i64, amount: f64) -> PwResult<()> {
+        if !amount.is_finite() || amount <= 0.0 {
+            return Ok(());
+        }
+        let conn = self.conn.lock();
+        conn.execute(
+            "UPDATE warps SET earned = earned + ?1 WHERE id = ?2",
+            params![amount, warp_id],
+        )?;
+        Ok(())
     }
 
     // ------------------------------------------------------------------------

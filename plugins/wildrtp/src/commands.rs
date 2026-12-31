@@ -99,12 +99,12 @@ pub fn register_permissions(load: &mut Load<WildRtp, soulshale_plugin::Concurren
     Ok(())
 }
 
-/// Registers `/wrtp`, `/wildrtp`, `/rtp`, and `/wild` command trees.
+/// Registers `/wrtp`, `/wildrtp`, `/rtp`, `/wild`, `/randomtp`, and `/wildtp` command trees.
 pub fn register_commands(load: &mut Load<WildRtp, soulshale_plugin::Concurrent>) -> Result<()> {
     type Cmd = Command<WildRtp, soulshale_plugin::Concurrent>;
 
-    // Register /wrtp, /wildrtp, /rtp, /wild, /betterrtp, /brtp, /randomtp, /wildtp (menucraft now reserves rtp/wild per #21).
-    for root_alias in ["wrtp", "wildrtp", "rtp", "wild", "betterrtp", "brtp", "randomtp", "wildtp"] {
+    // Register /wrtp, /wildrtp, /rtp, /wild, /randomtp, /wildtp (removed legacy betterrtp/brtp aliases).
+    for root_alias in ["wrtp", "wildrtp", "rtp", "wild", "randomtp", "wildtp"] {
         let tree = Cmd::literal(root_alias)
             .executes(|plugin, _ctx, inv| handle_self_rtp(plugin, inv, None, Vec::new(), None))
             .then(
@@ -261,6 +261,34 @@ pub fn register_commands(load: &mut Load<WildRtp, soulshale_plugin::Concurrent>)
                     ),
             )
             .then(
+                Cmd::literal("gui")
+                    .executes(|plugin, _ctx, inv| handle_gui(plugin, inv)),
+            )
+            .then(
+                Cmd::literal("menu")
+                    .executes(|plugin, _ctx, inv| handle_gui(plugin, inv)),
+            )
+            .then(
+                Cmd::literal("back")
+                    .executes(|plugin, _ctx, inv| handle_back(plugin, inv, false))
+                    .then(
+                        Cmd::literal("cancel")
+                            .executes(|plugin, _ctx, inv| handle_back(plugin, inv, true)),
+                    ),
+            )
+            .then(
+                Cmd::literal("party")
+                    .executes(move |plugin, _ctx, inv| handle_party(plugin, inv, root_alias, "list"))
+                    .then(
+                        Cmd::argument("args", ArgType::GreedyString).executes(
+                            move |plugin, _ctx, inv| {
+                                let raw = inv.string("args").unwrap_or_default();
+                                handle_party(plugin, inv, root_alias, raw)
+                            },
+                        ),
+                    ),
+            )
+            .then(
                 Cmd::literal("edit")
                     .executes(move |plugin, _ctx, inv| {
                         let rt = plugin.runtime();
@@ -290,7 +318,191 @@ fn sender_has_perm(inv: &Invocation<'_>, perm: &str) -> bool {
             p.has_permission(PERM_ADMIN).unwrap_or(false)
                 || p.has_permission(perm).unwrap_or(false)
         }
-        _ => true,
+        Sender::Console => true,
+        _ => false,
+    }
+}
+
+fn handle_gui(plugin: &WildRtp, inv: &Invocation<'_>) -> Result<i32> {
+    if !check_perm_or_deny(plugin, inv, PERM_USE)? {
+        return Ok(0);
+    }
+    let Sender::Player(raw) = inv.sender() else {
+        inv.reply(&Text::legacy("§cOnly online players can open /rtp gui."))?;
+        return Ok(0);
+    };
+    plugin.gui().open(plugin, raw)?;
+    Ok(1)
+}
+
+fn handle_back(plugin: &WildRtp, inv: &Invocation<'_>, cancel_only: bool) -> Result<i32> {
+    let Sender::Player(raw) = inv.sender() else {
+        inv.reply(&Text::legacy("§cOnly online players can use /rtp back."))?;
+        return Ok(0);
+    };
+    let uuid = crate::addons::std_uuid(raw);
+    if cancel_only {
+        if plugin.addons().flashback().take(uuid).is_some() {
+            inv.reply(&Text::legacy("§eĐã hủy đếm ngược Flashback. Bạn sẽ ở lại vị trí hiện tại."))?;
+            return Ok(1);
+        }
+        inv.reply(&Text::legacy("§7Bạn không có Flashback đang chạy."))?;
+        return Ok(0);
+    }
+    Ok(i32::from(crate::addons::commands::execute_flashback_return(plugin, raw)))
+}
+
+fn handle_party(
+    plugin: &WildRtp,
+    inv: &Invocation<'_>,
+    alias: &str,
+    raw_args: &str,
+) -> Result<i32> {
+    let Sender::Player(raw) = inv.sender() else {
+        inv.reply(&Text::legacy("§cOnly online players can use /rtp party."))?;
+        return Ok(0);
+    };
+    let uuid = crate::addons::std_uuid(raw);
+    let now_ms = crate::addons::now_epoch_ms();
+    let mut parts = raw_args.split_whitespace();
+    let sub = parts.next().unwrap_or("list").to_ascii_lowercase();
+    let addons = plugin.addons();
+    if !addons.runtime().config.parties.enabled {
+        inv.reply(&Text::legacy("§cTính năng Party RTP hiện đang tắt."))?;
+        return Ok(0);
+    }
+
+    match sub.as_str() {
+        "create" => match addons.create_party(uuid) {
+            Ok(_) => {
+                inv.reply(&Text::legacy(&format!(
+                    "§a✔ Đã tạo nhóm RTP! Mời bạn bè bằng §e/{alias} party invite <tên>§a."
+                )))?;
+                Ok(1)
+            }
+            Err(_) => {
+                inv.reply(&Text::legacy("§cBạn đang ở trong một nhóm RTP rồi."))?;
+                Ok(0)
+            }
+        },
+        "invite" => {
+            let Some(target_name) = parts.next() else {
+                inv.reply(&Text::legacy(&format!("§cDùng: /{alias} party invite <tên>")))?;
+                return Ok(0);
+            };
+            let Ok(target) = Player::find(target_name) else {
+                inv.reply(&Text::legacy(&format!("§cKhông tìm thấy người chơi {target_name}.")))?;
+                return Ok(0);
+            };
+            let target_std = crate::addons::std_uuid(target.uuid());
+            match addons.invite_to_party(uuid, target_std, now_ms) {
+                Ok(()) => {
+                    let me = Player::new(raw).name().unwrap_or_else(|_| "Player".to_owned());
+                    let _ = target.send(Text::legacy(&format!(
+                        "§b★ §e{me} §7mời bạn vào nhóm RTP! Gõ §a/{alias} party accept §7trong 60 giây."
+                    )));
+                    inv.reply(&Text::legacy(&format!("§a✔ Đã gửi lời mời tới §f{target_name}§a.")))?;
+                    Ok(1)
+                }
+                Err("cannot_invite_self") => {
+                    inv.reply(&Text::legacy("§cBạn không thể tự mời chính mình."))?;
+                    Ok(0)
+                }
+                Err("not_leader") => {
+                    inv.reply(&Text::legacy("§cChỉ chủ nhóm mới có thể mời thành viên."))?;
+                    Ok(0)
+                }
+                Err(_) => {
+                    inv.reply(&Text::legacy("§cNgười chơi này đã ở trong một nhóm RTP khác."))?;
+                    Ok(0)
+                }
+            }
+        }
+        "accept" | "join" => match addons.accept_party_invite(uuid, now_ms) {
+            Ok(party) => {
+                let me = Player::new(raw).name().unwrap_or_else(|_| "Player".to_owned());
+                let leader_p = Player::new(crate::addons::abi_uuid(party.leader));
+                let _ = leader_p.send(Text::legacy(&format!(
+                    "§a✔ §e{me} §7đã tham gia nhóm RTP của bạn (§f{}§7 thành viên).",
+                    party.members.len() + 1
+                )));
+                inv.reply(&Text::legacy("§a✔ Đã tham gia nhóm RTP! Bạn sẽ bay cùng chủ nhóm."))?;
+                Ok(1)
+            }
+            Err("no_invite") => {
+                inv.reply(&Text::legacy("§7Bạn không có lời mời nhóm RTP nào."))?;
+                Ok(0)
+            }
+            Err("invite_expired") => {
+                inv.reply(&Text::legacy("§cLời mời đã hết hạn (60 giây)."))?;
+                Ok(0)
+            }
+            Err(_) => {
+                inv.reply(&Text::legacy("§cKhông thể tham gia nhóm (nhóm đã giải tán hoặc bạn đang trong nhóm khác)."))?;
+                Ok(0)
+            }
+        },
+        "leave" | "disband" => match addons.leave_party(uuid) {
+            Some((true, members)) => {
+                for m in members {
+                    let _ = Player::new(crate::addons::abi_uuid(m))
+                        .send(Text::legacy("§eChủ nhóm đã giải tán nhóm RTP."));
+                }
+                inv.reply(&Text::legacy("§a✔ Đã giải tán nhóm RTP."))?;
+                Ok(1)
+            }
+            Some((false, leaders)) => {
+                let me = Player::new(raw).name().unwrap_or_else(|_| "Player".to_owned());
+                for l in leaders {
+                    let _ = Player::new(crate::addons::abi_uuid(l))
+                        .send(Text::legacy(&format!("§e{me} đã rời nhóm RTP.")));
+                }
+                inv.reply(&Text::legacy("§a✔ Đã rời nhóm RTP."))?;
+                Ok(1)
+            }
+            None => {
+                inv.reply(&Text::legacy("§7Bạn chưa ở trong nhóm RTP nào."))?;
+                Ok(0)
+            }
+        },
+        "tp" | "rtp" => {
+            if !addons.is_party_leader(uuid) {
+                inv.reply(&Text::legacy("§cChỉ chủ nhóm mới có thể kích hoạt Party RTP."))?;
+                return Ok(0);
+            }
+            let target_world = parts.next().map(str::to_owned);
+            handle_self_rtp(plugin, inv, target_world, Vec::new(), None)
+        }
+        _ => {
+            if let Some(party) = addons.get_party_for_player(uuid) {
+                let leader_name = Player::new(crate::addons::abi_uuid(party.leader))
+                    .name()
+                    .unwrap_or_else(|_| "Leader".to_owned());
+                let member_names: Vec<String> = party
+                    .members
+                    .iter()
+                    .map(|m| {
+                        Player::new(crate::addons::abi_uuid(*m))
+                            .name()
+                            .unwrap_or_else(|_| m.to_string())
+                    })
+                    .collect();
+                inv.reply(&Text::legacy(&format!(
+                    "§b★ Nhóm RTP §7| Chủ: §e{leader_name} §7| Thành viên ({}): §f{}",
+                    member_names.len(),
+                    if member_names.is_empty() {
+                        "chưa có".to_owned()
+                    } else {
+                        member_names.join(", ")
+                    }
+                )))?;
+            } else {
+                inv.reply(&Text::legacy(&format!(
+                    "§7Chưa có nhóm. Dùng: §e/{alias} party <create|invite|accept|leave|tp|list>"
+                )))?;
+            }
+            Ok(1)
+        }
     }
 }
 
@@ -343,7 +555,25 @@ fn handle_self_rtp(
         .or_else(|| plugin.active().last_known_world(uuid))
         .unwrap_or_else(|| "world".to_owned());
 
-    let effective_world = target_world.clone().unwrap_or_else(|| current_world.clone());
+    let effective_world = if let Some(ref loc_name) = location_name {
+        let Some(loc_cfg) = rt.bundle.find_location(loc_name) else {
+            inv.reply(&rt.locale.prefixed_text("Messages.NoLocations", &[]))?;
+            return Ok(0);
+        };
+        if rt.bundle.locations.require_permission {
+            let loc_perm = format!("wildrtp.location.{}", loc_cfg.name.to_ascii_lowercase());
+            if !sender_has_perm(inv, &loc_perm) {
+                inv.reply(&rt.locale.prefixed_text(
+                    "Messages.NoPermission.Basic",
+                    &[("permission", &loc_perm)],
+                ))?;
+                return Ok(0);
+            }
+        }
+        loc_cfg.world.clone()
+    } else {
+        target_world.clone().unwrap_or_else(|| current_world.clone())
+    };
     let resolved_world = rt.bundle.resolve_override_world(&effective_world);
     let world_perm = format!("wildrtp.world.{resolved_world}");
 
@@ -369,6 +599,8 @@ fn handle_self_rtp(
         bypass_delay,
         bypass_cost,
         initiator: None,
+        consume_stick_hand: None,
+        include_party: true,
     };
 
     let started = start_rtp_detached(
@@ -376,6 +608,7 @@ fn handle_self_rtp(
         Arc::clone(plugin.storage()),
         Arc::clone(plugin.active()),
         Arc::clone(plugin.service_state()),
+        Arc::clone(plugin.addons()),
         req,
     );
     Ok(i32::from(started))
@@ -411,12 +644,15 @@ fn handle_player_rtp(
         bypass_delay: true,
         bypass_cost: true,
         initiator,
+        consume_stick_hand: None,
+        include_party: false,
     };
     let started = start_rtp_detached(
         plugin.runtime_handle(),
         Arc::clone(plugin.storage()),
         Arc::clone(plugin.active()),
         Arc::clone(plugin.service_state()),
+        Arc::clone(plugin.addons()),
         req,
     );
     Ok(i32::from(started))
@@ -464,6 +700,16 @@ fn handle_help(plugin: &WildRtp, inv: &Invocation<'_>, cmd_alias: &str) -> Resul
     ] {
         inv.reply(&rt.locale.plain_legacy_text(key, &[("command", cmd_alias)]))?;
     }
+    inv.reply(&Text::legacy(&format!(
+        " §7- §e/{cmd_alias} gui §7- Mở menu chọn thế giới/biome/vùng"
+    )))?;
+    inv.reply(&Text::legacy(&format!(
+        " §7- §e/{cmd_alias} back [cancel] §7- Quay về vị trí trước khi RTP (Flashback)"
+    )))?;
+    inv.reply(&Text::legacy(&format!(
+        " §7- §e/{cmd_alias} party <create|invite|accept|leave|tp|list> §7- RTP cả nhóm"
+    )))?;
+    inv.reply(&Text::legacy(" §7- §e/rtpa <list|info|portals|logger|magicstick|reload> §7- Tiện ích mở rộng"))?;
     Ok(1)
 }
 

@@ -81,12 +81,22 @@ pub fn resolve_sandboxed_path(base_dir: &Path, rel_path: &str) -> Result<PathBuf
 
     let candidate = base_dir.join(&clean);
 
-    // If base_dir and candidate exist on disk, verify canonical containment to prevent symlinks escaping.
-    if let Ok(base_canon) = base_dir.canonicalize()
-        && let Ok(cand_canon) = candidate.canonicalize()
-        && !cand_canon.starts_with(&base_canon)
-    {
-        return Err("resolved path escapes data_dir sandbox".to_owned());
+    // Verify canonical containment against base_dir, walking up to the nearest existing
+    // ancestor so new files created under a symlinked parent directory cannot escape.
+    if let Ok(base_canon) = base_dir.canonicalize() {
+        let mut probe = candidate.as_path();
+        loop {
+            if let Ok(canon) = probe.canonicalize() {
+                if !canon.starts_with(&base_canon) {
+                    return Err("resolved path escapes data_dir sandbox".to_owned());
+                }
+                break;
+            }
+            match probe.parent() {
+                Some(p) if p != probe => probe = p,
+                _ => break,
+            }
+        }
     }
 
     Ok(candidate)

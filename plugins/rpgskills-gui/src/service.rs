@@ -171,11 +171,14 @@ pub fn get_party_name_from(svc: &RpgSkillsServiceV1, player: Uuid) -> Option<Str
 }
 
 /// Reads and decodes leaderboard entries from a specific service table reference.
+/// Retries once with a larger buffer when `rpgskills.v1::get_top_json` reports a required size
+/// larger than the initial buffer (capped at 1 MiB).
 #[must_use]
 pub fn get_top_from(svc: &RpgSkillsServiceV1, skill: &str, limit: u32) -> Vec<TopEntry> {
+    const MAX_JSON_BYTES: usize = 1024 * 1024;
     let skill_upper = skill.to_ascii_uppercase();
     let mut buf = vec![0u8; 16 * 1024];
-    let n = (svc.get_top_json)(
+    let mut n = (svc.get_top_json)(
         svc.ctx,
         skill_upper.as_ptr(),
         skill_upper.len(),
@@ -186,7 +189,24 @@ pub fn get_top_from(svc: &RpgSkillsServiceV1, skill: &str, limit: u32) -> Vec<To
     if n == 0 {
         return Vec::new();
     }
-    let slice = &buf[..n.min(buf.len())];
+    if n > buf.len() {
+        if n > MAX_JSON_BYTES {
+            return Vec::new();
+        }
+        buf.resize(n, 0);
+        n = (svc.get_top_json)(
+            svc.ctx,
+            skill_upper.as_ptr(),
+            skill_upper.len(),
+            limit,
+            buf.as_mut_ptr(),
+            buf.len(),
+        );
+        if n == 0 || n > buf.len() {
+            return Vec::new();
+        }
+    }
+    let slice = &buf[..n];
     let Ok(json_str) = std::str::from_utf8(slice) else {
         return Vec::new();
     };

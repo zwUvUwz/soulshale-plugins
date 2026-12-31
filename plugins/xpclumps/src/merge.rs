@@ -1,6 +1,6 @@
 //! Pure, unit-testable XP orb clumping, capping, duplication guard, and boost math.
 
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 
 use abi_support::PlayerKey;
 
@@ -156,10 +156,17 @@ pub fn format_snbt_orb_value(value: i32) -> String {
     format!("{{Value:{clamped}s}}")
 }
 
-/// Simple bounded anti-duplication guard tracking recently consumed/merged orb IDs.
+/// Maximum orb IDs retained by [`DuplicationGuard`] before FIFO eviction.
+pub const MAX_DUP_GUARD_ENTRIES: usize = 8_192;
+
+/// Bounded FIFO anti-duplication guard tracking recently consumed/merged orb IDs.
+///
+/// Evicts only the oldest entry when full instead of wiping the entire set at once, preventing
+/// live orb IDs from suddenly becoming reusable during heavy mob-grinder spikes.
 #[derive(Debug, Default)]
 pub struct DuplicationGuard {
     seen: HashSet<PlayerKey>,
+    order: VecDeque<PlayerKey>,
 }
 
 impl DuplicationGuard {
@@ -168,15 +175,22 @@ impl DuplicationGuard {
     pub fn new() -> Self {
         Self {
             seen: HashSet::new(),
+            order: VecDeque::new(),
         }
     }
 
     /// Marks an orb ID as consumed/merged. Returns `true` if newly marked, `false` if already seen.
     pub fn mark_consumed(&mut self, id: PlayerKey) -> bool {
-        if self.seen.len() > 8_192 {
-            self.seen.clear();
+        if !self.seen.insert(id) {
+            return false;
         }
-        self.seen.insert(id)
+        self.order.push_back(id);
+        while self.order.len() > MAX_DUP_GUARD_ENTRIES {
+            if let Some(oldest) = self.order.pop_front() {
+                self.seen.remove(&oldest);
+            }
+        }
+        true
     }
 
     /// Returns `true` if `id` was already consumed/merged.
@@ -188,6 +202,7 @@ impl DuplicationGuard {
     /// Clears tracked orb IDs.
     pub fn clear(&mut self) {
         self.seen.clear();
+        self.order.clear();
     }
 
     /// Number of currently tracked orb IDs.
@@ -200,5 +215,37 @@ impl DuplicationGuard {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.seen.is_empty()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dup_guard_fifo_evicts_oldest_and_keeps_newest() {
+        let mut guard = DuplicationGuard::new();
+        for i in 0..MAX_DUP_GUARD_ENTRIES {
+            assert!(guard.mark_consumed(PlayerKey {
+                hi: i as u64,
+                lo: 1
+            }));
+        }
+        assert_eq!(guard.len(), MAX_DUP_GUARD_ENTRIES);
+        let oldest = PlayerKey { hi: 0, lo: 1 };
+        let newest = PlayerKey {
+            hi: MAX_DUP_GUARD_ENTRIES as u64,
+            lo: 1,
+        };
+        assert!(guard.is_consumed(oldest));
+        // Inserting one beyond capacity must evict only the oldest, keeping newest and #1.
+        assert!(guard.mark_consumed(newest));
+        assert_eq!(guard.len(), MAX_DUP_GUARD_ENTRIES);
+        assert!(!guard.is_consumed(oldest));
+        assert!(guard.is_consumed(PlayerKey { hi: 1, lo: 1 }));
+        assert!(guard.is_consumed(newest));
+        // Duplicate insert must return false without evicting.
+        assert!(!guard.mark_consumed(newest));
+        assert!(guard.is_consumed(PlayerKey { hi: 1, lo: 1 }));
     }
 }

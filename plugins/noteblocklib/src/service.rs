@@ -1,7 +1,7 @@
 //! Shared `noteblocklib.v1` C-ABI service contract and provider callbacks.
 
 use std::ffi::c_void;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::ptr;
 use std::slice;
 use std::sync::{Arc, OnceLock};
@@ -79,12 +79,55 @@ pub fn clear_global_engine() {
     }
 }
 
-fn current_engine(ctx: *const c_void) -> Option<Arc<PlaybackEngine>> {
-    if !ctx.is_null() {
-        // SAFETY: When a caller passes a custom `ctx`, it points to a live `PlaybackEngine`.
-        // Note: For the global service table `ctx` is null and we read `GLOBAL_ENGINE`.
-        let _ = ctx;
+/// Allowed root directories for C-ABI `play_song_file` calls (`plugins/noteblocklib/songs` and `plugins/JukeBox/songs`).
+static ALLOWED_ROOTS: OnceLock<RwLock<Vec<PathBuf>>> = OnceLock::new();
+
+/// Registers an allowed root directory (canonicalized if it exists) for `noteblocklib.v1::play_song_file`.
+pub fn register_allowed_root(dir: PathBuf) {
+    let entry = std::fs::canonicalize(&dir).unwrap_or(dir);
+    let cell = ALLOWED_ROOTS.get_or_init(|| RwLock::new(Vec::new()));
+    let mut guard = cell.write();
+    if !guard.iter().any(|p| p == &entry) {
+        guard.push(entry);
     }
+}
+
+/// Clears registered allowed roots (used by tests / disable).
+pub fn clear_allowed_roots() {
+    if let Some(cell) = ALLOWED_ROOTS.get() {
+        cell.write().clear();
+    }
+}
+
+pub(crate) fn is_allowed_nbs_path(path: &Path) -> Option<PathBuf> {
+    if path.components().any(|c| matches!(c, std::path::Component::ParentDir)) {
+        return None;
+    }
+    let is_nbs = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("nbs"));
+    if !is_nbs {
+        return None;
+    }
+    let canon = std::fs::canonicalize(path).ok()?;
+    if !canon.is_file() {
+        return None;
+    }
+    let roots = ALLOWED_ROOTS.get()?.read();
+    if roots.is_empty() {
+        return None;
+    }
+    for root in roots.iter() {
+        let canon_root = std::fs::canonicalize(root).unwrap_or_else(|_| root.clone());
+        if canon.starts_with(&canon_root) {
+            return Some(canon);
+        }
+    }
+    None
+}
+
+fn current_engine(_ctx: *const c_void) -> Option<Arc<PlaybackEngine>> {
     GLOBAL_ENGINE
         .get()
         .and_then(|cell| cell.read().as_ref().map(Arc::clone))
@@ -154,10 +197,14 @@ extern "C" fn ffi_play_song_file(
             return 0;
         };
         let path = Path::new(path_str);
-        match play_file_with_engine(&engine, player_uuid, path, volume, LoopMode::from_abi(loop_mode)) {
+        let Some(safe_path) = is_allowed_nbs_path(path) else {
+            soulshale_plugin::warn!("noteblocklib: rejected disallowed NBS path request");
+            return 0;
+        };
+        match play_file_with_engine(&engine, player_uuid, &safe_path, volume, LoopMode::from_abi(loop_mode)) {
             Ok(_) => 1,
             Err(err) => {
-                soulshale_plugin::warn!("noteblocklib: failed to play '{path_str}': {err}");
+                soulshale_plugin::warn!("noteblocklib: failed to play NBS file: {err}");
                 0
             }
         }
@@ -242,7 +289,11 @@ extern "C" fn ffi_get_playing_title(
         if out_buf.is_null() || out_cap == 0 {
             return 0;
         }
-        let n = bytes.len().min(out_cap);
+        // Truncate safely on a UTF-8 char boundary.
+        let mut n = bytes.len().min(out_cap);
+        while n > 0 && !title.is_char_boundary(n) {
+            n -= 1;
+        }
         // SAFETY: C-ABI caller guarantees `out_buf` is writable for `out_cap` bytes.
         unsafe {
             ptr::copy_nonoverlapping(bytes.as_ptr(), out_buf, n);
@@ -290,6 +341,7 @@ mod tests {
         set_global_engine(Arc::clone(&engine));
 
         let temp_path = std::env::temp_dir().join("noteblocklib_abi_test.nbs");
+        register_allowed_root(std::env::temp_dir());
         let mut buf = Vec::new();
         buf.extend_from_slice(&2u16.to_le_bytes()); // classic v0 length 2
         buf.extend_from_slice(&1u16.to_le_bytes()); // 1 layer
@@ -341,6 +393,20 @@ mod tests {
         assert_eq!((NOTEBLOCK_SERVICE_V1.active_players)(ptr::null()), 0);
 
         let _ = std::fs::remove_file(&temp_path);
+        clear_allowed_roots();
         clear_global_engine();
+    }
+
+    #[test]
+    fn rejects_path_traversal_and_non_nbs() {
+        let root = std::env::temp_dir().join("noteblocklib_sec_test");
+        let _ = std::fs::create_dir_all(&root);
+        let secret = std::env::temp_dir().join("secret.nbs");
+        let _ = std::fs::write(&secret, b"dummy");
+        assert!(crate::commands::resolve_safe_nbs_path(&root, "../secret.nbs").is_none());
+        assert!(crate::commands::resolve_safe_nbs_path(&root, &secret.to_string_lossy()).is_none());
+        assert!(crate::commands::resolve_safe_nbs_path(&root, "song.txt").is_none());
+        let _ = std::fs::remove_file(&secret);
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

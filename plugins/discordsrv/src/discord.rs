@@ -117,6 +117,8 @@ pub struct IncomingDiscordMessage {
     pub author_id: String,
     /// Author username.
     pub author_username: String,
+    /// Author role snowflake IDs from the guild `member.roles` array.
+    pub author_roles: Vec<String>,
     /// Author display name (global_name or nickname or username).
     pub author_display_name: String,
     /// Whether the author is a bot account.
@@ -155,6 +157,17 @@ pub fn parse_message_create(data: &Value) -> Option<IncomingDiscordMessage> {
         .get("global_name")
         .and_then(Value::as_str)
         .filter(|s| !s.is_empty());
+    let author_roles = data
+        .get("member")
+        .and_then(|m| m.get("roles"))
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default();
     let author_display_name = member_nick
         .or(global_name)
         .unwrap_or(&author_username)
@@ -181,6 +194,7 @@ pub fn parse_message_create(data: &Value) -> Option<IncomingDiscordMessage> {
         guild_id,
         author_id,
         author_username,
+        author_roles,
         author_display_name,
         author_is_bot,
         content,
@@ -304,12 +318,53 @@ pub fn build_identify_payload(token: &str) -> Value {
     })
 }
 
+const OUTBOUND_QUEUE_CAP: usize = 256;
+const LINK_CODE_MIN_LEN: usize = 4;
+const LINK_CODE_MAX_LEN: usize = 16;
+const LINK_ATTEMPT_WINDOW_SECS: i64 = 60;
+const LINK_MAX_ATTEMPTS_PER_WINDOW: usize = 5;
+
+/// Strips any command namespace prefix (`minecraft:op` -> `op`).
+pub fn normalize_console_base_command(cmd: &str) -> String {
+    let first = cmd.split_whitespace().next().unwrap_or("");
+    let stripped = first.rsplit_once(':').map_or(first, |(_, rhs)| rhs);
+    stripped.to_ascii_lowercase()
+}
+
+/// Checks whether a Discord user is explicitly allowed to run console-channel commands.
+/// Default-deny: if no allowlist entries are configured in `console_allowed_users` or
+/// `chat_console_roles_allowed`, returns `false`.
+pub fn is_console_sender_authorized(
+    cfg: &DiscordSrvConfig,
+    author_id: &str,
+    author_roles: &[String],
+) -> bool {
+    if cfg.console_allowed_users.iter().any(|id| id == author_id) {
+        return true;
+    }
+    if cfg
+        .chat_console_roles_allowed
+        .iter()
+        .any(|allowed| author_roles.iter().any(|r| r == allowed))
+    {
+        return true;
+    }
+    false
+}
+
+/// Escapes MiniMessage opening brackets so untrusted Discord text cannot inject
+/// `<click:run_command:...>` or `<hover:...>` components in-game.
+pub fn escape_minimessage(input: &str) -> String {
+    input.replace('<', "\\<")
+}
+
 /// Handle to the background Discord REST + Gateway worker thread.
 pub struct DiscordBridge {
     state: Arc<AtomicU8>,
     shutdown: Arc<AtomicBool>,
+    shutdown_notify: Arc<tokio::sync::Notify>,
     bot_username: Arc<RwLock<Option<String>>>,
-    tx: Mutex<Option<mpsc::UnboundedSender<OutboundJob>>>,
+    tx: Mutex<Option<mpsc::Sender<OutboundJob>>>,
     worker: Mutex<Option<JoinHandle<()>>>,
 }
 
@@ -328,6 +383,7 @@ impl DiscordBridge {
     pub fn start(config: Arc<RwLock<Arc<DiscordSrvConfig>>>, store: Arc<LinkStore>) -> Self {
         let state = Arc::new(AtomicU8::new(ConnectionState::Offline as u8));
         let shutdown = Arc::new(AtomicBool::new(false));
+        let shutdown_notify = Arc::new(tokio::sync::Notify::new());
         let bot_username = Arc::new(RwLock::new(None));
 
         let live = config.read().has_live_token();
@@ -335,15 +391,17 @@ impl DiscordBridge {
             return Self {
                 state,
                 shutdown,
+                shutdown_notify,
                 bot_username,
                 tx: Mutex::new(None),
                 worker: Mutex::new(None),
             };
         }
 
-        let (tx, rx) = mpsc::unbounded_channel();
+        let (tx, rx) = mpsc::channel(OUTBOUND_QUEUE_CAP);
         let state_bg = Arc::clone(&state);
         let shutdown_bg = Arc::clone(&shutdown);
+        let notify_bg = Arc::clone(&shutdown_notify);
         let bot_user_bg = Arc::clone(&bot_username);
 
         let handle = thread::Builder::new()
@@ -359,7 +417,16 @@ impl DiscordBridge {
                     return;
                 };
                 rt.block_on(async move {
-                    run_discord_worker(config, store, rx, state_bg, shutdown_bg, bot_user_bg).await;
+                    run_discord_worker(
+                        config,
+                        store,
+                        rx,
+                        state_bg,
+                        shutdown_bg,
+                        notify_bg,
+                        bot_user_bg,
+                    )
+                    .await;
                 });
             })
             .ok();
@@ -368,6 +435,7 @@ impl DiscordBridge {
             return Self {
                 state,
                 shutdown,
+                shutdown_notify,
                 bot_username,
                 tx: Mutex::new(None),
                 worker: Mutex::new(None),
@@ -377,6 +445,7 @@ impl DiscordBridge {
         Self {
             state,
             shutdown,
+            shutdown_notify,
             bot_username,
             tx: Mutex::new(Some(tx)),
             worker: Mutex::new(handle),
@@ -393,19 +462,19 @@ impl DiscordBridge {
         self.bot_username.read().clone()
     }
 
-    /// Queues a plain message to be sent asynchronously to `channel_id`.
+    /// Queues a plain message to be sent asynchronously to `channel_id` (bounded, non-blocking).
     pub fn send_plain(&self, channel_id: impl Into<String>, content: impl Into<String>) -> bool {
         let Some(tx) = self.tx.lock().clone() else {
             return false;
         };
-        tx.send(OutboundJob::PlainMessage {
+        tx.try_send(OutboundJob::PlainMessage {
             channel_id: channel_id.into(),
             content: content.into(),
         })
         .is_ok()
     }
 
-    /// Queues an embed message to be sent asynchronously to `channel_id`.
+    /// Queues an embed message to be sent asynchronously to `channel_id` (bounded, non-blocking).
     pub fn send_embed(
         &self,
         channel_id: impl Into<String>,
@@ -415,7 +484,7 @@ impl DiscordBridge {
         let Some(tx) = self.tx.lock().clone() else {
             return false;
         };
-        tx.send(OutboundJob::EmbedMessage {
+        tx.try_send(OutboundJob::EmbedMessage {
             channel_id: channel_id.into(),
             content,
             embed,
@@ -423,11 +492,12 @@ impl DiscordBridge {
         .is_ok()
     }
 
-    /// Signals shutdown and joins the worker thread cleanly.
+    /// Signals shutdown and joins the worker thread cleanly without waiting on reconnect backoff.
     pub fn stop(&self) {
         self.shutdown.store(true, Ordering::Relaxed);
+        self.shutdown_notify.notify_waiters();
         if let Some(tx) = self.tx.lock().take() {
-            let _ = tx.send(OutboundJob::Shutdown);
+            let _ = tx.try_send(OutboundJob::Shutdown);
         }
         if let Some(handle) = self.worker.lock().take() {
             let _ = handle.join();
@@ -440,9 +510,10 @@ impl DiscordBridge {
 async fn run_discord_worker(
     config: Arc<RwLock<Arc<DiscordSrvConfig>>>,
     store: Arc<LinkStore>,
-    mut rx: mpsc::UnboundedReceiver<OutboundJob>,
+    mut rx: mpsc::Receiver<OutboundJob>,
     state: Arc<AtomicU8>,
     shutdown: Arc<AtomicBool>,
+    shutdown_notify: Arc<tokio::sync::Notify>,
     bot_username: Arc<RwLock<Option<String>>>,
 ) {
     let client = match reqwest::Client::builder()
@@ -516,7 +587,10 @@ async fn run_discord_worker(
         let token = config.read().bot_token.clone();
         if !config.read().has_live_token() {
             state.store(ConnectionState::Offline as u8, Ordering::Relaxed);
-            tokio::time::sleep(Duration::from_secs(5)).await;
+            tokio::select! {
+                _ = tokio::time::sleep(Duration::from_secs(5)) => {}
+                _ = shutdown_notify.notified() => break,
+            }
             continue;
         }
 
@@ -528,7 +602,10 @@ async fn run_discord_worker(
                     soulshale_plugin::warn!("discordsrv: gateway disconnected: {err}");
                 }
                 state.store(ConnectionState::Reconnecting as u8, Ordering::Relaxed);
-                tokio::time::sleep(Duration::from_secs(backoff_secs)).await;
+                tokio::select! {
+                    _ = tokio::time::sleep(Duration::from_secs(backoff_secs)) => {}
+                    _ = shutdown_notify.notified() => break,
+                }
                 backoff_secs = (backoff_secs * 2).min(60);
             }
         }
@@ -648,6 +725,20 @@ async fn connect_and_pump_gateway(
     }
 }
 
+/// Returns `true` if a trimmed DM message strictly matches the configured link-code format.
+#[must_use]
+pub fn is_link_code_dm(trimmed: &str, code_length: usize, digits_only: bool) -> bool {
+    let expected = code_length.clamp(4, 16);
+    if trimmed.len() != expected {
+        return false;
+    }
+    if digits_only {
+        trimmed.bytes().all(|b| b.is_ascii_digit())
+    } else {
+        trimmed.bytes().all(|b| b.is_ascii_alphanumeric())
+    }
+}
+
 async fn handle_incoming_message(
     config: &Arc<RwLock<Arc<DiscordSrvConfig>>>,
     store: &Arc<LinkStore>,
@@ -660,12 +751,23 @@ async fn handle_incoming_message(
         return;
     }
 
-    // DM linking code redemption (4 digits).
+    // DM linking code redemption (strictly filtered by config so other bot DM flows are untouched).
     let trimmed = msg.content.trim();
-    if msg.guild_id.is_none()
-        && trimmed.len() == 4
-        && trimmed.chars().all(|c| c.is_ascii_digit())
-    {
+    let dm_matches_link_code = if cfg.linking.ignore_non_code_dms {
+        is_link_code_dm(trimmed, cfg.linking.code_length, cfg.linking.digits_only)
+    } else {
+        (LINK_CODE_MIN_LEN..=LINK_CODE_MAX_LEN).contains(&trimmed.len())
+            && trimmed.chars().all(|c| c.is_ascii_alphanumeric())
+    };
+    if msg.guild_id.is_none() && cfg.linking.dm_linking_enabled && dm_matches_link_code {
+        if !check_link_rate_limit(&msg.author_id) {
+            let payload = json!({
+                "content": "Too many linking attempts. Please wait a minute and try again.",
+                "allowed_mentions": { "parse": [] }
+            });
+            post_channel_message(client, token, &msg.channel_id, &payload).await;
+            return;
+        }
         match store.redeem_pending_code(trimmed, &msg.author_id) {
             Ok(Some(pending)) => {
                 let reply = cfg
@@ -675,12 +777,18 @@ async fn handle_incoming_message(
                     .replace("%displayname%", &pending.player_name)
                     .replace("%uuid%", &pending.mc_uuid)
                     .replace("%mention%", &format!("<@{}>", msg.author_id));
-                let payload = json!({ "content": reply });
+                let payload = json!({
+                    "content": reply,
+                    "allowed_mentions": { "parse": [] }
+                });
                 post_channel_message(client, token, &msg.channel_id, &payload).await;
             }
             Ok(None) => {
                 let reply = cfg.messages.unknown_code.replace("%code%", trimmed);
-                let payload = json!({ "content": reply });
+                let payload = json!({
+                    "content": reply,
+                    "allowed_mentions": { "parse": [] }
+                });
                 post_channel_message(client, token, &msg.channel_id, &payload).await;
             }
             Err(e) => {
@@ -690,27 +798,42 @@ async fn handle_incoming_message(
         return;
     }
 
-    // Optional console channel command relay.
+    // Optional console channel command relay (default-deny unless user/role allowlisted).
     if cfg.is_console_channel(&msg.channel_id) {
-        let cmd = trimmed.trim_start_matches('/').trim();
-        if cmd.is_empty() {
+        if !is_console_sender_authorized(&cfg, &msg.author_id, &msg.author_roles) {
+            soulshale_plugin::warn!(
+                "discordsrv: denied unauthorized console-channel command from user {}",
+                msg.author_id
+            );
             return;
         }
-        let base_cmd = cmd.split_whitespace().next().unwrap_or("").to_lowercase();
-        if cfg.console_command_blacklist.iter().any(|b| b == &base_cmd) {
+        let cmd = trimmed.trim_start_matches('/').trim();
+        if cmd.is_empty() || cmd.chars().any(|c| c.is_control() || c == '\0') {
+            return;
+        }
+        let base_cmd = normalize_console_base_command(cmd);
+        if cfg
+            .console_command_blacklist
+            .iter()
+            .any(|b| normalize_console_base_command(b) == base_cmd)
+        {
             let reply_text = cfg
                 .messages
                 .console_command_blacklisted
                 .replace("%command%", &base_cmd);
             let reply = json!({
-                "content": reply_text
+                "content": reply_text,
+                "allowed_mentions": { "parse": [] }
             });
             post_channel_message(client, token, &msg.channel_id, &reply).await;
             return;
         }
-        if let Err(e) = soulshale_plugin::run_console(cmd) {
-            soulshale_plugin::warn!("discordsrv: console command failed ({base_cmd}): {e}");
-        }
+        let cmd_owned = cmd.to_owned();
+        drop(tokio::task::spawn_blocking(move || {
+            if let Err(e) = soulshale_plugin::run_console(&cmd_owned) {
+                soulshale_plugin::warn!("discordsrv: console command failed ({base_cmd}): {e}");
+            }
+        }));
         return;
     }
 
@@ -735,7 +858,10 @@ async fn handle_incoming_message(
                     .replace("%playercount%", &players.len().to_string());
                 format!("{header}\n{}", names.join(&cfg.messages.list_separator))
             };
-            let payload = json!({ "content": truncate_discord(&reply, 2000) });
+            let payload = json!({
+                "content": truncate_discord(&reply, 2000),
+                "allowed_mentions": { "parse": [] }
+            });
             post_channel_message(client, token, &msg.channel_id, &payload).await;
             return;
         }
@@ -743,21 +869,44 @@ async fn handle_incoming_message(
         if trimmed.is_empty() {
             return;
         }
+        let safe_display = escape_minimessage(&msg.author_display_name);
+        let safe_user = escape_minimessage(&msg.author_username);
+        let safe_reply = msg.reply_to_name.as_deref().map(escape_minimessage);
+        let safe_msg = escape_minimessage(trimmed);
         let formatted = cfg.format_discord_to_mc(
-            &msg.author_display_name,
-            &msg.author_username,
+            &safe_display,
+            &safe_user,
             &msg.author_id,
             &logical_name,
             None,
-            msg.reply_to_name.as_deref(),
-            trimmed,
+            safe_reply.as_deref(),
+            &safe_msg,
         );
-        let rendered = soulshale_plugin::Text::mini(&corelib_api::color::to_minimessage(
-            &formatted,
-            &corelib_api::color::ColorOptions::default(),
-        ));
+        let rendered = soulshale_plugin::Text::mini(&formatted);
         let _ = soulshale_plugin::server::broadcast(rendered);
     }
+}
+
+fn check_link_rate_limit(author_id: &str) -> bool {
+    use std::collections::HashMap;
+    use std::sync::OnceLock;
+    static ATTEMPTS: OnceLock<Mutex<HashMap<String, (i64, usize)>>> = OnceLock::new();
+    let now = Utc::now().timestamp();
+    let map = ATTEMPTS.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut guard = map.lock();
+    if guard.len() > 2048 {
+        guard.retain(|_, (start, _)| now - *start < LINK_ATTEMPT_WINDOW_SECS);
+    }
+    let entry = guard.entry(author_id.to_owned()).or_insert((now, 0));
+    if now - entry.0 >= LINK_ATTEMPT_WINDOW_SECS {
+        *entry = (now, 1);
+        return true;
+    }
+    if entry.1 >= LINK_MAX_ATTEMPTS_PER_WINDOW {
+        return false;
+    }
+    entry.1 += 1;
+    true
 }
 
 async fn post_channel_message(
@@ -766,11 +915,20 @@ async fn post_channel_message(
     channel_id: &str,
     payload: &Value,
 ) {
+    if channel_id.is_empty() || !channel_id.bytes().all(|b| b.is_ascii_digit()) {
+        soulshale_plugin::warn!("discordsrv: refused invalid non-numeric channel_id");
+        return;
+    }
     let url = format!("{DISCORD_API_BASE}/channels/{channel_id}/messages");
+    let mut body_payload = payload.clone();
+    if let Some(obj) = body_payload.as_object_mut() {
+        obj.entry("allowed_mentions".to_owned())
+            .or_insert_with(|| json!({ "parse": [] }));
+    }
     match client
         .post(&url)
         .header("Authorization", format!("Bot {token}"))
-        .json(payload)
+        .json(&body_payload)
         .send()
         .await
     {

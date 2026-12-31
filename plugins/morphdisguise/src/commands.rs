@@ -149,7 +149,7 @@ pub fn register_commands(
     for alias in ["disguisehelp", "dhelp", "dishelp", "disghelp"] {
         load.command(build_help_tree(alias))?;
     }
-    for alias in ["md", "morphdisguise", "libsdisguises", "libsdisg", "ld"] {
+    for alias in ["md", "morphdisguise"] {
         load.command(build_admin_tree(alias))?;
     }
     Ok(())
@@ -195,7 +195,7 @@ fn build_disguise_tree(alias: &str) -> Cmd {
     Cmd::literal(alias)
         .executes(|_plugin, _ctx, inv| {
             inv.reply(&Text::mini(
-                "<red>Usage: /disguise <type|preset> [options...]</red>",
+                "<yellow>Usage: </yellow><white>/disguise <type|preset> [options...]</white>",
             ))?;
             Ok(0)
         })
@@ -241,7 +241,7 @@ fn build_disguise_tree(alias: &str) -> Cmd {
                     }
                     let label = spec.display_label();
                     let eid = MorphDisguise::resolve_network_id(ctx, player_uuid);
-                    plugin.registry.set_disguise(player_uuid, eid, spec);
+                    plugin.apply_disguise_live(player_uuid, eid, spec);
                     inv.reply(&Text::mini(&format!(
                         "<green>You are now disguised as <gold>{label}</gold>.</green>"
                     )))?;
@@ -263,7 +263,7 @@ fn build_undisguise_tree(alias: &str) -> Cmd {
                 inv.reply(&Text::mini("<red>You lack permission to undisguise.</red>"))?;
                 return Ok(0);
             }
-            if plugin.registry.remove_disguise(player_uuid).is_some() {
+            if plugin.remove_disguise_live(player_uuid).is_some() {
                 inv.reply(&Text::mini("<green>You are no longer disguised.</green>"))?;
             } else {
                 inv.reply(&Text::mini("<yellow>You are not disguised.</yellow>"))?;
@@ -289,7 +289,7 @@ fn build_undisguise_tree(alias: &str) -> Cmd {
                         )))?;
                         return Ok(0);
                     };
-                    if plugin.registry.remove_disguise(target_uuid).is_some() {
+                    if plugin.remove_disguise_live(target_uuid).is_some() {
                         inv.reply(&Text::mini(&format!(
                             "<green>Undisguised <white>{target_name}</white>.</green>"
                         )))?;
@@ -308,7 +308,7 @@ fn build_disguiseplayer_tree(alias: &str) -> Cmd {
         .requires(PERM_ADMIN)
         .executes(|_plugin, _ctx, inv| {
             inv.reply(&Text::mini(
-                "<red>Usage: /disguiseplayer <player> <type|preset> [options...]</red>",
+                "<yellow>Usage: </yellow><white>/disguiseplayer <player> <type|preset> [options...]</white>",
             ))?;
             Ok(0)
         })
@@ -349,7 +349,7 @@ fn build_disguiseplayer_tree(alias: &str) -> Cmd {
                         };
                         let label = spec.display_label();
                         let eid = MorphDisguise::resolve_network_id(ctx, target_uuid);
-                        plugin.registry.set_disguise(target_uuid, eid, spec);
+                        plugin.apply_disguise_live(target_uuid, eid, spec);
                         inv.reply(&Text::mini(&format!(
                             "<green>Disguised <white>{target_name}</white> as <gold>{label}</gold>.</green>"
                         )))?;
@@ -364,7 +364,7 @@ fn build_undisguiseplayer_tree(alias: &str) -> Cmd {
         .requires(PERM_ADMIN)
         .executes(|_plugin, _ctx, inv| {
             inv.reply(&Text::mini(
-                "<red>Usage: /undisguiseplayer <player></red>",
+                "<yellow>Usage: </yellow><white>/undisguiseplayer <player></white>",
             ))?;
             Ok(0)
         })
@@ -386,7 +386,7 @@ fn build_undisguiseplayer_tree(alias: &str) -> Cmd {
                         )))?;
                         return Ok(0);
                     };
-                    if plugin.registry.remove_disguise(target_uuid).is_some() {
+                    if plugin.remove_disguise_live(target_uuid).is_some() {
                         inv.reply(&Text::mini(&format!(
                             "<green>Undisguised <white>{target_name}</white>.</green>"
                         )))?;
@@ -401,8 +401,15 @@ fn build_undisguiseplayer_tree(alias: &str) -> Cmd {
 }
 
 fn build_disguiseentity_tree(alias: &str) -> Cmd {
+    let usage_alias = alias.to_owned();
     Cmd::literal(alias)
         .requires(PERM_ADMIN)
+        .executes(move |_plugin, _ctx, inv| {
+            inv.reply(&Text::mini(&format!(
+                "<yellow>Usage: </yellow><white>/{usage_alias} <type|preset> [flags]</white>"
+            )))?;
+            Ok(0)
+        })
         .then(
             Cmd::argument("args", ArgType::GreedyString).executes(|plugin, _ctx, inv| {
                 let Sender::Player(player_uuid) = inv.sender() else {
@@ -529,7 +536,7 @@ fn build_help_tree(alias: &str) -> Cmd {
              <yellow>/undisguiseentity</yellow> <gray>(/undentity, /undisentity)</gray>\n\
              <yellow>/disguiseviewself</yellow> <gray>(/dvs)</gray>\n\
              <yellow>/disguiselist</yellow> <gray>(/dlist)</gray>\n\
-             <yellow>/morphdisguise <reload|status|version|list|prefs></yellow> <gray>(/md, /ld)</gray>",
+             <yellow>/morphdisguise <reload|status|version|list|prefs></yellow> <gray>(/md)</gray>",
         ))?;
         Ok(1)
     })

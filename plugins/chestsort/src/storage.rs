@@ -96,7 +96,9 @@ pub struct ChestSortDb {
 impl ChestSortDb {
     /// Opens (or creates) `chestsort.db` inside `data_dir` with WAL mode enabled.
     pub fn open(data_dir: &Path) -> rusqlite::Result<Self> {
-        let _ = fs::create_dir_all(data_dir);
+        if let Err(err) = fs::create_dir_all(data_dir) {
+            soulshale_plugin::warn!("chestsort: failed to create dir {}: {err}", data_dir.display());
+        }
         let db_path = data_dir.join("chestsort.db");
         let conn = Connection::open(db_path)?;
         Self::init(conn)

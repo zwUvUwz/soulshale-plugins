@@ -53,6 +53,7 @@ fn build_tree(root: &'static str) -> Cmd {
         .executes(|plugin, _ctx, inv| cmd_status(plugin, inv))
         .then(Cmd::literal("version").executes(|plugin, _ctx, inv| cmd_version(plugin, inv)))
         .then(Cmd::literal("status").executes(|plugin, _ctx, inv| cmd_status(plugin, inv)))
+        .then(Cmd::literal("list").executes(|plugin, _ctx, inv| cmd_list(plugin, inv)))
         .then(Cmd::literal("reload").executes(|plugin, _ctx, inv| cmd_reload(plugin, inv)))
         .then(
             Cmd::literal("toggle")
@@ -66,18 +67,44 @@ fn build_tree(root: &'static str) -> Cmd {
         )
         .then(
             Cmd::literal("mode").then(
-                Cmd::argument("mode", ArgType::Word).executes(|plugin, _ctx, inv| {
-                    let raw = inv.string("mode").unwrap_or_default();
-                    cmd_mode(plugin, inv, raw)
-                }),
+                Cmd::argument("mode", ArgType::Word)
+                    .suggests(|_plugin, _ctx, req| {
+                        let p = req.remaining().trim().to_ascii_lowercase();
+                        Ok(["sneak", "stand", "always", "never", "client"]
+                            .into_iter()
+                            .filter(|s| s.starts_with(&p))
+                            .map(str::to_owned)
+                            .collect())
+                    })
+                    .executes(|plugin, _ctx, inv| {
+                        let raw = inv.string("mode").unwrap_or_default();
+                        cmd_mode(plugin, inv, raw)
+                    }),
             ),
         )
         .then(
             Cmd::literal("pattern").then(
-                Cmd::argument("pattern", ArgType::GreedyString).executes(|plugin, _ctx, inv| {
-                    let raw = inv.string("pattern").unwrap_or_default();
-                    cmd_pattern(plugin, inv, raw)
-                }),
+                // GreedyString is required so namespaced pattern keys containing ':' parse cleanly.
+                Cmd::argument("pattern", ArgType::GreedyString)
+                    .suggests(|_plugin, _ctx, req| {
+                        let p = req.remaining().trim().to_ascii_lowercase();
+                        Ok([
+                            "veinminer:default",
+                            "veinminer:tunnel",
+                            "veinminer:staircase",
+                            "default",
+                            "tunnel",
+                            "staircase",
+                        ]
+                        .into_iter()
+                        .filter(|s| s.starts_with(&p))
+                        .map(str::to_owned)
+                        .collect())
+                    })
+                    .executes(|plugin, _ctx, inv| {
+                        let raw = inv.string("pattern").unwrap_or_default();
+                        cmd_pattern(plugin, inv, raw)
+                    }),
             ),
         )
         .then(
@@ -194,6 +221,29 @@ fn cmd_reload(plugin: &Veinminer, inv: &Invocation<'_>) -> Result<i32> {
             ],
         )));
     }
+    Ok(1)
+}
+
+fn cmd_list(plugin: &Veinminer, inv: &Invocation<'_>) -> Result<i32> {
+    let cfg = plugin.state.config();
+    let mut parts = Vec::with_capacity(cfg.groups.len());
+    for g in &cfg.groups {
+        parts.push(format!(
+            "{} (blocks={}, tools={})",
+            g.name,
+            g.blocks.len(),
+            g.tools.len()
+        ));
+    }
+    let summary = if parts.is_empty() {
+        "none".to_owned()
+    } else {
+        parts.join(", ")
+    };
+    let _ = inv.reply(&Text::legacy_section(&format!(
+        "§6[Veinminer] §fGroups ({}): §7{summary}",
+        cfg.groups.len()
+    )));
     Ok(1)
 }
 

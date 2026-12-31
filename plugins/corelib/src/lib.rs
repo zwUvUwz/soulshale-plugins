@@ -53,9 +53,6 @@ impl ConcurrentPlugin for CoreLib {
         commands::register_permissions(load)?;
         load.command(commands::build_tree("cl"))?;
         load.command(commands::build_tree("corelib"))?;
-        if initial.plugin_config.register_cmil_alias {
-            load.command(commands::build_tree("cmil"))?;
-        }
 
         Ok(Self {
             data_dir,
@@ -85,6 +82,7 @@ impl ConcurrentPlugin for CoreLib {
 
     fn disable(&self, _ctx: &Ctx<'_>) -> Result<()> {
         let _ = abi_support::service::withdraw::<corelib_api::CorelibServiceV1>();
+        service::clear_global_state();
         Ok(())
     }
 }
@@ -104,7 +102,7 @@ mod tests {
 
     #[test]
     fn loads_real_cmilib_directory_when_present() {
-        let real_dir = Path::new(r"test_fixtures/plugins/CMILib");
+        let real_dir = Path::new(r"d:\MC\MC_Soulshale_Test\run\plugins\CMILib");
         if !real_dir.is_dir() {
             return;
         }

@@ -272,19 +272,15 @@ impl MobCoins {
         false
     }
 
-    /// Deposits a physical coin stack worth into `player`'s economy balance with feedback.
-    fn deposit_coin_stack(
+    /// Deposits a pre-validated coin amount into `player`'s economy balance with feedback.
+    fn deposit_coin_amount(
         &self,
         player_uuid: Uuid,
-        stack_handle: abi::ItemStack,
-        count: u32,
+        raw_total: f64,
         cfg: &CoinsConfig,
     ) -> bool {
-        let Some(meta) = read_coin_tags_handle(stack_handle) else {
-            return false;
-        };
-        let total = round_to_decimals(meta.total_value(count), cfg.effective_decimals());
-        if total <= 0.0 {
+        let total = round_to_decimals(raw_total, cfg.effective_decimals());
+        if total <= 0.0 || !total.is_finite() {
             return false;
         }
         match economy::deposit(player_uuid, total) {
@@ -313,6 +309,21 @@ impl MobCoins {
                 false
             }
         }
+    }
+
+    /// Deposits a physical coin stack worth into `player`'s economy balance with feedback.
+    #[allow(dead_code)]
+    fn deposit_coin_stack(
+        &self,
+        player_uuid: Uuid,
+        stack_handle: abi::ItemStack,
+        count: u32,
+        cfg: &CoinsConfig,
+    ) -> bool {
+        let Some(meta) = read_coin_tags_handle(stack_handle) else {
+            return false;
+        };
+        self.deposit_coin_amount(player_uuid, meta.total_value(count), cfg)
     }
 
     /// Spawns coin items according to `worth_each`, `count`, and `stack-coins` settings.
@@ -690,9 +701,37 @@ fn subscribe_events(load: &mut Load<MobCoins, Concurrent>) -> Result<()> {
                 }
                 let cfg = this.config();
                 let count = e.count().max(1);
-                if this.deposit_coin_stack(picker, stack_handle, count, &cfg) {
-                    e.cancel();
-                    let _ = ctx.entity(e.item_entity()).remove();
+                // Snapshot coin metadata BEFORE removing entity, then remove entity FIRST so a
+                // failed/raced `remove()` can never pay the player while leaving the item alive.
+                let Some(meta) = read_coin_tags_handle(stack_handle) else {
+                    return Ok(());
+                };
+                let total = meta.total_value(count);
+                if total <= 0.0 || !total.is_finite() {
+                    return Ok(());
+                }
+                e.cancel();
+                if let Err(err) = ctx.entity(e.item_entity()).remove() {
+                    soulshale_plugin::warn!("mobcoins: pickup remove failed, skipping deposit: {err}");
+                    return Ok(());
+                }
+                if !this.deposit_coin_amount(picker, total, &cfg) {
+                    soulshale_plugin::warn!(
+                        "mobcoins: deposit failed after pickup removal (player={:?}, amount={total}); dropping coin back",
+                        picker
+                    );
+                    if let Ok(loc) = ctx.entity(picker).location()
+                        && let Ok(stack) = coin_item::build_coin_stack(
+                            &cfg,
+                            &this.locale(),
+                            meta.worth,
+                            count,
+                            meta.kind,
+                            meta.nonce,
+                        )
+                    {
+                        let _ = coin_item::spawn_coin_entity(ctx, loc.world, loc.pos, &stack, None);
+                    }
                 }
                 Ok(())
             })
@@ -798,20 +837,35 @@ fn subscribe_events(load: &mut Load<MobCoins, Concurrent>) -> Result<()> {
                     .is_ok_and(|s| (s.flags & player_flag::SNEAKING) != 0);
                 let redeem_count = if sneaking { stack_count } else { 1 };
 
-                if this.deposit_coin_stack(player_uuid, stack_handle, redeem_count, &cfg) {
-                    e.cancel();
-                    let slot_name = if e.hand() == abi::hand::OFF {
-                        "weapon.offhand"
-                    } else {
-                        "weapon.mainhand"
-                    };
-                    if redeem_count >= stack_count {
-                        let empty = ItemStack::from_handle(abi::item_stack::EMPTY);
-                        let _ = ctx.player(player_uuid).set_slot(slot_name, &empty);
-                    } else if let Ok(owned) = e.item().to_owned() {
-                        let _ = owned.set_count(stack_count - redeem_count);
-                        let _ = ctx.player(player_uuid).set_slot(slot_name, &owned);
-                    }
+                let total = meta.total_value(redeem_count);
+                if total <= 0.0 || !total.is_finite() {
+                    return Ok(());
+                }
+                let slot_name = if e.hand() == abi::hand::OFF {
+                    "weapon.offhand"
+                } else {
+                    "weapon.mainhand"
+                };
+                // Save original stack so we can restore it if economy deposit fails.
+                let original_stack = e.item().to_owned().ok();
+                e.cancel();
+                let consume_res = if redeem_count >= stack_count {
+                    let empty = ItemStack::from_handle(abi::item_stack::EMPTY);
+                    ctx.player(player_uuid).set_slot(slot_name, &empty)
+                } else if let Ok(updated) = e.item().to_owned() {
+                    let _ = updated.set_count(stack_count - redeem_count);
+                    ctx.player(player_uuid).set_slot(slot_name, &updated)
+                } else {
+                    Err(Error::msg("cannot clone coin stack"))
+                };
+                if let Err(err) = consume_res {
+                    soulshale_plugin::warn!("mobcoins: redeem slot update failed, skipping deposit: {err}");
+                    return Ok(());
+                }
+                if !this.deposit_coin_amount(player_uuid, total, &cfg)
+                    && let Some(orig) = original_stack
+                {
+                    let _ = ctx.player(player_uuid).set_slot(slot_name, &orig);
                 }
                 Ok(())
             })
@@ -960,6 +1014,8 @@ impl ConcurrentPlugin for MobCoins {
     fn disable(&self, _ctx: &Ctx<'_>) -> Result<()> {
         self.damage.lock().prune(f64::MAX, 0.0);
         self.location_limiter.lock().clear();
+        *self.origins.lock() = OriginTracker::new();
+        self.player_ips.write().clear();
         soulshale_plugin::info!("{PLUGIN_ID} disabled");
         Ok(())
     }
@@ -991,7 +1047,7 @@ mod tests {
 
     #[test]
     fn live_parse_real_coins_config_and_vi_vn_locale() {
-        let coins_dir = Path::new(r"test_fixtures/plugins/Coins");
+        let coins_dir = Path::new(r"d:\MC\MC_Soulshale_Test\run\plugins\Coins");
         let cfg_path = coins_dir.join("config.yml");
         let vi_path = coins_dir.join("locale").join("vi-VN.json");
         let en_path = coins_dir.join("locale").join("en-US.json");
@@ -1265,5 +1321,24 @@ mod tests {
         assert_eq!(cfg.format_money(1234.5), "1.234,50");
         cfg.drop_each_coin = true;
         assert_eq!(cfg.format_money(1234.5), "1.234");
+    }
+
+    #[test]
+    fn validate_and_clamp_sanitizes_nan_and_inf_config_values() {
+        let mut cfg = CoinsConfig::default();
+        cfg.drop_chance = f64::NAN;
+        cfg.mine_percentage = f64::INFINITY;
+        cfg.percentage_player_hit = f64::NEG_INFINITY;
+        cfg.max_withdraw_amount = f64::NAN;
+        cfg.sound_pitch = f32::INFINITY;
+        cfg.sound_volume = f32::NAN;
+        let warnings = cfg.validate_and_clamp();
+        assert!(warnings.len() >= 6);
+        assert!(cfg.drop_chance.is_finite() && (0.0..=1.0).contains(&cfg.drop_chance));
+        assert!(cfg.mine_percentage.is_finite() && (0.0..=1.0).contains(&cfg.mine_percentage));
+        assert!(cfg.percentage_player_hit.is_finite() && (0.0..=1.0).contains(&cfg.percentage_player_hit));
+        assert!(cfg.max_withdraw_amount.is_finite() && cfg.max_withdraw_amount >= 0.0);
+        assert!(cfg.sound_pitch.is_finite() && cfg.sound_pitch > 0.0);
+        assert!(cfg.sound_volume.is_finite() && cfg.sound_volume >= 0.0);
     }
 }

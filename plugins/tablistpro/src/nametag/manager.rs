@@ -33,6 +33,9 @@ use super::visibility::{
     select_nametag_profile,
 };
 
+/// `(speaker_net_id, Vec<(viewer_uuid, passengers_including_nametags)>)`.
+pub type BubblePassengers = (i32, Vec<(Uuid, Vec<i32>)>);
+
 /// Synthetic clientbound entity ID range base (well above normal server entity IDs).
 const SYNTHETIC_ENTITY_ID_BASE: i32 = 1_900_000_000;
 const SYNTHETIC_ENTITY_ID_WRAP: i32 = 2_050_000_000;
@@ -250,7 +253,7 @@ impl NameTagManager {
         &self,
         speaker: Uuid,
         max_distance: f64,
-    ) -> Option<(i32, Vec<(Uuid, Vec<i32>)>)> {
+    ) -> Option<BubblePassengers> {
         let entry = self.owners.get(&speaker.to_u128())?;
         let positions = Player::positions().ok();
         let speaker_pos = positions
@@ -315,13 +318,17 @@ impl NameTagManager {
     }
 
     /// Allocates a fresh non-colliding clientbound entity ID for a `minecraft:text_display`.
+    /// Uses CAS (`try_update`) so concurrent calls near the wrap boundary cannot collide.
     pub fn alloc_entity_id(&self) -> i32 {
-        let id = self.next_entity_id.fetch_add(1, Ordering::Relaxed);
-        if id >= SYNTHETIC_ENTITY_ID_WRAP {
-            self.next_entity_id
-                .store(SYNTHETIC_ENTITY_ID_BASE, Ordering::Relaxed);
-        }
-        id
+        self.next_entity_id
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |cur| {
+                Some(if cur >= SYNTHETIC_ENTITY_ID_WRAP - 1 {
+                    SYNTHETIC_ENTITY_ID_BASE
+                } else {
+                    cur + 1
+                })
+            })
+            .unwrap_or(SYNTHETIC_ENTITY_ID_BASE)
     }
 
     /// Runs one nametag scheduler tick (driven by `tablistpro`'s unified scheduler).
@@ -680,7 +687,7 @@ impl NameTagManager {
                 .push(*vp);
         }
         // Lazily populated once per tick (O(N) instead of O(N²) permission checks).
-        let mut viewer_perms: HashMap<u128, (bool, bool)> = HashMap::new();
+        let mut viewer_perms: HashMap<u128, (bool, bool, bool)> = HashMap::new();
         for owner_key in owner_keys {
             let Some(owner_pos) = pos_map.get(&owner_key).copied() else {
                 continue;
@@ -881,7 +888,7 @@ impl NameTagManager {
         owner_pos: PlayerPosition,
         same_world_viewers: &[PlayerPosition],
         hidden_by_default: &HashSet<u128>,
-        viewer_perms: &mut HashMap<u128, (bool, bool)>,
+        viewer_perms: &mut HashMap<u128, (bool, bool, bool)>,
         max_view_blocks: f64,
         settings: &NameTagSettings,
         now: u64,
@@ -917,6 +924,8 @@ impl NameTagManager {
             .behavior
             .is_world_disabled(&owner.world_name, &owner.dimension);
         let owner_hidden_default = hidden_by_default.contains(&owner_key);
+        let owner_disguised = settings.visibility.hide_when_disguised
+            && super::nameplates::is_player_disguised(owner.uuid);
 
         // Compute desired packet states at most twice per owner (normal / obscured), not per viewer.
         let mut desired_normal: Option<Vec<DisplayPacketState>> = None;
@@ -930,21 +939,23 @@ impl NameTagManager {
             // Only show to viewers that either track this owner (or are within view distance)
             let dist = distance_3d(owner_pos.pos, vp.pos);
             let within_dist = is_self
-                || (dist <= max_view_blocks
-                    && (owner.tracked_viewers.is_empty()
-                        || owner.tracked_viewers.contains(&v_key)));
+                || (dist <= max_view_blocks && owner.tracked_viewers.contains(&v_key));
 
-            let (viewer_has_show, viewer_has_own) = *viewer_perms.entry(v_key).or_insert_with(|| {
-                let viewer_player = Player::new(vp.player);
-                (
-                    viewer_player
-                        .has_permission(PERM_SHOW_NAMETAGS)
-                        .unwrap_or(true),
-                    viewer_player
-                        .has_permission(PERM_SHOW_OWN_NAMETAG)
-                        .unwrap_or(false),
-                )
-            });
+            let (viewer_has_show, viewer_has_own, viewer_has_seethrough) =
+                *viewer_perms.entry(v_key).or_insert_with(|| {
+                    let viewer_player = Player::new(vp.player);
+                    let st_perm = &settings.visibility.disguise_seethrough_permission;
+                    (
+                        viewer_player
+                            .has_permission(PERM_SHOW_NAMETAGS)
+                            .unwrap_or(true),
+                        viewer_player
+                            .has_permission(PERM_SHOW_OWN_NAMETAG)
+                            .unwrap_or(false),
+                        !st_perm.is_empty()
+                            && viewer_player.has_permission(st_perm).unwrap_or(false),
+                    )
+                });
 
             let looking_at = if !is_self && settings.visibility.show_while_looking {
                 is_viewer_looking_at(vp.eye, vp.yaw, vp.pitch, owner_pos.pos, max_view_blocks)
@@ -971,6 +982,8 @@ impl NameTagManager {
                     within_view_distance: within_dist,
                     looking_at_owner: looking_at,
                     line_of_sight_blocked: los_blocked,
+                    owner_disguised,
+                    viewer_has_disguise_seethrough: viewer_has_seethrough,
                 },
             );
 

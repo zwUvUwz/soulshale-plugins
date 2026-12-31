@@ -167,12 +167,14 @@ pub fn register_gui_events(load: &mut Load<GlowFx, soulshale_plugin::Concurrent>
         Ok(())
     })?;
 
-    load.on::<event::InventoryClose>().handle(|plugin, _ctx, e| {
-        plugin
-            .gui_tracker
-            .close_if_container(e.player(), e.container());
-        Ok(())
-    })?;
+    load.on::<event::InventoryClose>()
+        .skip_own()
+        .handle(|plugin, _ctx, e| {
+            plugin
+                .gui_tracker
+                .close_if_container(e.player(), e.container());
+            Ok(())
+        })?;
 
     Ok(())
 }

@@ -30,9 +30,9 @@ use crate::portals::PortalEntry;
 use crate::runtime::apply_world_config_live;
 use crate::state::WorldState;
 
-/// Registers `/mw`, `/myworlds`, `/world`, and `/tpp` command trees.
+/// Registers `/wm`, `/worldmgr`, `/world`, and `/tpp` command trees.
 pub fn register_commands(load: &mut Load<WorldMgr, Concurrent>) -> Result<()> {
-    for alias in ["mw", "myworlds", "world"] {
+    for alias in ["wm", "worldmgr", "world"] {
         load.command(build_mw_tree(alias))?;
     }
     load.command(build_tpp_tree())?;
@@ -58,6 +58,19 @@ fn suggest_portals(plugin: &WorldMgr, req: &SuggestRequest<'_>) -> Result<Vec<St
         .map(|p| p.name)
         .filter(|p| p.to_ascii_lowercase().starts_with(&prefix))
         .collect())
+}
+
+fn suggest_online_players(_plugin: &WorldMgr, req: &SuggestRequest<'_>) -> Result<Vec<String>> {
+    let prefix = req.remaining().to_ascii_lowercase();
+    let mut out: Vec<String> = Player::positions()
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|pos| Player::new(pos.player).name().ok())
+        .filter(|n| n.to_ascii_lowercase().starts_with(&prefix))
+        .collect();
+    out.sort();
+    out.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
+    Ok(out)
 }
 
 fn suggest_targets(plugin: &WorldMgr, req: &SuggestRequest<'_>) -> Result<Vec<String>> {
@@ -133,6 +146,7 @@ fn build_mw_tree(root: &str) -> Command<WorldMgr, Concurrent> {
                     .executes(|plugin, _ctx, inv| cmd_tp(plugin, inv, false))
                     .then(
                         Command::argument("player", ArgType::Word)
+                            .suggests(|p, _, req| suggest_online_players(p, req))
                             .executes(|plugin, _ctx, inv| cmd_tp(plugin, inv, true)),
                     ),
             ),

@@ -317,6 +317,164 @@ impl UserPreferences {
     }
 }
 
+/// Native `morphdisguise` runtime config loaded from `<data_dir>/config.yml`
+/// (kept separate from sibling `../LibsDisguises/` files so legacy configs stay clean).
+#[derive(Clone, Debug, Serialize, Deserialize, Default)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct RuntimeConfig {
+    /// Protocol entity metadata mapping and baby-capable entity list.
+    pub metadata: MetadataConfig,
+    /// Overhead nametag suppression behavior (vanilla teams, passengers, nametagdisplay.v1).
+    pub name_tag: NameTagConfig,
+}
+
+/// Configurable entity metadata indices and baby-capable entity types.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct MetadataConfig {
+    /// Protocol `DATA_BABY_ID` index (verified `16` on MC 26.3 / 26.4).
+    pub baby_metadata_index: i16,
+    /// Highest entity data index inherited from a `Player` when disguised as a `Mob` (`0..=14`).
+    pub max_inherited_mob_index: i64,
+    /// Highest entity data index inherited from a `Player` when disguised as a `Misc` entity (`0..=7`).
+    pub max_inherited_misc_index: i64,
+    /// Entity short names supporting `DATA_BABY_ID` (`boolean`) at `BabyMetadataIndex`.
+    pub baby_entities: Vec<String>,
+}
+
+impl Default for MetadataConfig {
+    fn default() -> Self {
+        Self {
+            baby_metadata_index: 16,
+            max_inherited_mob_index: 14,
+            max_inherited_misc_index: 7,
+            baby_entities: [
+                "zombie",
+                "zombie_villager",
+                "husk",
+                "drowned",
+                "piglin",
+                "zombified_piglin",
+                "hoglin",
+                "zoglin",
+                "cow",
+                "mooshroom",
+                "pig",
+                "sheep",
+                "chicken",
+                "villager",
+                "wolf",
+                "cat",
+                "horse",
+                "donkey",
+                "mule",
+                "skeleton_horse",
+                "zombie_horse",
+                "llama",
+                "trader_llama",
+                "rabbit",
+                "polar_bear",
+                "panda",
+                "fox",
+                "bee",
+                "turtle",
+                "ocelot",
+                "strider",
+                "axolotl",
+                "goat",
+                "camel",
+                "sniffer",
+                "armadillo",
+                "happy_ghast",
+            ]
+            .into_iter()
+            .map(str::to_owned)
+            .collect(),
+        }
+    }
+}
+
+impl MetadataConfig {
+    /// Returns `true` if `short_name` is configured in `BabyEntities` (case-insensitive).
+    #[must_use]
+    pub fn supports_baby(&self, short_name: &str) -> bool {
+        self.baby_entities
+            .iter()
+            .any(|e| e.eq_ignore_ascii_case(short_name))
+    }
+}
+
+/// Configurable overhead nametag hiding policy for disguised players.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct NameTagConfig {
+    /// Master switch: hide overhead nametags of disguised entities.
+    pub hide_when_disguised: bool,
+    /// Also hide nametags from viewers who hold `SeethroughPermission`.
+    pub hide_for_seethrough: bool,
+    /// Rewrite `minecraft:set_player_team` nametag visibility for disguised players.
+    pub hide_vanilla_team_name_tag: bool,
+    /// Protocol `Team.Visibility` id for `never` (`0=always, 1=never, 2=hideForOtherTeams, 3=hideForOwnTeam`).
+    pub team_name_tag_visibility_hidden: i32,
+    /// Globally hide via `nametagdisplay.v1::set_hidden` (false = let `tablistpro` hide per-viewer).
+    pub use_name_tag_display_service: bool,
+    /// Call `nametagdisplay.v1::refresh_player` immediately on disguise/undisguise.
+    pub refresh_name_tag_service_on_change: bool,
+    /// Strip nameplate passenger entity IDs from `minecraft:set_passengers` on disguised vehicles.
+    pub hide_passenger_name_tags: bool,
+    /// Entity IDs treated as overhead nameplate passengers (lowercase namespaced keys).
+    pub passenger_name_tag_entity_types: Vec<String>,
+    /// Max cached `entity_id -> entity_type` entries for passenger filtering.
+    pub passenger_type_cache_limit: usize,
+    /// Max cached `team_name -> members` entries for `set_player_team` filtering.
+    pub team_cache_limit: usize,
+    /// Set `custom_name_visible = false` when disguised without explicit `setCustomName`.
+    pub suppress_unset_custom_name_visible: bool,
+    /// Permission node granting see-through access to real players & nametags.
+    pub seethrough_permission: String,
+    /// Name of optional companion nametag service (`nametagdisplay.v1`).
+    pub name_tag_service_name: String,
+}
+
+impl Default for NameTagConfig {
+    fn default() -> Self {
+        Self {
+            hide_when_disguised: true,
+            hide_for_seethrough: false,
+            hide_vanilla_team_name_tag: true,
+            team_name_tag_visibility_hidden: 1,
+            use_name_tag_display_service: false,
+            refresh_name_tag_service_on_change: true,
+            hide_passenger_name_tags: true,
+            passenger_name_tag_entity_types: vec![
+                "minecraft:text_display".to_owned(),
+                "minecraft:armor_stand".to_owned(),
+            ],
+            passenger_type_cache_limit: 16_384,
+            team_cache_limit: 4_096,
+            suppress_unset_custom_name_visible: true,
+            seethrough_permission: "morphdisguise.seethrough".to_owned(),
+            name_tag_service_name: "nametagdisplay.v1".to_owned(),
+        }
+    }
+}
+
+impl NameTagConfig {
+    /// Returns `true` if `entity_type` is configured as a nameplate passenger type.
+    #[must_use]
+    pub fn is_passenger_nametag_type(&self, entity_type: &str) -> bool {
+        let normalized = entity_type.trim().to_ascii_lowercase();
+        let short = normalized
+            .strip_prefix("minecraft:")
+            .unwrap_or(&normalized);
+        self.passenger_name_tag_entity_types.iter().any(|t| {
+            let cand = t.trim().to_ascii_lowercase();
+            let cand_short = cand.strip_prefix("minecraft:").unwrap_or(&cand);
+            cand == normalized || cand_short == short
+        })
+    }
+}
+
 /// Complete configuration bundle loaded for `morphdisguise`.
 #[derive(Clone, Debug, Default)]
 pub struct MorphConfig {
@@ -328,6 +486,8 @@ pub struct MorphConfig {
     pub commands: CommandsConfig,
     /// `configs/sounds.yml`
     pub sounds: SoundsConfig,
+    /// Native `<data_dir>/config.yml` (metadata indices, baby entities, nametag hiding).
+    pub runtime: RuntimeConfig,
     /// Custom disguise presets from `configs/disguises.yml` (`lowercase key -> raw disguise command`).
     pub presets: BTreeMap<String, String>,
     /// Original-cased preset names (`lowercase key -> display name`).
@@ -470,12 +630,53 @@ pub fn load_from_disk(data_dir: &Path) -> LoadedConfig {
         }
     }
 
+    // 8. Native `<data_dir>/config.yml` (creates editable defaults on first boot if absent)
+    let runtime_path = data_dir.join("config.yml");
+    if runtime_path.is_file() {
+        match fs::read_to_string(&runtime_path) {
+            Ok(raw) => match serde_yaml::from_str::<RuntimeConfig>(&raw) {
+                Ok(parsed) => config.runtime = parsed,
+                Err(err) => warnings.push(format!(
+                    "failed to parse {}: {err}",
+                    runtime_path.display()
+                )),
+            },
+            Err(err) => warnings.push(format!("failed to read {}: {err}", runtime_path.display())),
+        }
+    } else if let Err(err) = save_default_runtime_config(&runtime_path, &config.runtime) {
+        warnings.push(format!(
+            "failed to write default {}: {err}",
+            runtime_path.display()
+        ));
+    }
+
     LoadedConfig {
         storage_dir,
         preferences_path,
         config,
         warnings,
     }
+}
+
+/// Atomically writes default `config.yml` on first boot so all runtime settings are editable.
+pub fn save_default_runtime_config(path: &Path, cfg: &RuntimeConfig) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let body = serde_yaml::to_string(cfg)
+        .map_err(|err| std::io::Error::new(std::io::ErrorKind::InvalidData, err))?;
+    let header = concat!(
+        "# MorphDisguise runtime configuration (Soulshale native)\n",
+        "# Edit and run `/md reload` to apply changes without restarting.\n",
+        "# Legacy LibsDisguises configs in ../LibsDisguises/configs/ are still read automatically.\n",
+    );
+    let tmp = path.with_extension("yml.tmp");
+    fs::write(&tmp, format!("{header}{body}"))?;
+    if let Err(err) = fs::rename(&tmp, path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(err);
+    }
+    Ok(())
 }
 
 /// Parsed `(presets_map, display_names_map)` returned by [`parse_disguises_yml`].

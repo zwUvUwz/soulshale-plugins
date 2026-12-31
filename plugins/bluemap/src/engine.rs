@@ -413,9 +413,18 @@ impl BlueMapEngine {
 
     /// Adds or updates a persistent custom marker on `map_id` and saves `markers.json`.
     pub fn upsert_marker(&self, map_id: &str, mut marker: MapMarker) -> Result<MapMarker, String> {
+        const MAX_MARKERS_PER_MAP: usize = 512;
+        const MAX_MARKER_MAPS: usize = 32;
+        let map_key = sanitize_id(map_id);
+        if map_key.is_empty() {
+            return Err("invalid map id".to_owned());
+        }
         let id = sanitize_id(&marker.id);
         if id.is_empty() {
             return Err("marker id cannot be empty".to_owned());
+        }
+        if !self.markers.contains_key(&map_key) && self.markers.len() >= MAX_MARKER_MAPS {
+            return Err("too many marker map buckets".to_owned());
         }
         marker.id = id.clone();
         if marker.set.trim().is_empty() {
@@ -430,13 +439,16 @@ impl BlueMapEngine {
         marker.updated_at = Utc::now().to_rfc3339();
 
         let count = {
-            let mut bucket = self.markers.entry(map_id.to_owned()).or_default();
+            let mut bucket = self.markers.entry(map_key.clone()).or_default();
+            if !bucket.contains_key(&id) && bucket.len() >= MAX_MARKERS_PER_MAP {
+                return Err("marker limit reached for this map".to_owned());
+            }
             bucket.insert(id, marker.clone());
             bucket.len()
         };
-        self.save_markers_for(map_id)?;
+        self.save_markers_for(&map_key)?;
         let _ = self.events.send(LiveEvent::Markers {
-            map: map_id.to_owned(),
+            map: map_key,
             count,
         });
         Ok(marker)
@@ -529,7 +541,12 @@ impl BlueMapEngine {
         let sets = self.markers_json_for_map(map_id);
         let json =
             serde_json::to_string_pretty(&sets).map_err(|e| format!("serialize markers: {e}"))?;
-        fs::write(&path, json).map_err(|e| format!("write {}: {e}", path.display()))?;
+        let tmp = path.with_extension("json.tmp");
+        fs::write(&tmp, json).map_err(|e| format!("write {}: {e}", tmp.display()))?;
+        if path.exists() {
+            let _ = fs::remove_file(&path);
+        }
+        fs::rename(&tmp, &path).map_err(|e| format!("rename {}: {e}", path.display()))?;
         Ok(())
     }
 
@@ -626,9 +643,17 @@ impl BlueMapEngine {
 }
 
 /// Sanitizes an identifier to safe ASCII characters for map/marker filenames.
+/// Rejects dot-only traversal segments (`.`, `..`) and leading/trailing dots.
 pub fn sanitize_id(raw: &str) -> String {
-    raw.trim()
+    let cleaned: String = raw
+        .trim()
         .chars()
         .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-' || *c == '.')
-        .collect()
+        .collect();
+    let trimmed = cleaned.trim_matches('.');
+    if trimmed.is_empty() || trimmed.contains("..") {
+        String::new()
+    } else {
+        trimmed.to_owned()
+    }
 }

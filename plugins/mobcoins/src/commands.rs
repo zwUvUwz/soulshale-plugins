@@ -236,6 +236,12 @@ fn cmd_drop(
     let cfg = this.config();
     let locale = this.locale();
 
+    let radius = if radius.is_finite() {
+        radius.max(0.0)
+    } else {
+        0.0
+    };
+    let explicit_value = explicit_value.filter(|v| v.is_finite() && *v > 0.0);
     // First try matching an online player; otherwise treat `target` as a mob type to spawn coins for.
     if let Ok(target_player) = Player::find(target) {
         let info = target_player.info()?;
@@ -475,7 +481,18 @@ fn cmd_withdraw(
         }
     };
 
-    ctx.player(player.uuid()).give(&coin_stack)?;
+    if let Err(give_err) = ctx.player(player.uuid()).give(&coin_stack) {
+        // Refund immediately so players never lose money when inventory is full or `give()` fails.
+        if let Err(refund_err) = economy::deposit(player.uuid(), plan.total) {
+            soulshale_plugin::error!(
+                "mobcoins: CRITICAL failed refunding {} to {:?} after give error ({give_err}): {refund_err}",
+                plan.total,
+                player.uuid()
+            );
+        }
+        inv.reply(&locale.text("command.withdraw.full_inventory", &[]))?;
+        return Ok(0);
+    }
 
     let amount_s = cfg.format_money(plan.total);
     this.send_positioned_message(

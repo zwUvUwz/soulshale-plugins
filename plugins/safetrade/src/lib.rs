@@ -90,7 +90,11 @@ impl ConcurrentPlugin for SafeTrade {
                         if let Some(s) = snapshot {
                             let a_on = online.iter().any(|p| uuid_eq(p.uuid(), s.side_a.player));
                             let b_on = online.iter().any(|p| uuid_eq(p.uuid(), s.side_b.player));
-                            (a_on && b_on, 36usize, 36usize)
+                            let free_a = gui::count_empty_inv_slots(ctx, s.side_a.player)
+                                .unwrap_or(s.side_a.free_inv_slots);
+                            let free_b = gui::count_empty_inv_slots(ctx, s.side_b.player)
+                                .unwrap_or(s.side_b.free_inv_slots);
+                            (a_on && b_on, free_a, free_b)
                         } else {
                             (false, 0, 0)
                         }
@@ -157,10 +161,12 @@ fn register_listeners(load: &mut Load<SafeTrade, Concurrent>) -> Result<()> {
         let _ = plugin.state.gui.on_drag(ev);
         Ok(())
     })?;
-    load.on::<event::InventoryClose>().handle(|plugin, ctx, ev| {
-        plugin.state.gui.on_close(&plugin.state, ctx, ev);
-        Ok(())
-    })?;
+    load.on::<event::InventoryClose>()
+        .skip_own()
+        .handle(|plugin, ctx, ev| {
+            plugin.state.gui.on_close(&plugin.state, ctx, ev);
+            Ok(())
+        })?;
     load.on::<event::PlayerChat>()
         .priority(Priority::HIGH)
         .ignore_cancelled()
@@ -244,16 +250,34 @@ fn register_listeners(load: &mut Load<SafeTrade, Concurrent>) -> Result<()> {
     })?;
     load.on::<event::PlayerLeave>().handle(|plugin, ctx, ev| {
         let player = ev.player();
-        plugin.state.gui.clear_player(player);
-        if let Some(refund) = plugin.state.engine.abort_player_trade(player, "player quit") {
-            let partner = if uuid_eq(refund.player_a, player) {
-                refund.player_b
-            } else {
-                refund.player_a
-            };
-            plugin.state.gui.clear_player(partner);
-            abi_support::menu::defer_close_menu(partner);
-            gui::deliver_refund(&plugin.state, ctx, &refund);
+        abort_and_refund_player(&plugin.state, ctx, player, "player quit");
+        Ok(())
+    })?;
+    load.on::<event::PlayerDeath>().handle(|plugin, ctx, ev| {
+        let player = ev.player();
+        abort_and_refund_player(&plugin.state, ctx, player, "player died");
+        Ok(())
+    })?;
+    load.on::<event::PlayerChangeWorld>().handle(|plugin, ctx, ev| {
+        let player = ev.player();
+        abort_and_refund_player(&plugin.state, ctx, player, "player changed world");
+        Ok(())
+    })?;
+    load.on::<event::PlayerMove>().handle(|plugin, ctx, ev| {
+        let player = ev.player();
+        if !plugin.state.engine.is_trading(player) {
+            return Ok(());
+        }
+        if !plugin.state.bundle.read().config.abort.move_abort {
+            return Ok(());
+        }
+        let from = ev.from().pos;
+        let to = ev.to().pos;
+        let dx = to.x - from.x;
+        let dy = to.y - from.y;
+        let dz = to.z - from.z;
+        if dx * dx + dy * dy + dz * dz > 0.04 {
+            abort_and_refund_player(&plugin.state, ctx, player, "player moved");
         }
         Ok(())
     })?;
@@ -276,4 +300,198 @@ fn register_listeners(load: &mut Load<SafeTrade, Concurrent>) -> Result<()> {
     Ok(())
 }
 
+fn abort_and_refund_player(state: &TradeState, ctx: &Ctx<'_>, player: Uuid, reason: &str) {
+    state.gui.clear_player(player);
+    if let Some(refund) = state.engine.abort_player_trade(player, reason) {
+        let partner = if uuid_eq(refund.player_a, player) {
+            refund.player_b
+        } else {
+            refund.player_a
+        };
+        state.gui.clear_player(partner);
+        abi_support::menu::defer_close_menu(player);
+        abi_support::menu::defer_close_menu(partner);
+        gui::deliver_refund(state, ctx, &refund);
+    }
+}
+
 soulshale_plugin::export_plugin!(concurrent SafeTrade);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::{ConfigBundle, CurrenciesConfig};
+    use crate::economy::{ChargeOutcome, CurrencyBackend, is_safe_player_name, normalize_int_amount};
+    use crate::engine::{OfferedItem, PlayerCheckCtx, TradeEngine, TradePhase};
+    use crate::error::TradeError;
+    use crate::gui::menu_slot_to_player_container_idx;
+    use std::collections::HashMap;
+    use std::sync::Mutex as StdMutex;
+
+    fn test_uuid(id: u64) -> Uuid {
+        Uuid { hi: 1, lo: id }
+    }
+
+    fn player_ctx(id: u64, name: &str, free_slots: usize) -> PlayerCheckCtx {
+        PlayerCheckCtx {
+            uuid: test_uuid(id),
+            name: name.to_owned(),
+            world: "world".to_owned(),
+            pos: (0.0, 64.0, 0.0),
+            gamemode: "SURVIVAL".to_owned(),
+            ip: None,
+            free_inv_slots: free_slots,
+        }
+    }
+
+    fn offered(mat: &str, count: u32) -> OfferedItem {
+        OfferedItem {
+            material: mat.to_owned(),
+            count,
+            custom_model_data: None,
+            display_name: String::new(),
+            snbt: format!("{{id:\"{mat}\",count:{count}b}}"),
+        }
+    }
+
+    #[derive(Debug)]
+    struct MockBank {
+        bal: StdMutex<HashMap<(u64, String), f64>>,
+        fail_deposit_once: StdMutex<Option<(u64, String)>>,
+    }
+
+    impl CurrencyBackend for MockBank {
+        fn has_balance(&self, player: Uuid, currency: &str, amount: f64) -> bool {
+            if !amount.is_finite() || amount < 0.0 {
+                return false;
+            }
+            let bal = self.bal.lock().unwrap();
+            bal.get(&(player.lo, currency.to_owned()))
+                .copied()
+                .unwrap_or(0.0)
+                >= amount
+        }
+
+        fn withdraw(&self, player: Uuid, _name: &str, currency: &str, amount: f64) -> ChargeOutcome {
+            let mut bal = self.bal.lock().unwrap();
+            let entry = bal.entry((player.lo, currency.to_owned())).or_insert(0.0);
+            if *entry < amount {
+                return ChargeOutcome::InsufficientFunds;
+            }
+            *entry -= amount;
+            ChargeOutcome::Ok
+        }
+
+        fn deposit(&self, player: Uuid, _name: &str, currency: &str, amount: f64) -> ChargeOutcome {
+            {
+                let mut f = self.fail_deposit_once.lock().unwrap();
+                if let Some((uid, ref cur)) = *f
+                    && uid == player.lo
+                    && cur == currency
+                {
+                    *f = None;
+                    return ChargeOutcome::Unavailable;
+                }
+            }
+            let mut bal = self.bal.lock().unwrap();
+            *bal.entry((player.lo, currency.to_owned())).or_insert(0.0) += amount;
+            ChargeOutcome::Ok
+        }
+    }
+
+    #[test]
+    fn menu_slot_mapping_matches_vanilla_chest_layout() {
+        assert_eq!(menu_slot_to_player_container_idx(0, 54), None);
+        assert_eq!(menu_slot_to_player_container_idx(53, 54), None);
+        assert_eq!(menu_slot_to_player_container_idx(54, 54), Some(9));
+        assert_eq!(menu_slot_to_player_container_idx(80, 54), Some(35));
+        assert_eq!(menu_slot_to_player_container_idx(81, 54), Some(0));
+        assert_eq!(menu_slot_to_player_container_idx(89, 54), Some(8));
+        assert_eq!(menu_slot_to_player_container_idx(90, 54), None);
+    }
+
+    #[test]
+    fn economy_helpers_enforce_symmetric_rounding_and_safe_names() {
+        assert_eq!(normalize_int_amount(10.9), Some(10));
+        assert_eq!(normalize_int_amount(1.0), Some(1));
+        assert_eq!(normalize_int_amount(0.5), None);
+        assert_eq!(normalize_int_amount(-5.0), None);
+        assert_eq!(normalize_int_amount(f64::NAN), None);
+        assert_eq!(normalize_int_amount(f64::INFINITY), None);
+        assert_eq!(normalize_int_amount(1e20), None);
+
+        assert!(is_safe_player_name("Alice_123"));
+        assert!(is_safe_player_name(".BedrockPlayer"));
+        assert!(!is_safe_player_name(""));
+        assert!(!is_safe_player_name("Alice; stop"));
+        assert!(!is_safe_player_name("Bob\n"));
+    }
+
+    fn test_bundle() -> ConfigBundle {
+        ConfigBundle::load_from_dir(std::path::Path::new("__nonexistent_safetrade_dir__"))
+            .unwrap()
+    }
+
+    #[test]
+    fn session_state_enforces_inv_full_and_anti_scam_reset() {
+        let dir = std::env::temp_dir().join("safetrade_lib_test_state");
+        let engine = TradeEngine::new(dir.join("toggled.yml"), dir.join("history.log"));
+        let bundle = test_bundle();
+        let a = player_ctx(1, "Alice", 0);
+        let b = player_ctx(2, "Bob", 1);
+        let session = engine.force_start(&bundle, &a, &b, 1_000).unwrap();
+
+        let err = engine.with_session_mut(a.uuid, |ts| {
+            ts.set_offer_item(a.uuid, 0, Some(offered("minecraft:diamond", 1)), true)?;
+            ts.set_offer_item(a.uuid, 1, Some(offered("minecraft:gold_ingot", 1)), true)?;
+            Ok(())
+        });
+        assert!(matches!(err, Err(TradeError::InventoryFull)));
+
+        engine
+            .with_session_mut(a.uuid, |ts| {
+                ts.toggle_ready(a.uuid, 1_000)?;
+                ts.toggle_ready(b.uuid, 1_000)?;
+                assert!(matches!(ts.phase, TradePhase::Countdown { .. }));
+                ts.set_offer_item(a.uuid, 0, None, false)?;
+                assert_eq!(ts.phase, TradePhase::Negotiating);
+                assert!(!ts.side_a.ready && !ts.side_b.ready);
+                Ok(())
+            })
+            .unwrap();
+        assert!(engine.abort_player_trade(test_uuid(session.side_a.player.lo), "done").is_some());
+    }
+
+    #[test]
+    fn commit_rolls_back_balances_when_deposit_fails() {
+        let dir = std::env::temp_dir().join("safetrade_lib_test_rollback");
+        let engine = TradeEngine::new(dir.join("toggled.yml"), dir.join("history.log"));
+        let bundle = test_bundle();
+        let a = player_ctx(10, "Alice", 5);
+        let b = player_ctx(20, "Bob", 5);
+        let session = engine.force_start(&bundle, &a, &b, 0).unwrap();
+
+        engine
+            .with_session_mut(a.uuid, |ts| {
+                ts.set_offer_currency(a.uuid, "Vault", 100.0)?;
+                ts.set_offer_currency(b.uuid, "Vault", 50.0)?;
+                Ok(())
+            })
+            .unwrap();
+
+        let mut start = HashMap::new();
+        start.insert((10u64, "Vault".to_owned()), 200.0);
+        start.insert((20u64, "Vault".to_owned()), 200.0);
+        let bank = MockBank {
+            bal: StdMutex::new(start),
+            fail_deposit_once: StdMutex::new(Some((20, "Vault".to_owned()))),
+        };
+        let outcome = engine
+            .commit_session(session.id, &CurrenciesConfig::default(), &bank, true, 5, 5)
+            .unwrap();
+        assert!(matches!(outcome, CompletionOutcome::RolledBack { .. }));
+        let final_bal = bank.bal.lock().unwrap();
+        assert_eq!(final_bal.get(&(10, "Vault".to_owned())).copied(), Some(200.0));
+        assert_eq!(final_bal.get(&(20, "Vault".to_owned())).copied(), Some(200.0));
+    }
+}

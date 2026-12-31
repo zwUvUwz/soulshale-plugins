@@ -413,13 +413,9 @@ pub fn register_all(engine: Arc<PermEngine>) {
             );
             if let Err(e2) =
                 soulshale_plugin::slots::permission_provider(move |player, node| {
-                    let usage = slot_engine.context_usage();
-                    let res = if usage.any_dynamic() {
-                        let ctx = live_player_contexts_filtered(player, None, usage);
-                        slot_engine.check_permission(player, node, &ctx)
-                    } else {
-                        slot_engine.check_permission(player, node, &EMPTY_CONTEXT)
-                    };
+                    let res = slot_engine.check_permission_with_live_ctx(player, node, |usage| {
+                        live_player_contexts_filtered(player, None, usage)
+                    });
                     match res {
                         Tristate::True => Permission::Allow,
                         Tristate::False => Permission::Deny,
@@ -450,14 +446,16 @@ pub fn register_all(engine: Arc<PermEngine>) {
         });
     }
 
-    // 4. `luckperms` placeholder expansion (`%luckperms_*%`)
-    let ph_engine = Arc::clone(&engine);
-    if let Err(e) = services::register_placeholders(
-        "luckperms",
-        ServicePriority::Highest,
-        move |player, params| resolve_placeholder(&ph_engine, player, params),
-    ) {
-        soulshale_plugin::warn!("permcore: failed to register luckperms placeholders: {e}");
+    // 4. `permcore` (canonical) & `luckperms` (legacy alias) placeholder expansions
+    for ns in ["permcore", "luckperms"] {
+        let ph_engine = Arc::clone(&engine);
+        if let Err(e) = services::register_placeholders(
+            ns,
+            ServicePriority::Highest,
+            move |player, params| resolve_placeholder(&ph_engine, player, params),
+        ) {
+            soulshale_plugin::warn!("permcore: failed to register {ns} placeholders: {e}");
+        }
     }
 }
 
@@ -465,7 +463,6 @@ pub fn register_all(engine: Arc<PermEngine>) {
 /// `default_val`: `0 = false`, `1 = true`, `2 = op`, `3 = not_op`.
 pub const OWN_PERMISSION_META: &[(&str, &str, &str, &str, u32)] = &[
     ("permcore.admin", "Toàn quyền quản trị PermCore", "Full PermCore admin access", "/pc", 2),
-    ("permcore.admin", "Quyền quản trị dự phòng tương thích LuckPerms", "Fallback LuckPerms-compatible admin permission", "/pc", 2),
     ("permcore.editor", "Mở phiên trình sửa web PermCore", "Open PermCore web editor session", "/pc editor", 2),
     ("permcore.verbose", "Bật/tắt luồng kiểm tra quyền trực tiếp", "Toggle live permission verbose checks", "/pc verbose", 2),
     ("permcore.tree", "Xuất cây quyền của toàn bộ plugin", "Export registered permission tree", "/pc tree", 2),
@@ -477,7 +474,9 @@ pub fn withdraw_all() {
     let _ = abi_support::service::withdraw::<PermCoreServiceV1>();
     let _ = abi_support::service::withdraw::<PermCoreMetaServiceV1>();
     let _ = services::unregister_groups();
-    let _ = services::unregister_placeholders("luckperms");
+    for ns in ["permcore", "luckperms"] {
+        let _ = services::unregister_placeholders(ns);
+    }
 }
 
 /// Registers the location-aware `slots::permissions_with_location` callback.
@@ -496,15 +495,11 @@ fn register_permission_with_location(engine: Arc<PermEngine>) -> soulshale_plugi
             let Ok(node_s) = (unsafe { read_str(node) }) else {
                 return status::INVALID_ARGUMENT;
             };
-            let usage = engine.context_usage();
-            let res = if usage.any_dynamic() {
+            let res = engine.check_permission_with_live_ctx(player, node_s, |usage| {
                 // SAFETY: `location` may be null outside a player command source.
                 let loc_opt = unsafe { location.as_ref() };
-                let ctx = live_player_contexts_filtered(player, loc_opt, usage);
-                engine.check_permission(player, node_s, &ctx)
-            } else {
-                engine.check_permission(player, node_s, &EMPTY_CONTEXT)
-            };
+                live_player_contexts_filtered(player, loc_opt, usage)
+            });
             // SAFETY: Null-checked inside `write_out`.
             unsafe { write_out(out, res.to_abi_code()) }
         })
@@ -517,6 +512,7 @@ fn register_permission_with_location(engine: Arc<PermEngine>) -> soulshale_plugi
     unsafe { soulshale_plugin::raw::slots::permissions_with_location(provide_loc, raw_ptr) }
 }
 
+#[allow(dead_code)]
 static EMPTY_CONTEXT: ContextSet = ContextSet(std::collections::BTreeMap::new());
 
 /// Resolves live contexts (`world`, `gamemode`, `dimension`) for an online player.

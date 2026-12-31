@@ -30,7 +30,7 @@ fn temp_db_path(label: &str) -> PathBuf {
 
 #[test]
 fn real_lab_config_and_db_readonly() {
-    let lab_dir = Path::new(r"test_fixtures/plugins/PlayerStats");
+    let lab_dir = Path::new(r"d:\MC\MC_Soulshale_Test\run\plugins\PlayerStats");
     let cfg_path = lab_dir.join("config.yml");
     let db_path = lab_dir.join("playerstats.db");
     if !cfg_path.is_file() || !db_path.is_file() {
@@ -62,14 +62,14 @@ fn real_lab_config_and_db_readonly() {
     assert!(!top[0].name.is_empty());
 
     let fdx_uuid = storage
-        .find_uuid_by_name("Alex")
+        .find_uuid_by_name("fdxminh")
         .expect("lookup uuid")
-        .expect("Alex exists");
+        .expect("FDxMinh exists");
     let fdx = storage
         .load_player(fdx_uuid)
         .expect("load player")
-        .expect("Alex row");
-    assert_eq!(fdx.name, "Alex");
+        .expect("FDxMinh row");
+    assert_eq!(fdx.name, "FDxMinh");
     assert!(!fdx.broken_blocks.is_empty() || !fdx.interactions.is_empty() || !fdx.picked_up_items.is_empty());
 
     drop(storage);

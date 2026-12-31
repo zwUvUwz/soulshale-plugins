@@ -45,6 +45,9 @@ pub struct PendingBlock {
     pub ready_at_tick: u64,
 }
 
+/// Hard maximum number of queued pending blocks across all explosions to bound memory/CPU.
+pub const MAX_PENDING_BLOCKS: usize = 8_192;
+
 /// Queue of exploded blocks sorted bottom-up (ascending `y`, then `x`, then `z`).
 #[derive(Debug, Default)]
 pub struct RegenQueue {
@@ -81,9 +84,11 @@ impl RegenQueue {
         period_ticks: u64,
         blocks_per_tick: usize,
     ) {
-        if blocks.is_empty() {
+        if blocks.is_empty() || self.items.len() >= MAX_PENDING_BLOCKS {
             return;
         }
+        let room = MAX_PENDING_BLOCKS - self.items.len();
+        blocks.truncate(room);
 
         blocks.sort_by(|(a, _), (b, _)| cmp_bottom_up(*a, *b));
 
@@ -169,4 +174,43 @@ pub fn cmp_bottom_up(a: BlockPos, b: BlockPos) -> Ordering {
     a.y.cmp(&b.y)
         .then_with(|| a.x.cmp(&b.x))
         .then_with(|| a.z.cmp(&b.z))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn enqueue_explosion_enforces_max_pending_blocks() {
+        let mut q = RegenQueue::new();
+        let w = WorldHandle {
+            index: 1,
+            generation: 1,
+        };
+        let state = BlockState::default();
+        let blocks: Vec<(BlockPos, BlockState)> = (0..(MAX_PENDING_BLOCKS + 50))
+            .map(|i| {
+                (
+                    BlockPos {
+                        x: i as i32,
+                        y: 64,
+                        z: 0,
+                    },
+                    state,
+                )
+            })
+            .collect();
+        q.enqueue_explosion(w, blocks, 0, 10, 1, 5);
+        assert_eq!(q.len(), MAX_PENDING_BLOCKS);
+        // Further explosions are ignored while at capacity.
+        q.enqueue_explosion(
+            w,
+            vec![(BlockPos { x: 0, y: 70, z: 0 }, state)],
+            0,
+            10,
+            1,
+            5,
+        );
+        assert_eq!(q.len(), MAX_PENDING_BLOCKS);
+    }
 }

@@ -58,7 +58,7 @@ pub fn register_perm_meta() {
     reg(PERM_ADMIN, "Quản trị tài khoản và tải lại AuthGate", "Administer accounts and reload AuthGate", "/ag", 2);
 }
 
-/// Registers all command trees (`/sparklogin`, `/ag`, `/authgate`, `/changepassword`, `/accounts`, and legacy `/login`/`/register` fallback for Bedrock / pre-1.21.6 clients).
+/// Registers all command trees (`/ag`, `/authgate`, `/changepassword`, `/accounts`, and legacy `/login`/`/register` fallback for Bedrock / pre-1.21.6 clients).
 pub fn register_commands(load: &mut Load<AuthGate, soulshale_plugin::Concurrent>) -> Result<()> {
     type Cmd = Command<AuthGate, soulshale_plugin::Concurrent>;
 
@@ -130,7 +130,7 @@ pub fn register_commands(load: &mut Load<AuthGate, soulshale_plugin::Concurrent>
             ),
     )?;
 
-    for admin_alias in ["sparklogin", "ag", "authgate"] {
+    for admin_alias in ["ag", "authgate"] {
         load.command(
             Cmd::literal(admin_alias)
                 .requires(PERM_ADMIN)
@@ -242,7 +242,9 @@ pub fn execute_login(
     if sessions.is_authenticated(uuid) {
         return Err(AuthGateError::AlreadyAuthenticated);
     }
-    if sessions.is_in_cooldown(uuid, config.security.brute_force_delay_ms, now_ms) {
+    if sessions.is_in_cooldown(uuid, config.security.brute_force_delay_ms, now_ms)
+        || sessions.is_pair_in_cooldown(ip, username, config.security.brute_force_delay_ms, now_ms)
+    {
         return Err(AuthGateError::BruteForceCooldown);
     }
     let account = storage
@@ -259,7 +261,8 @@ pub fn execute_login(
     if !valid {
         let (attempts, exceeded) =
             sessions.record_failed_attempt(uuid, config.security.max_login_attempts, now_ms);
-        if exceeded {
+        let pair_attempts = sessions.record_pair_failure(ip, username, now_ms);
+        if exceeded || pair_attempts >= config.security.max_login_attempts {
             sessions.remove(uuid);
             return Ok(LoginOutcome::KickTooManyAttempts);
         }
@@ -268,6 +271,7 @@ pub fn execute_login(
             max_attempts: config.security.max_login_attempts,
         });
     }
+    sessions.clear_pair_failures(ip, username);
 
     let session_token = config
         .session
@@ -374,9 +378,19 @@ pub fn execute_change_password(
     let Some(account) = storage.get_by_uuid(uuid)? else {
         return Err(AuthGateError::AccountNotFound(uuid.hyphenated().to_string()));
     };
+    let now_ms = crate::session::now_epoch_ms();
+    let ip = sessions
+        .get(uuid)
+        .map(|s| s.ip)
+        .unwrap_or_else(|| "unknown".to_owned());
+    if sessions.is_pair_in_cooldown(&ip, &account.username, config.security.brute_force_delay_ms, now_ms) {
+        return Err(AuthGateError::BruteForceCooldown);
+    }
     if !verify_password(old_password, &account.password_hash)? {
+        sessions.record_pair_failure(&ip, &account.username, now_ms);
         return Err(AuthGateError::InvalidPassword);
     }
+    sessions.clear_pair_failures(&ip, &account.username);
 
     let (new_hash, hash_type) = hash_password(
         new_password,

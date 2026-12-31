@@ -1,8 +1,9 @@
 //! Lightweight MiniMessage -> legacy `§` formatting helper and stat attribute applicator.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, OnceLock};
 
+use parking_lot::Mutex;
 use soulshale_plugin::abi::entities::attribute_op;
 use soulshale_plugin::prelude::*;
 
@@ -23,16 +24,16 @@ pub fn schedule_apply_player_attributes(engine: Arc<StatsEngine>, player_uuid: U
 /// Namespaced modifier ID prefix used for all `mcmmo-stats` attribute modifiers.
 pub const MODIFIER_PREFIX: &str = "mcmmostats:";
 
-fn active_modifiers() -> &'static Mutex<HashMap<Uuid, HashSet<(String, String)>>> {
-    static MAP: OnceLock<Mutex<HashMap<Uuid, HashSet<(String, String)>>>> = OnceLock::new();
+type ModifierMap = HashMap<Uuid, HashSet<(String, String)>>;
+
+fn active_modifiers() -> &'static Mutex<ModifierMap> {
+    static MAP: OnceLock<Mutex<ModifierMap>> = OnceLock::new();
     MAP.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
 /// Drops tracked attribute modifier state when a player leaves the server.
 pub fn clear_player_modifiers(player_uuid: Uuid) {
-    if let Ok(mut map) = active_modifiers().lock() {
-        map.remove(&player_uuid);
-    }
+    active_modifiers().lock().remove(&player_uuid);
 }
 
 /// Strips simple MiniMessage tags (`<...>`) and converts basic named colors to legacy `§` codes
@@ -142,11 +143,19 @@ pub fn to_text(raw: &str) -> Text {
 /// `attack_speed`, `armor`, `armor_toughness`, `movement_speed`, `luck`) to an online player.
 /// Only removes a modifier when this plugin previously attached it, avoiding noisy
 /// `entities::remove_modifier: not found` warnings on fresh joins.
+/// Never holds `active_modifiers()` lock across host ABI calls to prevent re-entrancy deadlocks.
 pub fn apply_player_attributes(ctx: &Ctx<'_>, engine: &StatsEngine, player_uuid: Uuid) {
     let bundle = engine.bundle();
     let skills = engine.read_skill_levels(player_uuid);
     let pm = ctx.player(player_uuid);
-    let mut guard = active_modifiers().lock().ok();
+
+    // Snapshot & remove locally tracked entries before touching host ABI.
+    let prev_active: HashSet<(String, String)> = active_modifiers()
+        .lock()
+        .remove(&player_uuid)
+        .unwrap_or_default();
+
+    let mut next_active: HashSet<(String, String)> = HashSet::new();
 
     for def in &bundle.stats {
         let Some(attr_name) = def.minecraft_attribute_key() else {
@@ -158,11 +167,7 @@ pub fn apply_player_attributes(ctx: &Ctx<'_>, engine: &StatsEngine, player_uuid:
         let modifier_id = format!("{MODIFIER_PREFIX}{}", def.id.to_ascii_lowercase());
         let entry = (attr_name.to_owned(), modifier_id.clone());
 
-        let was_active = guard
-            .as_deref_mut()
-            .and_then(|m| m.get_mut(&player_uuid))
-            .is_some_and(|set| set.remove(&entry));
-        if was_active {
+        if prev_active.contains(&entry) {
             let _ = pm.remove_modifier(attr_key, &modifier_id);
         }
 
@@ -178,9 +183,12 @@ pub fn apply_player_attributes(ctx: &Ctx<'_>, engine: &StatsEngine, player_uuid:
         if pm
             .add_modifier(attr_key, &modifier_id, bd.total_bonus, attribute_op::ADD_VALUE)
             .is_ok()
-            && let Some(map) = guard.as_deref_mut()
         {
-            map.entry(player_uuid).or_default().insert(entry);
+            next_active.insert(entry);
         }
+    }
+
+    if !next_active.is_empty() {
+        active_modifiers().lock().insert(player_uuid, next_active);
     }
 }

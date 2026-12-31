@@ -1,7 +1,7 @@
 id = "skinbridge"
 name = "SkinBridge"
 version = "0.1.0"
-description = "1:1 native Rust skin fetching, caching, and application plugin (replaces SkinsRestorer)."
+description = "Native Rust skin management plugin for Soulshale (/skin, /skins, /skull, /skinbridge) with SQLite WAL cache and optional legacy importer."
 api = "1.3"
 library = "skinbridge"
 threading = "concurrent"

@@ -23,12 +23,15 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
-use parking_lot::RwLock;
+use parking_lot::{Mutex, RwLock};
 use soulshale_plugin::prelude::*;
+use soulshale_plugin::scheduler::TaskId;
+use soulshale_plugin::view::TabEntry;
+use soulshale_plugin::BlockState;
 
-use crate::commands::{PERM_SEETHROUGH, PendingEntityAction, PendingEntityQueue};
+use crate::commands::{PendingEntityAction, PendingEntityQueue};
 use crate::config::{MorphConfig, UserPreferences};
-use crate::disguise::DisguiseRegistry;
+use crate::disguise::{DisguiseCategory, DisguiseRegistry, DisguiseSpec};
 use crate::service::MorphServiceState;
 
 /// Plugin identifier matching `plugin.toml`.
@@ -40,20 +43,21 @@ pub struct MorphDisguise {
     data_dir: PathBuf,
     storage_dir: RwLock<PathBuf>,
     preferences_path: RwLock<PathBuf>,
-    config: Arc<RwLock<MorphConfig>>,
+    config: Arc<RwLock<Arc<MorphConfig>>>,
     /// Lock-free disguise registry.
     pub registry: Arc<DisguiseRegistry>,
     /// Per-player pending `/disguiseentity` / `/undisguiseentity` click queue.
     pub pending_entities: Arc<PendingEntityQueue>,
     /// Number of successfully hooked outbound packet channels.
     pub hooked_packets: usize,
+    sweep_task: Mutex<Option<TaskId>>,
     load_warnings: Vec<String>,
 }
 
 impl MorphDisguise {
-    /// Returns a cloned snapshot of the active [`MorphConfig`].
-    pub fn config(&self) -> MorphConfig {
-        self.config.read().clone()
+    /// Returns a cheap `Arc` snapshot of the active [`MorphConfig`].
+    pub fn config(&self) -> Arc<MorphConfig> {
+        Arc::clone(&self.config.read())
     }
 
     /// Returns a printable display path for the active storage directory.
@@ -74,7 +78,7 @@ impl MorphDisguise {
             &loaded.config.preferences.selfdisguise,
             &loaded.config.preferences.notifybar,
         );
-        *self.config.write() = loaded.config;
+        *self.config.write() = Arc::new(loaded.config);
         loaded.warnings
     }
 
@@ -101,9 +105,151 @@ impl MorphDisguise {
             })
     }
 
-    fn player_has_seethrough(player: Uuid) -> bool {
-        let p = Player::new(player);
-        p.has_permission(PERM_SEETHROUGH).unwrap_or(false)
+    fn player_has_seethrough(cfg: &MorphConfig, player: Uuid) -> bool {
+        let perm = cfg.runtime.name_tag.seethrough_permission.trim();
+        if perm.is_empty() {
+            return false;
+        }
+        Player::new(player).has_permission(perm).unwrap_or(false)
+    }
+
+    /// Optional runtime bridge to `nametagdisplay.v1` (e.g. `tablistpro`).
+    /// - When `use_name_tag_display_service` is `true`, calls `set_hidden(target, hidden)`.
+    /// - When `refresh_name_tag_service_on_change` is `true`, calls `refresh_player(target)` so
+    ///   per-viewer nametag visibility updates immediately instead of waiting for the next tick.
+    pub(crate) fn notify_nametag_service(cfg: &MorphConfig, target: Uuid, disguised: bool) {
+        if !cfg.runtime.name_tag.use_name_tag_display_service
+            && !cfg.runtime.name_tag.refresh_name_tag_service_on_change
+        {
+            return;
+        }
+        #[repr(C)]
+        struct NameTagDisplayTableV1 {
+            header: abi_support::service::ServiceHeader,
+            set_hidden: extern "C" fn(player: Uuid, hidden: soulshale_abi::Bool) -> soulshale_abi::Status,
+            is_hidden: extern "C" fn(player: Uuid, out_hidden: *mut soulshale_abi::Bool) -> soulshale_abi::Status,
+            refresh_player: extern "C" fn(player: Uuid) -> soulshale_abi::Status,
+        }
+        // SAFETY: Leading fields match `nametagdisplay.v1` (`ServiceHeader` at offset 0 + `set_hidden`/`is_hidden`/`refresh_player`).
+        unsafe impl abi_support::service::ServiceTable for NameTagDisplayTableV1 {
+            const NAME: &'static str = "nametagdisplay.v1";
+            const VERSION: u32 = 1;
+            fn header(&self) -> &abi_support::service::ServiceHeader {
+                &self.header
+            }
+        }
+        let Ok(Some(table)) = abi_support::service::find::<NameTagDisplayTableV1>() else {
+            return;
+        };
+        if cfg.runtime.name_tag.use_name_tag_display_service {
+            let hide = disguised && cfg.runtime.name_tag.hide_when_disguised;
+            let _ = (table.set_hidden)(target, soulshale_abi::Bool::from(hide));
+        }
+        if cfg.runtime.name_tag.refresh_name_tag_service_on_change {
+            let _ = (table.refresh_player)(target);
+        }
+    }
+
+    /// Cleans up any synthetic player-disguise tab entry from the previous disguise.
+    pub(crate) fn cleanup_tab_entry(old: Option<&DisguiseSpec>) {
+        if let Some(prev) = old
+            && prev.category == DisguiseCategory::Player
+        {
+            let _ = TabEntry::remove_everywhere(prev.disguise_uuid);
+        }
+    }
+
+    /// Ensures viewers know about a `PlayerDisguise`'s synthetic UUID so the client does not
+    /// silently drop `add_entity(minecraft:player, uuid=disguise_uuid)`.
+    pub(crate) fn ensure_player_disguise_tab_entry(cfg: &MorphConfig, spec: &DisguiseSpec) {
+        if spec.category != DisguiseCategory::Player || !cfg.main.unique_player_uuid {
+            return;
+        }
+        let Some(name) = spec.player_name.as_deref() else {
+            return;
+        };
+        let short_name: String = name.chars().take(16).collect();
+        let entry = TabEntry::new(spec.disguise_uuid, &short_name).listed(false);
+        if let Err(err) = entry.show_everyone() {
+            soulshale_plugin::debug!("{PLUGIN_ID}: tab_entry failed for {short_name}: {err}");
+        }
+    }
+
+    /// Forces online viewers (other than `target`) to despawn and respawn `target` so the
+    /// `add_entity` / `set_entity_data` / `set_equipment` packet hooks re-run immediately.
+    /// Refreshes each viewer's cached `seethrough` permission first so runtime `op`/`deop` applies.
+    pub(crate) fn resync_entity_for_viewers(&self, target: Uuid) {
+        let cfg = self.config();
+        Self::resync_entity_for_viewers_static(&self.registry, &cfg, target);
+    }
+
+    pub(crate) fn resync_entity_for_viewers_static(
+        registry: &Arc<DisguiseRegistry>,
+        cfg: &MorphConfig,
+        target: Uuid,
+    ) {
+        let Ok(online) = Player::online() else {
+            return;
+        };
+        for viewer in online {
+            let viewer_uuid = viewer.uuid();
+            if viewer_uuid.to_u128() == target.to_u128() {
+                continue;
+            }
+            registry
+                .set_seethrough(viewer_uuid, Self::player_has_seethrough(cfg, viewer_uuid));
+            if let Err(err) = scheduler::run_on(Owner::of_entity(viewer_uuid), 0, move |ctx| {
+                if let Err(e) = PlayerView::of(viewer_uuid).hide_entity(ctx, target) {
+                    soulshale_plugin::warn!("{PLUGIN_ID}: hide_entity failed: {e}");
+                }
+                Ok(())
+            }) {
+                soulshale_plugin::warn!("{PLUGIN_ID}: schedule hide failed: {err}");
+            }
+            if let Err(err) = scheduler::run_on(Owner::of_entity(viewer_uuid), 2, move |ctx| {
+                if let Err(e) = PlayerView::of(viewer_uuid).show_entity(ctx, target) {
+                    soulshale_plugin::warn!("{PLUGIN_ID}: show_entity failed: {e}");
+                }
+                Ok(())
+            }) {
+                soulshale_plugin::warn!("{PLUGIN_ID}: schedule show failed: {err}");
+            }
+        }
+    }
+
+    /// Applies a disguise with dynamic block-state resolution, tab-entry lifecycle, and viewer respawn.
+    pub(crate) fn apply_disguise_live(
+        &self,
+        target: Uuid,
+        entity_id: Option<i32>,
+        mut spec: DisguiseSpec,
+    ) {
+        let cfg = self.config();
+        if spec.short_name == "falling_block"
+            && spec.options.block_state_id.is_none()
+            && let Some(ref block_key) = spec.options.block_state
+            && let Ok(bs) = BlockState::parse(block_key)
+            && let Ok(state_id) = i32::try_from(bs.0)
+        {
+            spec.options.block_state_id = Some(state_id);
+        }
+        let old = self.registry.set_disguise(target, entity_id, spec.clone());
+        Self::cleanup_tab_entry(old.as_ref());
+        Self::ensure_player_disguise_tab_entry(&cfg, &spec);
+        Self::notify_nametag_service(&cfg, target, true);
+        self.resync_entity_for_viewers(target);
+    }
+
+    /// Removes a disguise with tab-entry cleanup and immediate viewer respawn.
+    pub(crate) fn remove_disguise_live(&self, target: Uuid) -> Option<DisguiseSpec> {
+        let cfg = self.config();
+        let removed = self.registry.remove_disguise(target);
+        if removed.is_some() {
+            Self::cleanup_tab_entry(removed.as_ref());
+            Self::notify_nametag_service(&cfg, target, false);
+            self.resync_entity_for_viewers(target);
+        }
+        removed
     }
 }
 
@@ -122,7 +268,7 @@ impl ConcurrentPlugin for MorphDisguise {
             &loaded.config.preferences.notifybar,
         );
 
-        let config_arc = Arc::new(RwLock::new(loaded.config));
+        let config_arc = Arc::new(RwLock::new(Arc::new(loaded.config)));
         let pending_entities = Arc::new(PendingEntityQueue::new());
 
         commands::register_permissions(load)?;
@@ -132,10 +278,17 @@ impl ConcurrentPlugin for MorphDisguise {
         let hooked_packets =
             packet_hook::register_packet_hooks(Arc::clone(&registry), Arc::clone(&config_arc))?;
 
+        let reg_cb = Arc::clone(&registry);
+        let cfg_cb = Arc::clone(&config_arc);
         service::set_global_state(Arc::new(MorphServiceState {
             registry: Arc::clone(&registry),
             config: Arc::clone(&config_arc),
-            on_mutate: None,
+            on_mutate: Some(Arc::new(move |target| {
+                let cfg_snap = Arc::clone(&cfg_cb.read());
+                let disguised = reg_cb.is_disguised(target);
+                Self::notify_nametag_service(&cfg_snap, target, disguised);
+                Self::resync_entity_for_viewers_static(&reg_cb, &cfg_snap, target);
+            })),
         }));
         service::provide()?;
 
@@ -147,6 +300,7 @@ impl ConcurrentPlugin for MorphDisguise {
             registry,
             pending_entities,
             hooked_packets,
+            sweep_task: Mutex::new(None),
             load_warnings: loaded.warnings,
         })
     }
@@ -165,25 +319,39 @@ impl ConcurrentPlugin for MorphDisguise {
 
         // Periodic sweep for `setExpires` disguises every 5 seconds (100 ticks).
         let reg = Arc::clone(&self.registry);
-        let _ = scheduler::every(Owner::Background, 100, 100, move |_| {
-            let _ = reg.purge_expired(Instant::now());
+        let cfg_sweep = Arc::clone(&self.config);
+        if let Ok(task_id) = scheduler::every(Owner::Background, 100, 100, move |_| {
+            let expired = reg.purge_expired(Instant::now());
+            if !expired.is_empty() {
+                let cfg_snap = Arc::clone(&cfg_sweep.read());
+                for expired_uuid in expired {
+                    Self::notify_nametag_service(&cfg_snap, expired_uuid, false);
+                    Self::resync_entity_for_viewers_static(&reg, &cfg_snap, expired_uuid);
+                }
+            }
             Ok(())
-        });
+        }) {
+            *self.sweep_task.lock() = Some(task_id);
+        }
 
         soulshale_plugin::info!(
-            "{PLUGIN_ID} v{} enabled (dir={}, presets={}, translations={}, sound_groups={}, packet_hooks={}, service={})",
+            "{PLUGIN_ID} v{} enabled (dir={}, presets={}, translations={}, sound_groups={}, packet_hooks={}, hide_nametag={}, service={})",
             env!("CARGO_PKG_VERSION"),
             self.storage_dir_display(),
             self.registry.presets().len(),
             self.config().translations.len(),
             self.config().sounds.groups.len(),
             self.hooked_packets,
+            self.config().runtime.name_tag.hide_when_disguised,
             service::SERVICE_MORPHDISGUISE_V1,
         );
         Ok(())
     }
 
     fn disable(&self, _ctx: &Ctx<'_>) -> Result<()> {
+        if let Some(task_id) = self.sweep_task.lock().take() {
+            let _ = task_id.cancel();
+        }
         if self.config().commands.save_user_preferences {
             self.persist_preferences();
         }
@@ -204,7 +372,8 @@ fn register_lifecycle_events(
         .handle(|plugin, ctx, e| {
             let uuid = e.player();
             let net_id = MorphDisguise::resolve_network_id(ctx, uuid);
-            let seethrough = MorphDisguise::player_has_seethrough(uuid);
+            let cfg = plugin.config();
+            let seethrough = MorphDisguise::player_has_seethrough(&cfg, uuid);
             plugin
                 .registry
                 .register_player(uuid, e.name(), net_id, seethrough);
@@ -217,7 +386,8 @@ fn register_lifecycle_events(
         .handle(|plugin, _ctx, e| {
             let uuid = e.player();
             plugin.pending_entities.remove(uuid);
-            plugin.registry.unregister_player(uuid);
+            let removed = plugin.registry.unregister_player(uuid);
+            MorphDisguise::cleanup_tab_entry(removed.as_ref());
             Ok(())
         })?;
 
@@ -225,7 +395,15 @@ fn register_lifecycle_events(
     load.on::<event::PlayerDeath>()
         .priority(Priority::MONITOR)
         .handle(|plugin, _ctx, e| {
-            plugin.registry.remove_disguise(e.player());
+            let _ = plugin.remove_disguise_live(e.player());
+            Ok(())
+        })?;
+
+    // 3b. EntityDeath: clear disguise & entity_id mapping for dead non-player entities.
+    load.on::<event::EntityDeath>()
+        .priority(Priority::MONITOR)
+        .handle(|plugin, _ctx, e| {
+            plugin.registry.remove_entity(e.entity());
             Ok(())
         })?;
 
@@ -256,13 +434,13 @@ fn register_lifecycle_events(
                 PendingEntityAction::Disguise(spec) => {
                     let label = spec.display_label();
                     let net_id = MorphDisguise::resolve_network_id(ctx, target);
-                    plugin.registry.set_disguise(target, net_id, *spec);
+                    plugin.apply_disguise_live(target, net_id, *spec);
                     let _ = Player::new(player).send(Text::mini(&format!(
                         "<green>Entity disguised as <gold>{label}</gold>.</green>"
                     )));
                 }
                 PendingEntityAction::Undisguise => {
-                    if plugin.registry.remove_disguise(target).is_some() {
+                    if plugin.remove_disguise_live(target).is_some() {
                         let _ = Player::new(player)
                             .send(Text::mini("<green>Entity undisguised.</green>"));
                     } else {
@@ -591,6 +769,128 @@ mod tests {
             other => panic!("expected Rewrite, got {other:?}"),
         }
 
+        // Baby flag writes DATA_BABY_ID (index 16, boolean) and strips colliding player byte index 16.
+        let baby_spec = parse_disguise_spec(
+            "zombie setBaby",
+            &BTreeMap::new(),
+            ParseBounds::default(),
+            true,
+            target,
+        )
+        .expect("baby zombie spec");
+        let player_meta_pkt = Compound::new().with("entity_id", 77i32).with(
+            "items",
+            Nbt::List(vec![
+                Nbt::Compound(
+                    Compound::new()
+                        .with("index", 9i16)
+                        .with("type", "float")
+                        .with("value", 20.0f32),
+                ),
+                Nbt::Compound(
+                    Compound::new()
+                        .with("index", 16i16)
+                        .with("type", "byte")
+                        .with("value", 127i8),
+                ),
+            ]),
+        );
+        match rewrite_entity_data(&reg, &cfg, viewer, target, &baby_spec, &player_meta_pkt) {
+            PacketAction::Rewrite(out) => {
+                let items = out.get("items").and_then(Nbt::as_list).expect("items");
+                assert!(items.iter().any(|n| n.as_compound().and_then(|c| c.get("index")).and_then(Nbt::as_i64) == Some(9)));
+                let idx16 = items
+                    .iter()
+                    .filter_map(Nbt::as_compound)
+                    .find(|c| c.get("index").and_then(Nbt::as_i64) == Some(16))
+                    .expect("index 16 baby flag");
+                assert_eq!(idx16.get("type").and_then(Nbt::as_str), Some("boolean"));
+                assert_eq!(idx16.get("value").and_then(Nbt::as_i64), Some(1));
+            }
+            other => panic!("expected baby Rewrite, got {other:?}"),
+        }
+
+        // Misc disguises (falling_block) strip living/player indices >= 8.
+        let block_spec = parse_disguise_spec(
+            "falling_block diamond_block",
+            &BTreeMap::new(),
+            ParseBounds::default(),
+            true,
+            target,
+        )
+        .expect("falling_block spec");
+        match rewrite_entity_data(&reg, &cfg, viewer, target, &block_spec, &player_meta_pkt) {
+            PacketAction::Rewrite(out) => {
+                let items = out.get("items").and_then(Nbt::as_list).expect("items");
+                // Only suppressed custom_name_visible (index 3 = false) remains; indices >= 8 are stripped.
+                assert!(!items.iter().any(|n| n.as_compound().and_then(|c| c.get("index")).and_then(Nbt::as_i64).is_some_and(|i| i >= 8)));
+                let idx3 = items
+                    .iter()
+                    .filter_map(Nbt::as_compound)
+                    .find(|c| c.get("index").and_then(Nbt::as_i64) == Some(3))
+                    .expect("index 3 custom_name_visible suppressed");
+                assert_eq!(idx3.get("value").and_then(Nbt::as_i64), Some(0));
+            }
+            other => panic!("expected misc strip Rewrite, got {other:?}"),
+        }
+
+        // Per-disguise `showName` flag overrides default `HideWhenDisguised: true`.
+        let show_name_spec = parse_disguise_spec(
+            "cow showName",
+            &BTreeMap::new(),
+            ParseBounds::default(),
+            true,
+            target,
+        )
+        .expect("cow showName");
+        assert_eq!(show_name_spec.options.hide_name, Some(false));
+        assert!(!packet_hook::should_hide_nametag_for_viewer(
+            &reg, &cfg, viewer, target, &show_name_spec
+        ));
+
+        // Passenger nametag stripping: strips configured `minecraft:text_display`, keeps `minecraft:boat`.
+        reg.record_entity_type(9001, "minecraft:text_display", 1024);
+        reg.record_entity_type(9002, "minecraft:boat", 1024);
+        let pass_pkt = Compound::new()
+            .with("vehicle", 77i32)
+            .with("passengers", Nbt::IntArray(vec![9001, 9002]));
+        match packet_hook::rewrite_set_passengers(&reg, &cfg, viewer, target, &block_spec, &pass_pkt) {
+            PacketAction::Rewrite(out) => match out.get("passengers") {
+                Some(Nbt::IntArray(arr)) => assert_eq!(arr.as_slice(), &[9002]),
+                other => panic!("expected IntArray([9002]), got {other:?}"),
+            },
+            other => panic!("expected passenger Rewrite, got {other:?}"),
+        }
+        // Staff with seethrough still receives passenger nameplate entities.
+        assert_eq!(
+            packet_hook::rewrite_set_passengers(&reg, &cfg, staff, target, &block_spec, &pass_pkt),
+            PacketAction::Allow
+        );
+
+        // `set_player_team` Add (method 0) caches members and patches `nametag_visibility` 0 -> 1.
+        let mut team_body = Vec::new();
+        team_body.push(0x66); // fake packet id varint
+        let team_name = b"t_alpha";
+        team_body.push(team_name.len() as u8);
+        team_body.extend_from_slice(team_name);
+        team_body.push(0); // method = Add
+        team_body.extend_from_slice(&[8, 0, 0]); // display_name = "" (TAG_String)
+        team_body.extend_from_slice(&[8, 0, 0]); // prefix = ""
+        team_body.extend_from_slice(&[8, 0, 0]); // suffix = ""
+        let vis_idx = team_body.len();
+        team_body.push(0); // nametag_visibility = Always (0)
+        team_body.push(0); // collision_rule = Always (0)
+        team_body.push(0); // has_color = false
+        team_body.push(0); // options = 0
+        team_body.push(1); // 1 member
+        let member = b"Target";
+        team_body.push(member.len() as u8);
+        team_body.extend_from_slice(member);
+        let rewritten = packet_hook::rewrite_set_player_team_body(&reg, &cfg, viewer, false, &team_body)
+            .expect("expected team visibility rewrite");
+        assert_eq!(rewritten[vis_idx], 1); // Never (1)
+        assert!(packet_hook::rewrite_set_player_team_body(&reg, &cfg, staff, false, &team_body).is_none());
+
         let equip_pkt = Compound::new().with("entity_id", 77i32).with(
             "slots",
             Nbt::List(vec![
@@ -653,7 +953,7 @@ mod tests {
         assert_eq!(offset_of!(MorphDisguiseServiceV1, header), 0);
 
         let reg = Arc::new(DisguiseRegistry::new(true));
-        let cfg = Arc::new(RwLock::new(MorphConfig::default()));
+        let cfg = Arc::new(RwLock::new(Arc::new(MorphConfig::default())));
         let mutations = Arc::new(AtomicUsize::new(0));
         let m_cb = Arc::clone(&mutations);
         set_global_state(Arc::new(MorphServiceState {

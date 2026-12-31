@@ -566,4 +566,40 @@ mod tests {
         handle.shutdown();
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn revision_persists_across_reopen_and_blocks_traversal() {
+        let dir = std::env::temp_dir().join(format!("permcore_sec_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let rev_before = {
+            let engine = PermEngine::open(&dir).unwrap();
+            engine.create_group("vip", &Actor::console()).unwrap();
+            engine
+                .set_node(
+                    HolderKind::Group,
+                    "vip",
+                    Node::new("test.perm", true),
+                    &Actor::console(),
+                )
+                .unwrap();
+            assert!(engine.export_to("../escape.json", "test").is_err());
+            assert!(
+                engine
+                    .import_from("../escape.json", true, &Actor::console())
+                    .is_err()
+            );
+            engine.revision()
+        };
+
+        let reopened = PermEngine::open(&dir).unwrap();
+        assert!(
+            reopened.revision() >= rev_before,
+            "revision regressed on restart: {} < {}",
+            reopened.revision(),
+            rev_before
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

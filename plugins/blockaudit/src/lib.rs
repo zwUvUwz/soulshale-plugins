@@ -272,9 +272,15 @@ impl ConcurrentPlugin for BlockAudit {
     }
 
     fn disable(&self, _ctx: &Ctx<'_>) -> Result<()> {
+        self.rollback.cancel_all();
         let flushed = self.consumer.shutdown();
         let _ = service::withdraw();
         service::clear_global_state();
+        self.inspectors.clear();
+        self.has_inspectors.store(false, Ordering::Relaxed);
+        self.inspect_debounce.clear();
+        self.open_containers.clear();
+        self.pagination.clear();
         soulshale_plugin::info!("{PLUGIN_ID}: cleanly flushed {flushed} remaining audit records.");
         Ok(())
     }

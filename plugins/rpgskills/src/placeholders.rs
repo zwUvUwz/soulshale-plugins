@@ -20,21 +20,30 @@ use soulshale_plugin::services::{self, ServicePriority};
 use crate::engine::RpgEngine;
 use crate::skills::SkillType;
 
-/// Placeholder namespace matching `mcMMO` (`%mcmmo_<params>%`).
-pub const PLACEHOLDER_NAMESPACE: &str = "mcmmo";
+/// Canonical placeholder namespace (`%rpgskills_<params>%`).
+pub const PLACEHOLDER_NAMESPACE: &str = "rpgskills";
+/// All placeholder namespaces (`rpgskills` canonical + `mcmmo` legacy alias).
+pub const PLACEHOLDER_NAMESPACES: [&str; 2] = ["rpgskills", "mcmmo"];
 
-/// Registers `%mcmmo_*%` placeholders.
+/// Registers `%rpgskills_*%` and `%mcmmo_*%` placeholders.
 pub fn register(engine: Arc<RpgEngine>) -> Result<()> {
-    services::register_placeholders(
-        PLACEHOLDER_NAMESPACE,
-        ServicePriority::Normal,
-        move |player, params| resolve_placeholder(&engine, player, params),
-    )
+    for ns in PLACEHOLDER_NAMESPACES {
+        let eng = Arc::clone(&engine);
+        services::register_placeholders(
+            ns,
+            ServicePriority::Normal,
+            move |player, params| resolve_placeholder(&eng, player, params),
+        )?;
+    }
+    Ok(())
 }
 
-/// Unregisters `%mcmmo_*%` placeholders on disable.
+/// Unregisters all `rpgskills` placeholder namespaces on disable.
 pub fn unregister() -> Result<()> {
-    services::unregister_placeholders(PLACEHOLDER_NAMESPACE)
+    for ns in PLACEHOLDER_NAMESPACES {
+        let _ = services::unregister_placeholders(ns);
+    }
+    Ok(())
 }
 
 /// Pure placeholder resolution logic for `%mcmmo_<params>%`.

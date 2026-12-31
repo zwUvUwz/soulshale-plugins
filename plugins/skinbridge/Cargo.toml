@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "1:1 native Rust replacement for SkinsRestorer 15.12.7 with async Mojang/MineSkin fetching, SQLite WAL cache, and native Soulshale profile updates."
+description = "Native Rust skin management plugin for Soulshale with async Mojang/Ely.by/MineSkin v2 fetching, SQLite WAL cache, /skins GUI, /skull, and optional legacy data importer."
 
 [lib]
 name = "skinbridge"

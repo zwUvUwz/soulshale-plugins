@@ -6,7 +6,7 @@ use soulshale_plugin::{Player, raw};
 use uuid::Uuid;
 
 use crate::config::{LoadedBundle, RewardDef, RewardType};
-use crate::storage::{PlayTimeStorage, PlayerSnapshot, StreakProgress};
+use crate::storage::{PlayTimeStorage, PlayerSnapshot};
 use crate::text::{format_duration, parse_iso_date, replace_vars, to_text, today_iso};
 
 /// Abstraction over permission checks so unit tests can run without a live host.
@@ -243,58 +243,46 @@ pub fn claim_reward(
     if !bundle.is_reward_type_enabled(reward.reward_type) {
         return Err("disabled");
     }
-    match reward.reward_type {
-        RewardType::Constant => {
-            let interval = reward.required_seconds.max(1);
-            let milestone = snap.total_seconds / interval;
-            let prev = storage.constant_claim_count(uuid, &reward.id);
-            if milestone <= prev {
-                return Err("not-eligible");
-            }
-            storage.set_constant_claim_count(uuid, &reward.id, milestone);
-        }
-        RewardType::Streaks => {
-            if storage.has_achieved(uuid, RewardType::Streaks, &reward.id) && !reward.reset_on_claim
-            {
-                return Err("claimed");
-            }
-            let mut prog = storage.streak_progress(uuid, &reward.id);
-            if prog.days_played < reward.streak_days.max(1) {
-                return Err("not-eligible");
-            }
-            if reward.reset_on_claim {
-                prog = StreakProgress {
-                    days_played: 0,
-                    last_date: today_iso(),
-                    last_claimed_date: today_iso(),
-                };
-                storage.set_streak_progress(uuid, &reward.id, prog);
-            } else {
-                prog.last_claimed_date = today_iso();
-                storage.set_streak_progress(uuid, &reward.id, prog);
-                storage.mark_achieved(uuid, RewardType::Streaks, &reward.id);
-            }
-        }
-        other => {
-            if storage.has_achieved(uuid, other, &reward.id) {
-                return Err("claimed");
-            }
-            storage.mark_achieved(uuid, other, &reward.id);
-        }
-    }
+    storage.try_claim_reward(
+        uuid,
+        reward.reward_type,
+        &reward.id,
+        snap.total_seconds,
+        reward.required_seconds,
+        reward.streak_days,
+        reward.reset_on_claim,
+        &today_iso(),
+    )?;
 
-    for cmd in &reward.commands {
-        let rendered = replace_vars(
-            cmd,
-            &[
-                ("%player%", &snap.name),
-                ("%uuid%", &uuid.to_string()),
-                ("%reward%", &reward.reward_desc),
-            ],
-        );
-        let trimmed = rendered.trim_start_matches('/');
-        if !trimmed.is_empty() {
-            let _ = soulshale_plugin::run_console(trimmed);
+    let safe_name = if !snap.name.is_empty()
+        && snap.name.len() <= 16
+        && snap
+            .name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+    {
+        snap.name.as_str()
+    } else {
+        ""
+    };
+    if safe_name.is_empty() {
+        soulshale_plugin::warn!("playtime: skipping console reward cmds for invalid player name '{}'", snap.name);
+    } else {
+        for cmd in &reward.commands {
+            let rendered = replace_vars(
+                cmd,
+                &[
+                    ("%player%", safe_name),
+                    ("%uuid%", &uuid.to_string()),
+                    ("%reward%", &reward.reward_desc),
+                ],
+            );
+            let trimmed = rendered.trim_start_matches('/');
+            if !trimmed.is_empty()
+                && let Err(err) = soulshale_plugin::run_console(trimmed)
+            {
+                soulshale_plugin::warn!("playtime: reward cmd failed for {safe_name}: {err}");
+            }
         }
     }
 

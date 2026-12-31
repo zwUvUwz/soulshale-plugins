@@ -40,8 +40,12 @@ impl Default for DefaultPlayerOptions {
     }
 }
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
+
 /// Subset of `config.yml` `database` block preserved for schema parity.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DatabaseConfig {
     /// Whether external MySQL storage is enabled.
@@ -54,13 +58,28 @@ pub struct DatabaseConfig {
     pub database: String,
     /// Username.
     pub username: String,
-    /// Password.
+    /// Password (redacted in `Debug`).
     pub password: String,
     /// SSL toggle.
     pub ssl: bool,
     /// MySQL `allowPublicKeyRetrieval` flag.
     #[serde(rename = "allowPublicKeyRetrieval")]
     pub allow_public_key_retrieval: bool,
+}
+
+impl std::fmt::Debug for DatabaseConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DatabaseConfig")
+            .field("enabled", &self.enabled)
+            .field("host", &self.host)
+            .field("port", &self.port)
+            .field("database", &self.database)
+            .field("username", &self.username)
+            .field("password", &"[REDACTED]")
+            .field("ssl", &self.ssl)
+            .field("allow_public_key_retrieval", &self.allow_public_key_retrieval)
+            .finish()
+    }
 }
 
 impl Default for DatabaseConfig {
@@ -93,6 +112,9 @@ pub struct JukeBoxConfig {
     /// Send messages when starting/stopping playback.
     #[serde(rename = "sendMessages")]
     pub send_messages: bool,
+    /// Resolve `:glyph:` tokens inside GUI titles via `nieko.v1` (`false` = strip to plain text).
+    #[serde(rename = "useGuiTextures")]
+    pub use_gui_textures: bool,
     /// Load songs asynchronously.
     #[serde(rename = "asyncLoading")]
     pub async_loading: bool,
@@ -172,6 +194,7 @@ impl Default for JukeBoxConfig {
             force_join_music: false,
             jukebox_click: false,
             send_messages: true,
+            use_gui_textures: true,
             async_loading: false,
             enabled_worlds: Vec::new(),
             note_particles: true,
@@ -541,9 +564,20 @@ impl LoadedBundle {
         let yaml = datas
             .to_yaml_string()
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
-        let tmp_path = self.datas_path.with_extension("yml.tmp");
+        let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+        let fname = self
+            .datas_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("datas.yml");
+        let tmp_path = self
+            .datas_path
+            .with_file_name(format!("{fname}.{}.{seq}.tmp", std::process::id()));
         fs::write(&tmp_path, yaml)?;
-        fs::rename(&tmp_path, &self.datas_path)?;
+        if let Err(err) = fs::rename(&tmp_path, &self.datas_path) {
+            let _ = fs::remove_file(&tmp_path);
+            return Err(err);
+        }
         Ok(())
     }
 }

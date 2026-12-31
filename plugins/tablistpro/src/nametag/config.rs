@@ -438,7 +438,7 @@ impl Default for ThroughWallSettings {
 }
 
 /// Visibility and opacity settings (`visibility:`).
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct VisibilityConfig {
     /// Text opacity when sneaking (`-128..=127`, `-1` = opaque, default `70`).
     pub sneak_opacity: i8,
@@ -452,6 +452,12 @@ pub struct VisibilityConfig {
     pub through_wall_mode: ThroughWallMode,
     /// Parameters for `Obscured` / `Hide` modes.
     pub through_wall_settings: ThroughWallSettings,
+    /// Hide this player's custom nametag when `morphdisguise.v1` reports them disguised.
+    pub hide_when_disguised: bool,
+    /// Keep showing the real nametag to viewers holding `disguise_seethrough_permission`.
+    pub allow_disguised_seethrough: bool,
+    /// Permission node granting see-through access to disguised players' nametags.
+    pub disguise_seethrough_permission: String,
 }
 
 impl Default for VisibilityConfig {
@@ -463,6 +469,9 @@ impl Default for VisibilityConfig {
             allow_per_player_show_own_when_global_disabled: false,
             through_wall_mode: ThroughWallMode::SeeThrough,
             through_wall_settings: ThroughWallSettings::default(),
+            hide_when_disguised: true,
+            allow_disguised_seethrough: true,
+            disguise_seethrough_permission: "morphdisguise.seethrough".to_owned(),
         }
     }
 }
@@ -985,6 +994,20 @@ fn parse_visibility(root: &Mapping, warnings: &mut Vec<String>) -> VisibilityCon
         if let Some(ci) = get_u64(tw, &["checkInterval", "check-interval"]) {
             cfg.through_wall_settings.check_interval = ci.max(1);
         }
+    }
+
+    if let Some(hwd) = pick_bool(&["hideWhenDisguised", "hide-when-disguised"]) {
+        cfg.hide_when_disguised = hwd;
+    }
+    if let Some(allow_st) = pick_bool(&["allowDisguisedSeethrough", "allow-disguised-seethrough"]) {
+        cfg.allow_disguised_seethrough = allow_st;
+    }
+    if let Some(perm) = pick_str(&[
+        "disguiseSeethroughPermission",
+        "disguise-seethrough-permission",
+    ]) && !perm.trim().is_empty()
+    {
+        cfg.disguise_seethrough_permission = perm.trim().to_owned();
     }
 
     cfg

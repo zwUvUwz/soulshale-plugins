@@ -81,7 +81,7 @@ impl PortalEntry {
 }
 
 fn escape_quotes(s: &str) -> String {
-    s.replace('"', "")
+    s.replace(['"', '\r', '\n'], "")
 }
 
 /// Tokenizes a `portals.txt` line supporting double-quoted strings and whitespace-separated fields.

@@ -285,15 +285,30 @@ where
     F: Fn(&mut Vec<AuditRecord>) -> Result<usize, String>,
 {
     let mut total = 0usize;
+    let mut pending_acks = Vec::new();
     while let Ok(msg) = rx.try_recv() {
-        if let ConsumerCommand::Record(r) = msg {
-            batch.push(*r);
-            if batch.len() >= 2000 {
-                total += flush_batch(batch).unwrap_or(0);
+        match msg {
+            ConsumerCommand::Record(r) => {
+                batch.push(*r);
+                if batch.len() >= 2000 {
+                    total += flush_batch(batch).unwrap_or(0);
+                }
+            }
+            ConsumerCommand::Flush(ack) => {
+                pending_acks.push(ack);
+            }
+            ConsumerCommand::Shutdown(ack) => {
+                let _ = ack.send(0);
             }
         }
     }
-    total += flush_batch(batch).unwrap_or(0);
+    let final_res = flush_batch(batch);
+    if let Ok(n) = &final_res {
+        total += *n;
+    }
+    for ack in pending_acks {
+        let _ = ack.send(final_res.clone());
+    }
     total
 }
 

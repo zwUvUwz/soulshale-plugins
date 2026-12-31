@@ -370,6 +370,11 @@ impl AntiDupeGuard {
             .insert(PlayerKey::from(player), Instant::now());
     }
 
+    /// Removes cached cooldown state for a disconnecting player.
+    pub fn remove_cooldown(&self, player: Uuid) {
+        self.cooldowns.write().remove(&PlayerKey::from(player));
+    }
+
     /// Attempts to acquire an exclusive lock on `lock.shulker_uuid` for `player`.
     /// Fails if either the player already holds a lock or another player holds `shulker_uuid`.
     pub fn try_acquire(&self, player: Uuid, lock: ShulkerLock) -> Result<(), &'static str> {

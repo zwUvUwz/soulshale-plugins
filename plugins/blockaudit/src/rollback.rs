@@ -149,8 +149,8 @@ pub struct CompletedRollback {
     pub mode: RollbackMode,
     /// Human-readable target label.
     pub label: String,
-    /// Exact original entries so `/co undo` can cleanly invert them.
-    pub entries: Vec<RollbackBlockEntry>,
+    /// Exact original entries shared across batches via `Arc` so `/co undo` can cleanly invert them.
+    pub entries: Arc<Vec<RollbackBlockEntry>>,
     /// Verbose output toggle.
     pub verbose: bool,
     /// Silent output toggle.
@@ -163,6 +163,7 @@ pub struct RollbackManager {
     in_progress: Arc<AtomicBool>,
     previews: DashMap<SenderKey, PendingPreview>,
     last_completed: DashMap<SenderKey, CompletedRollback>,
+    active_tasks: parking_lot::Mutex<Vec<scheduler::TaskId>>,
 }
 
 impl Default for RollbackManager {
@@ -178,7 +179,25 @@ impl RollbackManager {
             in_progress: Arc::new(AtomicBool::new(false)),
             previews: DashMap::new(),
             last_completed: DashMap::new(),
+            active_tasks: parking_lot::Mutex::new(Vec::new()),
         }
+    }
+
+    /// Cancels all scheduled rollback/restore batch tasks and clears in-progress state.
+    pub fn cancel_all(&self) {
+        let tasks: Vec<_> = self.active_tasks.lock().drain(..).collect();
+        for task in tasks {
+            let _ = task.cancel();
+        }
+        self.in_progress.store(false, Ordering::SeqCst);
+        self.previews.clear();
+        self.last_completed.clear();
+    }
+
+    /// Removes cached preview/undo state for a disconnecting sender.
+    pub fn clear_sender(&self, sender: SenderKey) {
+        self.previews.remove(&sender);
+        self.last_completed.remove(&sender);
     }
 
     /// Whether a rollback/restore job is currently executing.
@@ -274,6 +293,7 @@ impl RollbackManager {
             )));
         }
 
+        let entries_arc = Arc::new(entries);
         let remaining = Arc::new(AtomicUsize::new(scheduled_batches.len()));
         let applied_blocks = Arc::new(AtomicUsize::new(0));
         let applied_rowids = Arc::new(parking_lot::Mutex::new(Vec::<i64>::with_capacity(
@@ -293,6 +313,7 @@ impl RollbackManager {
             );
         }
 
+        let mut new_task_ids = Vec::with_capacity(scheduled_batches.len());
         for (tick_offset, (world, batch)) in scheduled_batches.into_iter().enumerate() {
             let rem = Arc::clone(&remaining);
             let applied = Arc::clone(&applied_blocks);
@@ -300,7 +321,7 @@ impl RollbackManager {
             let storage_ref = Arc::clone(&storage);
             let mgr_ref = Arc::clone(self);
             let label_ref = label.clone();
-            let entries_ref = entries.clone();
+            let entries_ref = Arc::clone(&entries_arc);
 
             let delay = u64::try_from(tick_offset).unwrap_or(0);
             let sched_res = scheduler::run_on(Owner::World(world.0), delay, move |ctx| {
@@ -341,6 +362,7 @@ impl RollbackManager {
                                 silent,
                             },
                         );
+                        mgr_ref.active_tasks.lock().clear();
                         mgr_ref.in_progress.store(false, Ordering::SeqCst);
 
                         if !silent {
@@ -379,9 +401,25 @@ impl RollbackManager {
                 Ok(())
             });
 
-            if sched_res.is_err() && remaining.fetch_sub(1, Ordering::SeqCst) == 1 {
-                self.in_progress.store(false, Ordering::SeqCst);
+            match sched_res {
+                Ok(tid) => new_task_ids.push(tid),
+                Err(_) if remaining.fetch_sub(1, Ordering::SeqCst) == 1 => {
+                    let ids = std::mem::take(&mut *applied_rowids.lock());
+                    if !ids.is_empty() {
+                        let storage_ref = Arc::clone(&storage);
+                        let flag = mode.target_rolled_back_flag();
+                        let _ = scheduler::run_async(move || {
+                            let _ = storage_ref.mark_rolled_back(&ids, flag);
+                        });
+                    }
+                    self.active_tasks.lock().clear();
+                    self.in_progress.store(false, Ordering::SeqCst);
+                }
+                Err(_) => {}
             }
+        }
+        if !new_task_ids.is_empty() {
+            self.active_tasks.lock().extend(new_task_ids);
         }
 
         Ok(())
@@ -405,7 +443,7 @@ impl RollbackManager {
             CompletedRollback {
                 mode,
                 label,
-                entries,
+                entries: Arc::new(entries),
                 verbose: true,
                 silent: false,
             },

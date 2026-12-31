@@ -55,7 +55,7 @@ fn make_natural_oak_world() -> HashMap<Pos3, BlockInfo> {
 
 #[test]
 fn parses_real_lab_treefeller_config_readonly() {
-    let lab_dir = Path::new(r"test_fixtures/plugins/TreeFeller");
+    let lab_dir = Path::new(r"d:\MC\MC_Soulshale_Test\run\plugins\TreeFeller");
     assert!(
         lab_dir.join("config.yml").is_file(),
         "real lab TreeFeller/config.yml must exist"
@@ -128,11 +128,11 @@ fn parses_real_lab_treefeller_config_readonly() {
 
 #[test]
 fn resolve_config_dir_prefers_sibling_treefeller_folder() {
-    let fake_plugin_data = Path::new(r"test_fixtures/plugins/treefeller");
+    let fake_plugin_data = Path::new(r"d:\MC\MC_Soulshale_Test\run\plugins\treefeller");
     let resolved = resolve_config_dir(fake_plugin_data);
     assert_eq!(
         resolved,
-        Path::new(r"test_fixtures/plugins/TreeFeller")
+        Path::new(r"d:\MC\MC_Soulshale_Test\run\plugins\TreeFeller")
     );
 }
 
@@ -392,7 +392,7 @@ fn durability_unbreaking_snbt_and_sapling_helpers() {
 #[test]
 fn runtime_state_toggles_cooldown_and_menu_tracker() {
     let state = TreeFellerState::new(
-        Path::new(r"test_fixtures/plugins/treefeller").to_path_buf(),
+        Path::new(r"d:\MC\MC_Soulshale_Test\run\plugins\treefeller").to_path_buf(),
     );
     let player = Uuid::from_u128(0xABCD_1234);
     assert!(state.is_enabled_for(player, true));

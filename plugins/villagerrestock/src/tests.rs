@@ -10,7 +10,7 @@ use crate::restock::{
 
 #[test]
 fn parses_real_lab_instantrestock_config_read_only() {
-    let lab_config_path = Path::new(r"test_fixtures/plugins/InstantRestock\config.json");
+    let lab_config_path = Path::new(r"d:\MC\MC_Soulshale_Test\run\plugins\InstantRestock\config.json");
     if !lab_config_path.is_file() {
         return;
     }
@@ -41,9 +41,9 @@ fn parses_real_lab_instantrestock_config_read_only() {
 
 #[test]
 fn load_config_resolves_sibling_instantrestock_folder() {
-    let fake_data_dir = Path::new(r"test_fixtures/plugins/villagerrestock");
+    let fake_data_dir = Path::new(r"d:\MC\MC_Soulshale_Test\run\plugins\villagerrestock");
     let loaded = load_config(fake_data_dir);
-    if Path::new(r"test_fixtures/plugins/InstantRestock\config.json").is_file() {
+    if Path::new(r"d:\MC\MC_Soulshale_Test\run\plugins\InstantRestock\config.json").is_file() {
         assert!(loaded.path.ends_with("InstantRestock\\config.json"));
         assert!(loaded.warnings.is_empty());
         assert!(loaded.config.disable_price_penalty);

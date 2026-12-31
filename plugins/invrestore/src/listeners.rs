@@ -73,14 +73,31 @@ pub fn register_listeners(load: &mut Load<InvRestore, soulshale_plugin::Concurre
             .handle_click(ctx, plugin.storage(), &rt.config, player, e.slot())
     })?;
 
-    // Prevent stale/replaced close events from clobbering active menu sessions.
-    load.on::<event::InventoryClose>().handle(|plugin, _ctx, e| {
-        plugin
-            .gui()
-            .sessions
-            .close_if_container(e.player(), e.container());
+    // Guard drags inside tracked InvRestore GUIs.
+    load.on::<event::InventoryDrag>().handle(|plugin, _ctx, e| {
+        if (e.flags() & menu_flag::PLUGIN) == 0 {
+            return Ok(());
+        }
+        let player = e.player();
+        if !plugin.gui().sessions.matches_menu_type(player, e.menu_type()) {
+            return Ok(());
+        }
+        if e.slots().iter().any(|&s| (0..54).contains(&s)) {
+            e.cancel();
+        }
         Ok(())
     })?;
+
+    // Prevent stale/replaced close events from clobbering active menu sessions.
+    load.on::<event::InventoryClose>()
+        .skip_own()
+        .handle(|plugin, _ctx, e| {
+            plugin
+                .gui()
+                .sessions
+                .close_if_container(e.player(), e.container());
+            Ok(())
+        })?;
 
     Ok(())
 }

@@ -204,9 +204,23 @@ impl DataFile {
             path: path.to_path_buf(),
             source,
         })?;
-        fs::write(path, yaml).map_err(|source| RpgSkillsGuiError::Io {
-            path: path.to_path_buf(),
+        static TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let seq = TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let fname = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("data.yml");
+        let tmp = path.with_file_name(format!("{fname}.{}.{seq}.tmp", std::process::id()));
+        fs::write(&tmp, yaml).map_err(|source| RpgSkillsGuiError::Io {
+            path: tmp.clone(),
             source,
+        })?;
+        fs::rename(&tmp, path).map_err(|source| {
+            let _ = fs::remove_file(&tmp);
+            RpgSkillsGuiError::Io {
+                path: path.to_path_buf(),
+                source,
+            }
         })
     }
 

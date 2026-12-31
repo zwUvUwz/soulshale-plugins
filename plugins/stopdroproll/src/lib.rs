@@ -82,9 +82,9 @@ impl ConcurrentPlugin for StopDropRoll {
 
 fn register_events(load: &mut Load<StopDropRoll, soulshale_plugin::Concurrent>) -> Result<()> {
     load.on::<event::PlayerToggleSneak>()
-        .priority(Priority::MONITOR)
+        .priority(Priority::NORMAL)
         .handle(|plugin, ctx, e| {
-            if !e.on() {
+            if e.is_cancelled() || !e.on() {
                 return Ok(());
             }
             let player = e.player();
@@ -194,7 +194,7 @@ mod tests {
 
     #[test]
     fn parse_real_lab_config_readonly() {
-        let lab_dir = Path::new(r"test_fixtures/plugins/DoomsStopDropNRoll");
+        let lab_dir = Path::new(r"d:\MC\MC_Soulshale_Test\run\plugins\DoomsStopDropNRoll");
         if !lab_dir.join("config.yml").is_file() {
             return;
         }

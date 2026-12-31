@@ -16,7 +16,7 @@ use crate::service::{
 use crate::snapshot::{format_abi_uuid, parse_abi_uuid};
 use crate::storage::BackupStorage;
 
-const LAB_AX_DIR: &str = r"test_fixtures/plugins/AxInventoryRestore";
+const LAB_AX_DIR: &str = r"d:\MC\MC_Soulshale_Test\run\plugins\AxInventoryRestore";
 
 fn sample_items() -> (Vec<SavedItem>, Vec<SavedItem>, Vec<SavedItem>, Vec<SavedItem>) {
     let contents = vec![

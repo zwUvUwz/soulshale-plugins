@@ -443,8 +443,13 @@ pub fn register_listeners(load: &mut Load<BlockAudit, soulshale_plugin::Concurre
             let p = ev.player();
             let std_id = to_std_uuid(p);
             plugin.inspectors.remove(&std_id);
+            plugin
+                .has_inspectors
+                .store(!plugin.inspectors.is_empty(), std::sync::atomic::Ordering::Relaxed);
             plugin.inspect_debounce.remove(&std_id);
             plugin.open_containers.remove(&std_id);
+            plugin.pagination().remove(&crate::rollback::SenderKey::Player(std_id));
+            plugin.rollback().clear_sender(crate::rollback::SenderKey::Player(std_id));
 
             let rt = plugin.runtime();
             if !rt.config.player_sessions {
@@ -1298,8 +1303,29 @@ pub fn register_listeners(load: &mut Load<BlockAudit, soulshale_plugin::Concurre
             let (world, pos) = container_entry.clone();
             drop(container_entry);
 
-            // Top container slots are positive low indices; ignore outside clicks (< 0).
-            if ev.slot() < 0 {
+            // Only log clicks targeting the top container inventory (ignore player inventory slots).
+            let slot = ev.slot();
+            let top_size = match ev.menu_type() {
+                "minecraft:generic_9x6" => 54,
+                "minecraft:generic_9x5" => 45,
+                "minecraft:generic_9x4" => 36,
+                "minecraft:generic_9x3" | "minecraft:shulker_box" => 27,
+                "minecraft:generic_9x2" => 18,
+                "minecraft:generic_9x1" | "minecraft:generic_3x3" => 9,
+                "minecraft:hopper" | "minecraft:brewing_stand" => 5,
+                "minecraft:furnace"
+                | "minecraft:blast_furnace"
+                | "minecraft:smoker"
+                | "minecraft:anvil"
+                | "minecraft:grindstone"
+                | "minecraft:cartography_table"
+                | "minecraft:merchant"
+                | "minecraft:smithing" => 3,
+                "minecraft:enchantment" | "minecraft:loom" | "minecraft:stonecutter" => 2,
+                "minecraft:beacon" => 1,
+                _ => return Ok(()),
+            };
+            if slot < 0 || slot >= top_size {
                 return Ok(());
             }
             let slot_empty = ev.item().is_empty();

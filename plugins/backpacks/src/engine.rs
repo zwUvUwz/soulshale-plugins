@@ -123,7 +123,7 @@ pub fn open_backpack(
     let viewer_str = viewer_std.hyphenated().to_string();
 
     if !bypass_owner && bundle.backpack_cooldown_ms > 0 {
-        let mut cds = state.cooldowns.lock();
+        let cds = state.cooldowns.lock();
         if let Some(last) = cds.get(&viewer_std)
             && last.elapsed() < Duration::from_millis(bundle.backpack_cooldown_ms)
         {
@@ -133,11 +133,11 @@ pub fn open_backpack(
                 .cloned()
                 .unwrap_or_else(|| state.i18n.raw("errors.cooldown")));
         }
-        cds.insert(viewer_std, Instant::now());
     }
 
     // Close and flush any previous backpack session held by this player first.
-    flush_and_close_session(state, viewer_std, None);
+    let prev_menu = ctx.player(viewer).menu();
+    flush_and_close_session(state, viewer_std, Some(&prev_menu));
 
     let record = match state.storage.acquire_open_lock(backpack_uuid, &viewer_str) {
         Ok(rec) => rec,
@@ -186,6 +186,10 @@ pub fn open_backpack(
             .get("not-owner")
             .cloned()
             .unwrap_or_else(|| state.i18n.raw("errors.not_owner")));
+    }
+
+    if !bypass_owner && bundle.backpack_cooldown_ms > 0 {
+        state.cooldowns.lock().insert(viewer_std, Instant::now());
     }
 
     let parsed = BackpackStorage::parse_content(&record.content_json);
@@ -358,14 +362,30 @@ pub fn register_events(load: &mut Load<Backpacks, Concurrent>) -> soulshale_plug
         Ok(())
     })?;
 
-    load.on::<event::PlayerLeave>().handle(|plugin, _ctx, ev| {
+    load.on::<event::PlayerLeave>().handle(|plugin, ctx, ev| {
         let uuid = to_std_uuid(ev.player());
-        flush_and_close_session(&plugin.state, uuid, None);
+        let menu = ctx.player(ev.player()).menu();
+        flush_and_close_session(&plugin.state, uuid, Some(&menu));
         plugin.state.menus.close(ev.player());
+        plugin.state.cooldowns.lock().remove(&uuid);
+        Ok(())
+    })?;
+
+    load.on::<event::PlayerDropItem>().handle(|plugin, _ctx, ev| {
+        let uuid = to_std_uuid(ev.player());
+        if plugin.state.active_sessions.lock().contains_key(&uuid) {
+            ev.cancel();
+        }
         Ok(())
     })?;
 
     load.on::<event::PlayerInteract>().handle(|plugin, _ctx, ev| {
+        let action = ev.action();
+        if action != soulshale_plugin::abi::events::interact::USE_ITEM
+            && action != soulshale_plugin::abi::events::interact::USE_ON_BLOCK
+        {
+            return Ok(());
+        }
         let item_ref = ev.item();
         let Ok(stack) = item_ref.to_owned() else {
             return Ok(());
@@ -374,6 +394,9 @@ pub fn register_events(load: &mut Load<Backpacks, Concurrent>) -> soulshale_plug
             return Ok(());
         };
         let viewer = ev.player();
+        if !player_has_perm(viewer, "backpackplus.use") {
+            return Ok(());
+        }
         ev.cancel();
         let st = Arc::clone(&plugin.state);
         let bp_uuid = tag.backpack_uuid;
@@ -456,56 +479,140 @@ pub fn register_events(load: &mut Load<Backpacks, Concurrent>) -> soulshale_plug
         }
 
         // Prevent nesting backpacks or inserting blacklisted/disallowed items.
-        let tier_id = plugin
-            .state
-            .active_sessions
-            .lock()
-            .get(&viewer_std)
-            .map(|s| s.tier_id);
-        let Some(tid) = tier_id else {
-            return Ok(());
+        let (tier_id, top_content_size, active_bp_uuid) = {
+            let sessions = plugin.state.active_sessions.lock();
+            let Some(s) = sessions.get(&viewer_std) else {
+                return Ok(());
+            };
+            (s.tier_id, s.content_slots_per_page, s.backpack_uuid.clone())
         };
         let bundle = plugin.state.bundle();
-        let Some(tier) = bundle.tier(tid) else {
+        let Some(tier) = bundle.tier(tier_id) else {
             return Ok(());
         };
 
-        if let Ok(cursor_stack) = ev.cursor().to_owned()
-            && !cursor_stack.is_empty()
-            && let Err(msg_key) = validate_item_for_backpack(&bundle, tier, &cursor_stack)
+        let in_top = slot_u < top_content_size;
+        let is_quick_move = ev.click() == soulshale_plugin::abi::events::click::QUICK_MOVE;
+        let is_swap = ev.click() == soulshale_plugin::abi::events::click::SWAP;
+
+        // Block moving/swapping the currently open backpack item itself.
+        if let Ok(clicked_stack) = ev.item().to_owned()
+            && !clicked_stack.is_empty()
+            && let Some(tag) = read_backpack_tag(&clicked_stack)
+            && tag.backpack_uuid == active_bp_uuid
         {
             ev.cancel();
-            let fallback = plugin.state.i18n.raw("errors.item_blocked");
-            let msg = bundle.msg(msg_key, &fallback);
-            let _ = Player::new(viewer).send(to_text(msg));
+            return Ok(());
+        }
+
+        let reject_if_invalid = |stack: &ItemStack, ev: &mut soulshale_plugin::event::ClickEvent<'_>| -> bool {
+            if let Err(msg_key) = validate_item_for_backpack(&bundle, tier, stack) {
+                ev.cancel();
+                let fallback = plugin.state.i18n.raw("errors.item_blocked");
+                let msg = bundle.msg(msg_key, &fallback);
+                let _ = Player::new(viewer).send(to_text(msg));
+                return true;
+            }
+            false
+        };
+
+        if in_top
+            && let Ok(cursor_stack) = ev.cursor().to_owned()
+            && !cursor_stack.is_empty()
+            && reject_if_invalid(&cursor_stack, ev)
+        {
+            return Ok(());
+        }
+        if !in_top
+            && is_quick_move
+            && let Ok(moved_stack) = ev.item().to_owned()
+            && !moved_stack.is_empty()
+            && reject_if_invalid(&moved_stack, ev)
+        {
+            return Ok(());
+        }
+        if in_top && is_swap {
+            let src_slot = if ev.button() == 40 {
+                Some("weapon.offhand".to_owned())
+            } else if (0..=8).contains(&ev.button()) {
+                Some(format!("hotbar.{}", ev.button()))
+            } else {
+                None
+            };
+            if let Some(sname) = src_slot
+                && let Ok(swapped) = ctx.entity(viewer).slot(&sname)
+                && !swapped.is_empty()
+            {
+                if let Some(tag) = read_backpack_tag(&swapped)
+                    && tag.backpack_uuid == active_bp_uuid
+                {
+                    ev.cancel();
+                    return Ok(());
+                }
+                let _ = reject_if_invalid(&swapped, ev);
+            }
         }
 
         Ok(())
     })?;
 
-    load.on::<event::InventoryClose>().handle(|plugin, ctx, ev| {
+    load.on::<event::InventoryDrag>().handle(|plugin, _ctx, ev| {
         if ev.flags() & menu_flag::PLUGIN == 0 {
             return Ok(());
         }
         let viewer = ev.player();
-        if plugin
-            .state
-            .menus
-            .close_if_container(viewer, ev.container())
-            .is_none()
-        {
+        if !plugin.state.menus.matches_menu_type(viewer, ev.menu_type()) {
             return Ok(());
         }
         let viewer_std = to_std_uuid(viewer);
-        let menu = ctx.player(viewer).menu();
-        flush_and_close_session(&plugin.state, viewer_std, Some(&menu));
+        let Some((tier_id, top_size)) = plugin
+            .state
+            .active_sessions
+            .lock()
+            .get(&viewer_std)
+            .map(|s| (s.tier_id, s.content_slots_per_page))
+        else {
+            return Ok(());
+        };
+        if ev.slots().iter().any(|&s| s >= 0 && (s as usize) < top_size) {
+            let bundle = plugin.state.bundle();
+            if let Some(tier) = bundle.tier(tier_id)
+                && let Ok(cursor_stack) = ev.cursor().to_owned()
+                && !cursor_stack.is_empty()
+                && validate_item_for_backpack(&bundle, tier, &cursor_stack).is_err()
+            {
+                ev.cancel();
+            }
+        }
         Ok(())
     })?;
 
-    load.on::<event::PlayerDeath>().handle(|plugin, _ctx, ev| {
+    load.on::<event::InventoryClose>()
+        .skip_own()
+        .handle(|plugin, ctx, ev| {
+            if ev.flags() & menu_flag::PLUGIN == 0 {
+                return Ok(());
+            }
+            let viewer = ev.player();
+            if plugin
+                .state
+                .menus
+                .close_if_container(viewer, ev.container())
+                .is_none()
+            {
+                return Ok(());
+            }
+            let viewer_std = to_std_uuid(viewer);
+            let menu = ctx.player(viewer).menu();
+            flush_and_close_session(&plugin.state, viewer_std, Some(&menu));
+            Ok(())
+        })?;
+
+    load.on::<event::PlayerDeath>().handle(|plugin, ctx, ev| {
         let viewer = ev.player();
         let viewer_std = to_std_uuid(viewer);
-        flush_and_close_session(&plugin.state, viewer_std, None);
+        let menu = ctx.player(viewer).menu();
+        flush_and_close_session(&plugin.state, viewer_std, Some(&menu));
         let bundle = plugin.state.bundle();
         if bundle.keep_backpacks_after_death {
             let perm = bundle.keep_backpacks_after_death_permission.trim();

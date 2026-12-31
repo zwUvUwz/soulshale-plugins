@@ -264,6 +264,8 @@ pub struct PermEngine {
     data_dir: PathBuf,
     config: RwLock<PermCoreConfig>,
     storage: Mutex<Storage>,
+    /// Serializes all state mutations (`read snapshot -> validate -> DB write -> swap_snapshot -> rev bump`).
+    write_lock: Mutex<()>,
     snapshot: RwLock<Arc<CompiledSnapshot>>,
     revision: AtomicU64,
     verbose_watchers: DashMap<String, Option<String>>,
@@ -294,7 +296,8 @@ impl PermEngine {
         let db_path = data_dir.join("permcore.db");
         let storage = Storage::open(&db_path, cfg.auto_create_default_group)?;
         let raw = storage.load_snapshot()?;
-        let compiled = Arc::new(CompiledSnapshot::compile(raw, &cfg, 1));
+        let initial_rev = storage.load_revision().unwrap_or(1);
+        let compiled = Arc::new(CompiledSnapshot::compile(raw, &cfg, initial_rev));
         let keys = load_keystore(&data_dir.join(&cfg.web_editor.keystore_path))?;
         let (events_tx, _) = broadcast::channel(128);
 
@@ -302,8 +305,9 @@ impl PermEngine {
             data_dir: data_dir.to_path_buf(),
             config: RwLock::new(cfg),
             storage: Mutex::new(storage),
+            write_lock: Mutex::new(()),
             snapshot: RwLock::new(compiled),
-            revision: AtomicU64::new(1),
+            revision: AtomicU64::new(initial_rev),
             verbose_watchers: DashMap::new(),
             log_notify_muted: DashMap::new(),
             online_players: DashMap::new(),
@@ -329,6 +333,7 @@ impl PermEngine {
             data_dir: data_dir.to_path_buf(),
             config: RwLock::new(cfg),
             storage: Mutex::new(storage),
+            write_lock: Mutex::new(()),
             snapshot: RwLock::new(compiled),
             revision: AtomicU64::new(1),
             verbose_watchers: DashMap::new(),
@@ -417,8 +422,10 @@ impl PermEngine {
 
     /// Re-reads the entire snapshot from SQLite WAL storage (`permcore.db`).
     pub fn sync_from_db(&self) -> Result<u64, String> {
+        let _wguard = self.write_lock.lock();
         let raw = self.storage.lock().load_snapshot()?;
         let rev = self.swap_snapshot(raw);
+        drop(_wguard);
         self.emit_change(ChangeNotify::Group(String::new()), rev, None, "sync");
         Ok(rev)
     }
@@ -426,6 +433,9 @@ impl PermEngine {
     fn swap_snapshot(&self, raw: SnapshotData) -> u64 {
         let cfg = self.config.read().clone();
         let rev = self.revision.fetch_add(1, Ordering::AcqRel) + 1;
+        if let Err(err) = self.storage.lock().save_revision(rev) {
+            soulshale_plugin::warn!("permcore: failed to persist revision {rev}: {err}");
+        }
         let compiled = Arc::new(CompiledSnapshot::compile(raw, &cfg, rev));
         *self.snapshot.write() = compiled;
         rev
@@ -488,6 +498,7 @@ impl PermEngine {
             return;
         }
         if needs_rebuild {
+            let _wguard = self.write_lock.lock();
             let mut raw = self.snapshot().raw.clone();
             let entry = raw.users.entry(uuid_s.clone()).or_insert_with(|| UserRecord {
                 uuid: uuid_s,
@@ -495,8 +506,10 @@ impl PermEngine {
                 primary_group: "default".to_owned(),
                 nodes: Vec::new(),
             });
-            entry.username = name_l;
-            self.swap_snapshot(raw);
+            if !entry.username.eq_ignore_ascii_case(&name_l) {
+                entry.username = name_l;
+                self.swap_snapshot(raw);
+            }
         }
     }
 
@@ -505,6 +518,7 @@ impl PermEngine {
         let uuid_s = format_abi_uuid(uuid);
         self.online_players.remove(&uuid_s);
         self.verbose_watchers.remove(&uuid_s);
+        self.log_notify_muted.remove(&uuid_s);
     }
 
     /// Lists currently online players `(uuid, username)`.
@@ -594,6 +608,30 @@ impl PermEngine {
         }
         let uuid_s = format_abi_uuid(uuid);
         let trace = snap.check_user_verbose(&uuid_s, node, ctx, now);
+        self.dispatch_verbose(&uuid_s, &trace);
+        trace.result
+    }
+
+    /// Checks a permission while reading `context_usage` from the exact same `Arc<CompiledSnapshot>`.
+    #[inline]
+    pub fn check_permission_with_live_ctx(
+        &self,
+        uuid: Uuid,
+        node: &str,
+        build_ctx: impl FnOnce(crate::eval::ContextKeyUsage) -> ContextSet,
+    ) -> Tristate {
+        let now = now_epoch_secs();
+        let snap = self.snapshot();
+        let ctx = if snap.context_usage.any_dynamic() {
+            build_ctx(snap.context_usage)
+        } else {
+            ContextSet(BTreeMap::new())
+        };
+        if self.verbose_watchers.is_empty() {
+            return snap.check_user_abi_fast(uuid.hi, uuid.lo, node, &ctx, now);
+        }
+        let uuid_s = format_abi_uuid(uuid);
+        let trace = snap.check_user_verbose(&uuid_s, node, &ctx, now);
         self.dispatch_verbose(&uuid_s, &trace);
         trace.result
     }
@@ -724,6 +762,7 @@ impl PermEngine {
         actor: &Actor,
     ) -> Result<(), String> {
         let id_l = holder_id.trim().to_ascii_lowercase();
+        let _wguard = self.write_lock.lock();
         let temp_mode = self.config.read().temporary_add_behaviour;
         let mut raw = self.snapshot().raw.clone();
 
@@ -780,6 +819,7 @@ impl PermEngine {
         actor: &Actor,
     ) -> Result<bool, String> {
         let id_l = holder_id.trim().to_ascii_lowercase();
+        let _wguard = self.write_lock.lock();
         let mut raw = self.snapshot().raw.clone();
 
         let (removed, action_type, acted_uuid, acted_name, notify) = match kind {
@@ -843,6 +883,7 @@ impl PermEngine {
         actor: &Actor,
     ) -> Result<usize, String> {
         let id_l = holder_id.trim().to_ascii_lowercase();
+        let _wguard = self.write_lock.lock();
         let mut raw = self.snapshot().raw.clone();
         let (count, action_type, acted_uuid, acted_name, notify) = match kind {
             HolderKind::User => {
@@ -900,6 +941,7 @@ impl PermEngine {
     ) -> Result<(), String> {
         let id_l = holder_id.trim().to_ascii_lowercase();
         let g_l = group_name.trim().to_ascii_lowercase();
+        let _wguard = self.write_lock.lock();
         let mut raw = self.snapshot().raw.clone();
         let node = Node::with_meta(format!("group.{g_l}"), true, None, contexts.clone());
 
@@ -957,6 +999,7 @@ impl PermEngine {
     ) -> Result<(), String> {
         let u_l = uuid_str.trim().to_ascii_lowercase();
         let g_l = group_name.trim().to_ascii_lowercase();
+        let _wguard = self.write_lock.lock();
         let mut raw = self.snapshot().raw.clone();
         let user = raw.users.entry(u_l.clone()).or_insert_with(|| UserRecord {
             uuid: u_l.clone(),
@@ -998,6 +1041,7 @@ impl PermEngine {
     ) -> Result<usize, String> {
         let from_l = from_id.trim().to_ascii_lowercase();
         let to_l = to_id.trim().to_ascii_lowercase();
+        let _wguard = self.write_lock.lock();
         let mut raw = self.snapshot().raw.clone();
         let count = match kind {
             HolderKind::User => {
@@ -1055,6 +1099,7 @@ impl PermEngine {
         if name_l.is_empty() {
             return Err("group name cannot be empty".to_owned());
         }
+        let _wguard = self.write_lock.lock();
         let mut raw = self.snapshot().raw.clone();
         if raw.groups.contains_key(&name_l) {
             return Err(format!("group '{name_l}' already exists"));
@@ -1077,6 +1122,7 @@ impl PermEngine {
         if name_l == "default" {
             return Err("cannot delete the 'default' group".to_owned());
         }
+        let _wguard = self.write_lock.lock();
         let mut raw = self.snapshot().raw.clone();
         if raw.groups.remove(&name_l).is_none() {
             return Err(format!("group '{name_l}' does not exist"));
@@ -1095,6 +1141,7 @@ impl PermEngine {
         if old_l == "default" {
             return Err("cannot rename the 'default' group".to_owned());
         }
+        let _wguard = self.write_lock.lock();
         let mut raw = self.snapshot().raw.clone();
         if raw.groups.contains_key(&new_l) {
             return Err(format!("group '{new_l}' already exists"));
@@ -1104,13 +1151,11 @@ impl PermEngine {
             .remove(&old_l)
             .ok_or_else(|| format!("group '{old_l}' does not exist"))?;
         g.name = new_l.clone();
-        {
-            let mut st = self.storage.lock();
-            st.delete_group(&old_l)?;
-            st.save_group(&g)?;
-        }
         raw.groups.insert(new_l.clone(), g);
+        // Atomically replace snapshot in SQLite so a failure cannot delete the group.
+        self.storage.lock().replace_snapshot(&raw)?;
         let rev = self.swap_snapshot(raw);
+        drop(_wguard);
         self.log_action(actor, 'G', "null", &old_l, &format!("rename {new_l}"));
         self.emit_change(ChangeNotify::Group(String::new()), rev, None, "renamegroup");
         Ok(())
@@ -1121,6 +1166,7 @@ impl PermEngine {
     /// Creates an empty track.
     pub fn create_track(&self, name: &str, actor: &Actor) -> Result<(), String> {
         let name_l = name.trim().to_ascii_lowercase();
+        let _wguard = self.write_lock.lock();
         let mut raw = self.snapshot().raw.clone();
         if raw.tracks.contains_key(&name_l) {
             return Err(format!("track '{name_l}' already exists"));
@@ -1140,6 +1186,7 @@ impl PermEngine {
     /// Deletes a track.
     pub fn delete_track(&self, name: &str, actor: &Actor) -> Result<(), String> {
         let name_l = name.trim().to_ascii_lowercase();
+        let _wguard = self.write_lock.lock();
         let mut raw = self.snapshot().raw.clone();
         if raw.tracks.remove(&name_l).is_none() {
             return Err(format!("track '{name_l}' does not exist"));
@@ -1154,6 +1201,7 @@ impl PermEngine {
     /// Saves a modified track.
     pub fn save_track(&self, track: TrackRecord, actor: &Actor, desc: &str) -> Result<(), String> {
         let name_l = track.name.trim().to_ascii_lowercase();
+        let _wguard = self.write_lock.lock();
         let mut raw = self.snapshot().raw.clone();
         let normalized = TrackRecord {
             name: name_l.clone(),
@@ -1180,6 +1228,8 @@ impl PermEngine {
         actor: &Actor,
     ) -> Result<(Option<String>, String), String> {
         let track_l = track_name.trim().to_ascii_lowercase();
+        let u_l = uuid_str.trim().to_ascii_lowercase();
+        let _wguard = self.write_lock.lock();
         let snap = self.snapshot();
         let track = snap
             .tracks
@@ -1188,7 +1238,6 @@ impl PermEngine {
         if track.groups.is_empty() {
             return Err(format!("track '{track_l}' is empty"));
         }
-        let u_l = uuid_str.trim().to_ascii_lowercase();
         let user_groups: Vec<String> = snap
             .users
             .get(&u_l)
@@ -1209,16 +1258,37 @@ impl PermEngine {
             }
         };
         let to = track.groups[next_idx].clone();
+        let temp_mode = self.config.read().temporary_add_behaviour;
+        let mut raw = snap.raw.clone();
+        let user = raw.users.entry(u_l.clone()).or_insert_with(|| UserRecord {
+            uuid: u_l.clone(),
+            username: String::new(),
+            primary_group: "default".to_owned(),
+            nodes: Vec::new(),
+        });
         if let Some(ref f) = from {
-            let _ = self.unset_node(HolderKind::User, &u_l, &format!("group.{f}"), &contexts, actor)?;
+            let rm_key = format!("group.{f}");
+            user.nodes.retain(|n| !n.matches_identity(&rm_key, &contexts));
         }
-        self.set_node(
-            HolderKind::User,
-            &u_l,
+        apply_node_insert(
+            &mut user.nodes,
             Node::with_meta(format!("group.{to}"), true, None, contexts),
-            actor,
+            temp_mode,
         )?;
-        self.log_action(actor, 'U', &u_l, &u_l, &format!("promote {track_l} -> {to}"));
+        self.storage.lock().save_user(user)?;
+        let uname = if user.username.is_empty() {
+            u_l.clone()
+        } else {
+            user.username.clone()
+        };
+        let rev = self.swap_snapshot(raw);
+        drop(_wguard);
+        let desc = format!("promote {track_l} -> {to}");
+        self.log_action(actor, 'U', &u_l, &uname, &desc);
+        let cb = parse_abi_uuid(&u_l)
+            .map(ChangeNotify::Player)
+            .unwrap_or_else(|_| ChangeNotify::Group(String::new()));
+        self.emit_change(cb, rev, Some(format!("user:{u_l}")), &desc);
         Ok((from, to))
     }
 
@@ -1231,6 +1301,8 @@ impl PermEngine {
         actor: &Actor,
     ) -> Result<(String, Option<String>), String> {
         let track_l = track_name.trim().to_ascii_lowercase();
+        let u_l = uuid_str.trim().to_ascii_lowercase();
+        let _wguard = self.write_lock.lock();
         let snap = self.snapshot();
         let track = snap
             .tracks
@@ -1239,7 +1311,6 @@ impl PermEngine {
         if track.groups.is_empty() {
             return Err(format!("track '{track_l}' is empty"));
         }
-        let u_l = uuid_str.trim().to_ascii_lowercase();
         let user_groups: Vec<String> = snap
             .users
             .get(&u_l)
@@ -1252,22 +1323,37 @@ impl PermEngine {
             .ok_or_else(|| format!("user is not on any group of track '{track_l}'"))?;
         let from = track.groups[current_idx].clone();
         let to = (current_idx > 0).then(|| track.groups[current_idx - 1].clone());
-        let _ = self.unset_node(HolderKind::User, &u_l, &format!("group.{from}"), &contexts, actor)?;
+        let temp_mode = self.config.read().temporary_add_behaviour;
+        let mut raw = snap.raw.clone();
+        let user = raw.users.entry(u_l.clone()).or_insert_with(|| UserRecord {
+            uuid: u_l.clone(),
+            username: String::new(),
+            primary_group: "default".to_owned(),
+            nodes: Vec::new(),
+        });
+        let rm_key = format!("group.{from}");
+        user.nodes.retain(|n| !n.matches_identity(&rm_key, &contexts));
         if let Some(ref tg) = to {
-            self.set_node(
-                HolderKind::User,
-                &u_l,
+            apply_node_insert(
+                &mut user.nodes,
                 Node::with_meta(format!("group.{tg}"), true, None, contexts),
-                actor,
+                temp_mode,
             )?;
         }
-        self.log_action(
-            actor,
-            'U',
-            &u_l,
-            &u_l,
-            &format!("demote {track_l} {} -> {}", from, to.as_deref().unwrap_or("none")),
-        );
+        self.storage.lock().save_user(user)?;
+        let uname = if user.username.is_empty() {
+            u_l.clone()
+        } else {
+            user.username.clone()
+        };
+        let rev = self.swap_snapshot(raw);
+        drop(_wguard);
+        let desc = format!("demote {track_l} {} -> {}", from, to.as_deref().unwrap_or("none"));
+        self.log_action(actor, 'U', &u_l, &uname, &desc);
+        let cb = parse_abi_uuid(&u_l)
+            .map(ChangeNotify::Player)
+            .unwrap_or_else(|_| ChangeNotify::Group(String::new()));
+        self.emit_change(cb, rev, Some(format!("user:{u_l}")), &desc);
         Ok((from, to))
     }
 
@@ -1308,6 +1394,10 @@ impl PermEngine {
         let scope_l = scope.to_ascii_lowercase();
         let op_l = operation.to_ascii_lowercase();
         let key_l = field_key.to_ascii_lowercase();
+        if op_l != "delete" && op_l != "update" {
+            return Err(format!("unknown bulkupdate operation '{operation}' (use delete|update)"));
+        }
+        let _wguard = self.write_lock.lock();
         let mut raw = self.snapshot().raw.clone();
         let mut holders_modified = 0usize;
         let mut nodes_affected = 0usize;
@@ -1393,18 +1483,69 @@ impl PermEngine {
 
     // ---- Import / Export ----
 
+    /// Resolves a backup/export path and verifies it stays strictly inside `self.data_dir`.
+    fn resolve_contained_path(&self, raw_spec: &str, must_exist: bool) -> Result<PathBuf, String> {
+        let trimmed = raw_spec.trim();
+        if trimmed.is_empty() {
+            return Err("path cannot be empty".to_owned());
+        }
+        let base = self
+            .data_dir
+            .canonicalize()
+            .unwrap_or_else(|_| self.data_dir.clone());
+        let p = Path::new(trimmed);
+        let candidate = if p.is_absolute() {
+            p.to_path_buf()
+        } else {
+            base.join(p)
+        };
+        if must_exist {
+            let canon = candidate
+                .canonicalize()
+                .map_err(|e| format!("source not found '{}': {e}", candidate.display()))?;
+            if !canon.starts_with(&base) {
+                return Err(format!(
+                    "path traversal blocked: '{}' is outside '{}'",
+                    canon.display(),
+                    base.display()
+                ));
+            }
+            return Ok(canon);
+        }
+        // Reject explicit parent traversals for non-existent target files/dirs.
+        if candidate
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
+        {
+            return Err("path traversal blocked: '..' is not permitted in export paths".to_owned());
+        }
+        let parent = candidate
+            .parent()
+            .ok_or_else(|| "invalid export path".to_owned())?;
+        fs::create_dir_all(parent).map_err(|e| format!("mkdir export parent failed: {e}"))?;
+        let canon_parent = parent
+            .canonicalize()
+            .map_err(|e| format!("canonicalize export parent failed: {e}"))?;
+        if !canon_parent.starts_with(&base) {
+            return Err(format!(
+                "path traversal blocked: export target outside '{}'",
+                base.display()
+            ));
+        }
+        let fname = candidate
+            .file_name()
+            .ok_or_else(|| "invalid export filename".to_owned())?;
+        Ok(canon_parent.join(fname))
+    }
+
     /// Exports current snapshot to `.json.gz`, `.json`, or YAML directory (`yaml:<dir>`).
     pub fn export_to(&self, spec: &str, generated_by: &str) -> Result<ParityReport, String> {
         let snap = self.snapshot().raw.clone();
         if let Some(dir) = spec.strip_prefix("yaml:") {
-            migrate::export_yaml_dir(&snap, Path::new(dir.trim()))
+            let target = self.resolve_contained_path(dir, false)?;
+            migrate::export_yaml_dir(&snap, &target)
         } else {
-            let p = Path::new(spec);
-            let target = if p.is_absolute() {
-                p.to_path_buf()
-            } else {
-                self.data_dir.join(p)
-            };
+            let target = self.resolve_contained_path(spec, false)?;
             migrate::export_json_file(&snap, &target, generated_by)
         }
     }
@@ -1416,24 +1557,21 @@ impl PermEngine {
         dry_run: bool,
         actor: &Actor,
     ) -> Result<ParityReport, String> {
-        let p = Path::new(spec.trim());
-        let source = if p.is_absolute() || p.exists() {
-            p.to_path_buf()
-        } else {
-            self.data_dir.join(p)
-        };
+        let source = self.resolve_contained_path(spec, true)?;
         let (fmt, imported) = migrate::load_from_path(&source)?;
         let report = ParityReport::from_snapshot(&fmt, dry_run, &imported);
         if !dry_run {
+            let _wguard = self.write_lock.lock();
             self.storage.lock().replace_snapshot(&imported)?;
             let rev = self.swap_snapshot(imported);
+            drop(_wguard);
             let desc = format!(
                 "import {fmt} u={} g={} t={} n={} sha={}",
                 report.users,
                 report.groups,
                 report.tracks,
                 report.nodes,
-                &report.sha256[..12]
+                &report.sha256[..12.min(report.sha256.len())]
             );
             self.log_action(actor, 'G', "null", "import", &desc);
             self.emit_change(ChangeNotify::Group(String::new()), rev, None, &desc);
@@ -1626,6 +1764,7 @@ impl PermEngine {
 
     /// Applies a [`ChangeSet`] atomically with strict optimistic concurrency checking.
     pub fn apply_changeset_atomic(&self, cs: &ChangeSet, actor: &Actor) -> Result<usize, String> {
+        let _wguard = self.write_lock.lock();
         let current_rev = self.revision();
         if cs.base_revision != current_rev {
             return Err(format!(
@@ -1853,7 +1992,7 @@ fn apply_node_insert(
                     let now = now_epoch_secs();
                     let cur_exp = existing.expiry.unwrap_or(now).max(now);
                     let add_secs = incoming.expiry.unwrap_or(now).saturating_sub(now);
-                    existing.expiry = Some(cur_exp + add_secs);
+                    existing.expiry = Some(cur_exp.saturating_add(add_secs));
                     existing.value = incoming.value;
                     return Ok(());
                 }
@@ -1914,12 +2053,10 @@ fn load_keystore(path: &Path) -> Result<Vec<EditorKeyEntry>, String> {
 }
 
 fn save_keystore(path: &Path, keys: &[EditorKeyEntry]) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("mkdir keystore dir failed: {e}"))?;
-    }
     let json = serde_json::to_string_pretty(keys)
         .map_err(|e| format!("serialize keystore failed: {e}"))?;
-    fs::write(path, json).map_err(|e| format!("write keystore failed: {e}"))
+    abi_support::write_atomic_str(path, &json)
+        .map_err(|e| format!("write keystore failed: {e}"))
 }
 
 // Unused helper kept out of public API warning path.

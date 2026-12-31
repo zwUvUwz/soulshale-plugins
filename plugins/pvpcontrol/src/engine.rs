@@ -223,6 +223,7 @@ pub struct PvpEngine {
     worlds: DashMap<String, WorldRow>,
     kill_history: DashMap<(u128, u128), VecDeque<i64>>,
     ip_kill_history: DashMap<(u128, String), VecDeque<i64>>,
+    last_tick_ms: std::sync::atomic::AtomicI64,
     global_pvp: std::sync::atomic::AtomicBool,
     load_warnings: RwLock<Vec<String>>,
 }
@@ -294,6 +295,7 @@ impl PvpEngine {
             worlds,
             kill_history: DashMap::new(),
             ip_kill_history: DashMap::new(),
+            last_tick_ms: std::sync::atomic::AtomicI64::new(0),
             global_pvp: std::sync::atomic::AtomicBool::new(initial_global),
             load_warnings: RwLock::new(warnings),
         }
@@ -356,6 +358,25 @@ impl PvpEngine {
         loaded
     }
 
+    fn persist_user(&self, row: &UserRow) {
+        if let Err(err) = self.store.upsert_user(row) {
+            soulshale_plugin::warn!(
+                "pvpcontrol: failed to persist user {} ({}): {err}",
+                row.name,
+                row.uuid
+            );
+        }
+    }
+
+    fn persist_world(&self, row: &WorldRow) {
+        if let Err(err) = self.store.upsert_world(row) {
+            soulshale_plugin::warn!(
+                "pvpcontrol: failed to persist world {}: {err}",
+                row.name
+            );
+        }
+    }
+
     /// Handles player join: loads or initializes `pmr_users` row and returns `(is_new_newbie, remaining_ms)`.
     pub fn on_player_join(
         &self,
@@ -390,7 +411,7 @@ impl PvpEngine {
                 (created, true)
             }
         };
-        let _ = self.store.upsert_user(&row);
+        self.persist_user(&row);
         let rem_ms = if row.newbie {
             row.newbie_timeleft.max(0)
         } else {
@@ -425,8 +446,11 @@ impl PvpEngine {
             profile.sync_newbie_timer(now_ms);
             profile.online = false;
             profile.row.last_seen = now_ms;
-            let _ = self.store.upsert_user(&profile.row);
+            self.persist_user(&profile.row);
         }
+        // Evict unbounded kill-abuse history entries involving this leaving player.
+        self.kill_history.retain(|(k, v), _| *k != key && *v != key);
+        self.ip_kill_history.retain(|(k, _), _| *k != key);
 
         let tag = self.tags.remove(&key).map(|(_, t)| t)?;
         let rem_secs = tag.remaining_secs(now_ms);
@@ -520,7 +544,7 @@ impl PvpEngine {
             forcepvp: force,
         };
         self.worlds.insert(key, row.clone());
-        let _ = self.store.upsert_world(&row);
+        self.persist_world(&row);
         row
     }
 
@@ -575,7 +599,7 @@ impl PvpEngine {
         p.row.newbie = ms > 0;
         p.row.newbie_timeleft = ms;
         p.session_start_ms = now_ms;
-        let _ = self.store.upsert_user(&p.row);
+        self.persist_user(&p.row);
         true
     }
 
@@ -588,7 +612,7 @@ impl PvpEngine {
         p.row.newbie = false;
         p.row.newbie_timeleft = 0;
         p.session_start_ms = now_ms;
-        let _ = self.store.upsert_user(&p.row);
+        self.persist_user(&p.row);
         was
     }
 
@@ -630,7 +654,7 @@ impl PvpEngine {
 
         p.row.pvpstatus = target;
         p.row.toggletime = now_ms;
-        let _ = self.store.upsert_user(&p.row);
+        self.persist_user(&p.row);
         ToggleOutcome::Changed(target)
     }
 
@@ -665,7 +689,7 @@ impl PvpEngine {
         let ms = i64::try_from(secs.saturating_mul(1000)).unwrap_or(0);
         p.row.pvpgrant_timeleft = ms;
         p.row.last_seen = now_ms;
-        let _ = self.store.upsert_user(&p.row);
+        self.persist_user(&p.row);
         Some(secs)
     }
 
@@ -677,7 +701,7 @@ impl PvpEngine {
         let had = p.row.pvpgrant_timeleft > 0;
         p.row.pvpgrant_timeleft = 0;
         p.row.last_seen = now_ms;
-        let _ = self.store.upsert_user(&p.row);
+        self.persist_user(&p.row);
         had
     }
 
@@ -899,21 +923,62 @@ impl PvpEngine {
             }
         }
 
+        let prev_tick = self
+            .last_tick_ms
+            .swap(now_ms, std::sync::atomic::Ordering::Relaxed);
+        let elapsed_ms = if prev_tick > 0 && now_ms > prev_tick {
+            (now_ms - prev_tick).min(60_000)
+        } else {
+            0
+        };
+
         let mut expired_newbies = Vec::new();
         for mut entry in self.profiles.iter_mut() {
             if entry.row.newbie && !entry.is_newbie(now_ms) {
                 entry.row.newbie = false;
                 entry.row.newbie_timeleft = 0;
                 entry.session_start_ms = now_ms;
-                let _ = self.store.upsert_user(&entry.row);
+                self.persist_user(&entry.row);
                 expired_newbies.push(entry.uuid);
             }
-            if entry.row.pvpgrant_timeleft > 0 {
-                entry.row.pvpgrant_timeleft = (entry.row.pvpgrant_timeleft - 1_000).max(0);
+            if entry.row.pvpgrant_timeleft > 0 && elapsed_ms > 0 {
+                entry.row.pvpgrant_timeleft = (entry.row.pvpgrant_timeleft - elapsed_ms).max(0);
                 if entry.row.pvpgrant_timeleft == 0 {
-                    let _ = self.store.upsert_user(&entry.row);
+                    self.persist_user(&entry.row);
                 }
             }
+        }
+
+        // Prune expired kill-abuse history timestamps so maps stay bounded over long uptimes.
+        let window_ms = i64::try_from(
+            self.config()
+                .anti_kill_abuse
+                .time_limit_secs
+                .saturating_mul(1000),
+        )
+        .unwrap_or(0);
+        if window_ms > 0 {
+            let cutoff = now_ms.saturating_sub(window_ms);
+            self.kill_history.retain(|_, q| {
+                while let Some(&front) = q.front() {
+                    if front < cutoff {
+                        q.pop_front();
+                    } else {
+                        break;
+                    }
+                }
+                !q.is_empty()
+            });
+            self.ip_kill_history.retain(|_, q| {
+                while let Some(&front) = q.front() {
+                    if front < cutoff {
+                        q.pop_front();
+                    } else {
+                        break;
+                    }
+                }
+                !q.is_empty()
+            });
         }
 
         (expired_tags, expired_newbies)
@@ -963,7 +1028,7 @@ impl PvpEngine {
             killer_kills = kp.row.kills;
             killer_streak = kp.killstreak;
             killer_ip = kp.ip.clone();
-            let _ = self.store.upsert_user(&kp.row);
+            self.persist_user(&kp.row);
         }
 
         let mut victim_deaths = 0;
@@ -974,7 +1039,7 @@ impl PvpEngine {
             vp.row.last_seen = now_ms;
             victim_deaths = vp.row.deaths;
             victim_ip = vp.ip.clone();
-            let _ = self.store.upsert_user(&vp.row);
+            self.persist_user(&vp.row);
         }
 
         // Victim is always untagged on death; killer optionally untagged.
@@ -1092,8 +1157,15 @@ impl PvpEngine {
         for mut entry in self.profiles.iter_mut() {
             entry.sync_newbie_timer(now_ms);
             entry.row.last_seen = now_ms;
-            let _ = self.store.upsert_user(&entry.row);
+            self.persist_user(&entry.row);
         }
+    }
+
+    /// Returns `(kill_history_len, ip_kill_history_len)` for diagnostics and testing.
+    #[cfg(test)]
+    #[must_use]
+    pub fn kill_history_counts(&self) -> (usize, usize) {
+        (self.kill_history.len(), self.ip_kill_history.len())
     }
 
     /// Formats remaining seconds with human-readable helper.

@@ -79,8 +79,8 @@ pub struct LimitPair {
 impl Default for LimitPair {
     fn default() -> Self {
         Self {
-            default: -1,
-            maximum: -1,
+            default: 500_000,
+            maximum: 2_000_000,
         }
     }
 }

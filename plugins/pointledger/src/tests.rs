@@ -69,7 +69,7 @@ fn plugin_id_and_all_17_permissions_declared() {
 
 #[test]
 fn verifies_real_playerpoints_files_and_sqlite_schema_read_only() {
-    let pp_dir = Path::new(r"test_fixtures/plugins/PlayerPoints");
+    let pp_dir = Path::new(r"d:\MC\MC_Soulshale_Test\run\plugins\PlayerPoints");
     if !pp_dir.is_dir() {
         return;
     }

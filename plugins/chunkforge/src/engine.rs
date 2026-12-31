@@ -188,6 +188,7 @@ pub struct SharedState {
     pub trim_busy: AtomicBool,
     pub throttle_reason: RwLock<Option<String>>,
     worker: Mutex<Option<JoinHandle<()>>>,
+    pub trim_thread: Mutex<Option<JoinHandle<()>>>,
 }
 
 impl std::fmt::Debug for SharedState {
@@ -263,6 +264,7 @@ impl SharedState {
             trim_busy: AtomicBool::new(false),
             throttle_reason: RwLock::new(None),
             worker: Mutex::new(None),
+            trim_thread: Mutex::new(None),
         })
     }
 
@@ -282,7 +284,7 @@ impl SharedState {
         }
     }
 
-    /// Signals shutdown, persists all tasks atomically, releases keep-awake, and joins worker.
+    /// Signals shutdown, joins worker and any active trim/restore thread, persists tasks, and releases keep-awake.
     pub fn stop_worker(&self) {
         self.shutdown.store(true, Ordering::SeqCst);
         let handle = self
@@ -291,6 +293,14 @@ impl SharedState {
             .unwrap_or_else(|e| e.into_inner())
             .take();
         if let Some(h) = handle {
+            let _ = h.join();
+        }
+        let trim_handle = self
+            .trim_thread
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take();
+        if let Some(h) = trim_handle {
             let _ = h.join();
         }
         self.persist_all_tasks();
@@ -692,9 +702,13 @@ fn worker_loop(state: Arc<SharedState>) {
             }
 
             // Dispatch chunk generation requests without holding the tasks lock.
+            let mut missing_worlds: Vec<String> = Vec::new();
             for (world_name, cx, cz, counters) in to_dispatch {
                 let Some(world) = find_world_handle(&world_name) else {
                     counters.in_flight.fetch_sub(1, Ordering::AcqRel);
+                    if !missing_worlds.iter().any(|w| w == &world_name) {
+                        missing_worlds.push(world_name);
+                    }
                     continue;
                 };
                 let unload = cfg.unload_after_gen;
@@ -712,6 +726,24 @@ fn worker_loop(state: Arc<SharedState>) {
                 });
                 if req_res.is_err() {
                     counters.in_flight.fetch_sub(1, Ordering::AcqRel);
+                    soulshale_plugin::warn!(
+                        "[ChunkForge] request_chunk failed for '{world_name}' ({cx}, {cz}); pausing task"
+                    );
+                    if !missing_worlds.iter().any(|w| w == &world_name) {
+                        missing_worlds.push(world_name);
+                    }
+                }
+            }
+            if !missing_worlds.is_empty() {
+                let mut tasks = state.tasks.write();
+                for w in missing_worlds {
+                    if let Some(task) = tasks.get_mut(&w)
+                        && task.record.state == TaskLifecycle::Running
+                    {
+                        task.record.state = TaskLifecycle::Paused;
+                        task.started_instant = None;
+                        let _ = save_task(&state.data_dir, &task.record);
+                    }
                 }
             }
 

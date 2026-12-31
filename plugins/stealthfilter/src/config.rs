@@ -545,8 +545,8 @@ mod tests {
 
     #[test]
     fn parses_real_stealthguard_config_and_data_read_only() {
-        let cfg_path = Path::new(r"test_fixtures/plugins/StealthGuard\config.yml");
-        let data_path = Path::new(r"test_fixtures/plugins/StealthGuard\data.yml");
+        let cfg_path = Path::new(r"d:\MC\MC_Soulshale_Test\run\plugins\StealthGuard\config.yml");
+        let data_path = Path::new(r"d:\MC\MC_Soulshale_Test\run\plugins\StealthGuard\data.yml");
         if cfg_path.is_file() {
             let raw = fs::read_to_string(cfg_path).expect("read real config.yml");
             let cfg = parse_config_yaml(&raw).expect("parse real config.yml");

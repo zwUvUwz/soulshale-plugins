@@ -314,12 +314,37 @@ fn handle_click(
             45 => session.page = session.page.saturating_sub(1),
             48 if session.can_hide_all => {
                 let me = session.viewer_name.clone();
-                if plugin.matrix.is_hidden_from_all_name(&me) {
-                    plugin.matrix.show_to_all(&me);
-                } else {
-                    plugin.matrix.hide_from_all(&me);
+                let cfg = plugin.config();
+                let adding = !plugin.matrix.is_hidden_from_all_name(&me);
+                match plugin.matrix.check_personal_hide_abuse(player, &me, &cfg, adding) {
+                    AbuseCheck::Allowed => {
+                        plugin.matrix.stamp_personal_command(player);
+                        if adding {
+                            plugin.matrix.hide_from_all(&me);
+                        } else {
+                            plugin.matrix.show_to_all(&me);
+                        }
+                        plugin.persist_and_sync_player(player);
+                    }
+                    AbuseCheck::Cooldown(secs) => {
+                        let s = secs.to_string();
+                        let _ = Player::new(player).send(Text::mini(
+                            &plugin.i18n.get("errors.cooldown", &[("secs", &s)]),
+                        ));
+                    }
+                    AbuseCheck::CombatTagged(secs) => {
+                        let s = secs.to_string();
+                        let _ = Player::new(player).send(Text::mini(
+                            &plugin.i18n.get("errors.combat_tagged", &[("secs", &s)]),
+                        ));
+                    }
+                    AbuseCheck::MaxSelfHidesReached(max) => {
+                        let m = max.to_string();
+                        let _ = Player::new(player).send(Text::mini(
+                            &plugin.i18n.get("errors.max_self_hides", &[("max", &m)]),
+                        ));
+                    }
                 }
-                plugin.persist_and_sync_player(player);
             }
             50 => {
                 plugin.matrix.show_to_all(&session.viewer_name);
@@ -530,7 +555,7 @@ fn build_menu(matrix: &StealthMatrix, session: &mut GuiSession) -> Result<(&'sta
             let mut menu = Menu::chest(
                 6,
                 text!(
-                    "<aqua><bold>StealthFilter</bold></aqua> <dark_gray>• <gray>Admin ({}/{})",
+                    "<dark_aqua><bold>StealthFilter</bold></dark_aqua> <dark_gray>• <gray>Admin ({}/{})",
                     session.page + 1,
                     max_page + 1
                 ),
@@ -669,7 +694,7 @@ fn build_menu(matrix: &StealthMatrix, session: &mut GuiSession) -> Result<(&'sta
 
             let mut menu = Menu::chest(
                 6,
-                text!("<aqua><bold>Personal Stealth</bold></aqua> <dark_gray>• <gray>{}", session.viewer_name),
+                text!("<dark_aqua><bold>Personal Stealth</bold></dark_aqua> <dark_gray>• <gray>{}", session.viewer_name),
             );
             for (idx, other) in page_slice.iter().take(PAGE_SLOTS).enumerate() {
                 let hidden = matrix.has_pair(&session.viewer_name, other);
@@ -751,7 +776,7 @@ fn build_menu(matrix: &StealthMatrix, session: &mut GuiSession) -> Result<(&'sta
 
             let mut menu = Menu::chest(
                 6,
-                text!("<aqua><bold>Matrix:</bold></aqua> <white>{subject}"),
+                text!("<dark_aqua><bold>Matrix:</bold></dark_aqua> <dark_gray>{subject}"),
             );
             for (idx, viewer) in page_slice.iter().take(PAGE_SLOTS).enumerate() {
                 let hidden = matrix.has_pair(&subject, viewer);
@@ -890,7 +915,7 @@ fn build_menu(matrix: &StealthMatrix, session: &mut GuiSession) -> Result<(&'sta
             };
             let mut menu = Menu::chest(
                 6,
-                text!("<aqua><bold>Rules Overview</bold></aqua> <dark_gray>• <yellow>{mode_label}"),
+                text!("<dark_aqua><bold>Rules Overview</bold></dark_aqua> <dark_gray>• <dark_green>{mode_label}"),
             );
             for (idx, subject) in page_slice.iter().take(PAGE_SLOTS).enumerate() {
                 let count = match perspective {
@@ -949,7 +974,7 @@ fn build_menu(matrix: &StealthMatrix, session: &mut GuiSession) -> Result<(&'sta
 
             let mut menu = Menu::chest(
                 6,
-                text!("<aqua><bold>Rules for:</bold></aqua> <white>{subject}"),
+                text!("<dark_aqua><bold>Rules for:</bold></dark_aqua> <dark_gray>{subject}"),
             );
             for (idx, other) in page_slice.iter().take(PAGE_SLOTS).enumerate() {
                 let item = make_item(

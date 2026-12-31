@@ -10,13 +10,12 @@ use std::sync::Arc;
 use abi_support::menu::OpenMenuTracker;
 use parking_lot::RwLock;
 use soulshale_plugin::abi::events::{menu_flag, spawn_reason};
-use soulshale_plugin::abi::inventories::holder;
 use soulshale_plugin::prelude::*;
 use soulshale_plugin::{Concurrent, Load, Menu, Player, Uuid, World, event, raw};
 
 use crate::config::LoadedBundle;
 use crate::drops::{
-    DropEntry, DropRegistry, DropTable, PlacedBlockTracker, RollContext, TargetKind, TrackedPos,
+    DropRegistry, DropTable, PlacedBlockTracker, RollContext, TargetKind, TrackedPos,
     normalize_id, roll_table, short_id,
 };
 use crate::text::to_text;
@@ -98,6 +97,8 @@ pub struct RuntimeState {
     pub tracker: PlacedBlockTracker,
     /// UUIDs of mobs known to have spawned from a monster spawner.
     pub spawner_mobs: RwLock<HashSet<abi_support::PlayerKey>>,
+    /// Serializes disk saves (`drops.json`, `meta_data.json`, `blockTracker.json.gz`).
+    save_lock: parking_lot::Mutex<()>,
     /// Active open Chest GUI sessions.
     pub sessions: OpenMenuTracker<EditorSession>,
 }
@@ -125,6 +126,7 @@ impl RuntimeState {
             registry,
             tracker,
             spawner_mobs: RwLock::new(HashSet::new()),
+            save_lock: parking_lot::Mutex::new(()),
             sessions: OpenMenuTracker::new(),
         }
     }
@@ -150,8 +152,18 @@ impl RuntimeState {
         fresh
     }
 
+    /// Saves drop tables and metadata (without rewriting full gzip block tracker).
+    pub fn save_tables(&self) {
+        let _io = self.save_lock.lock();
+        let data_path = self.bundle().data_dir();
+        if let Err(e) = self.registry.save_to_dir(&data_path) {
+            soulshale_plugin::warn!("dropeditor save drops.json failed: {e}");
+        }
+    }
+
     /// Saves drop tables and placed-block tracker to disk.
     pub fn save_all(&self) {
+        let _io = self.save_lock.lock();
         let data_path = self.bundle().data_dir();
         if let Err(e) = self.registry.save_to_dir(&data_path) {
             soulshale_plugin::warn!("dropeditor save drops.json failed: {e}");
@@ -181,21 +193,6 @@ pub fn world_folder_name(handle: WorldHandle) -> Option<String> {
         }
     });
     name
-}
-
-/// Builds a Soulshale `CONTAINER` holder for an open plugin menu.
-fn container_holder(container_id: u32) -> soulshale_plugin::abi::inventories::Holder {
-    soulshale_plugin::abi::inventories::Holder {
-        size: soulshale_plugin::abi::size_of::<soulshale_plugin::abi::inventories::Holder>(),
-        kind: holder::CONTAINER,
-        entity: Uuid::NIL,
-        world: WorldHandle {
-            index: 0,
-            generation: 0,
-        },
-        pos: BlockPos { x: 0, y: 0, z: 0 },
-        container: u64::from(container_id),
-    }
 }
 
 /// Serializes a string as a quoted SNBT string literal.
@@ -236,11 +233,20 @@ fn make_button(material: &str, name: &str, lore: &[String]) -> Option<ItemStack>
     Some(stack)
 }
 
-/// Creates a plain item stack from an item id and count.
-fn make_item(item_id: &str, count: u32) -> Option<ItemStack> {
-    let key = Key::of(item_id).ok()?;
-    let safe_count = count.clamp(1, 64);
-    ItemStack::new(key, safe_count).ok()
+/// Creates one or more item stacks splitting amounts >64 cleanly so drops aren't lost.
+fn make_items(item_id: &str, mut total: u32) -> Vec<ItemStack> {
+    let mut out = Vec::new();
+    let Ok(key) = Key::of(item_id) else {
+        return out;
+    };
+    while total > 0 {
+        let take = total.min(64);
+        if let Ok(stack) = ItemStack::new(key, take) {
+            out.push(stack);
+        }
+        total -= take;
+    }
+    out
 }
 
 /// Opens the root DropEditor category selector GUI (`Select drops to configure`).
@@ -460,57 +466,45 @@ pub fn open_drop_items_gui(
     true
 }
 
-/// Persists the items currently placed in slots `0..=44` of the drop items editor.
+/// Preserves existing `DropEntry` metadata (`chance`, `min_amount`, `max_amount`,
+/// `permission`, `worlds`, `scale_with_enchant`) when saving the read-only preview GUI.
 fn save_drop_items_from_container(
     state: &Arc<RuntimeState>,
-    ctx: &Ctx<'_>,
-    container_id: u32,
+    _ctx: &Ctx<'_>,
+    _container_id: u32,
     id: &str,
     kind: TargetKind,
 ) {
-    let h = container_holder(container_id);
-    let mut handles = [soulshale_plugin::abi::item_stack::EMPTY; 45];
-    if raw::inventories::slots(ctx, &h, 0, &mut handles).is_err() {
-        return;
-    }
-    let mut entries = Vec::new();
-    for handle in handles {
-        let stack = ItemStack::from_handle(handle);
-        if stack.is_empty() {
-            continue;
-        }
-        let Ok(key) = stack.kind() else {
-            continue;
-        };
-        let Ok(item_id) = key.name() else {
-            continue;
-        };
-        let count = stack.count().unwrap_or(1).max(1);
-        entries.push(DropEntry::new(&item_id, 100.0, count, count));
-    }
     state.registry.edit_or_create(id, kind, |t| {
         t.target_kind = kind;
-        t.drops = entries;
     });
-    state.save_all();
+    state.save_tables();
 }
 
 /// Registers all event listeners for `dropeditor`.
 pub fn register_events(load: &mut Load<crate::DropEditor, Concurrent>) -> Result<()> {
-    // Track spawner-originated mobs.
+    // Track spawner-originated mobs (bounded cap to prevent leak on despawn/void).
     load.on::<event::EntitySpawn>().handle(|plugin, _ctx, e| {
         if e.reason() == spawn_reason::SPAWNER {
-            plugin
-                .state
-                .spawner_mobs
-                .write()
-                .insert(abi_support::PlayerKey::from(e.entity()));
+            let mut mobs = plugin.state.spawner_mobs.write();
+            if mobs.len() >= 100_000 {
+                mobs.clear();
+            }
+            mobs.insert(abi_support::PlayerKey::from(e.entity()));
         }
         Ok(())
     })?;
 
-    // Track player-placed blocks for anti-exploit protection.
+    // Track player-placed blocks only when that block has a custom drop table configured.
     load.on::<event::BlockPlace>().handle(|plugin, _ctx, e| {
+        let block_id = raw::blocks::state_type(e.state())
+            .ok()
+            .and_then(|k| Key::from_raw(k).name().ok());
+        if let Some(ref bid) = block_id
+            && plugin.state.registry.get(bid).is_none()
+        {
+            return Ok(());
+        }
         if let Some(world_name) = world_folder_name(e.world()) {
             let p = e.pos();
             plugin
@@ -571,7 +565,7 @@ pub fn register_events(load: &mut Load<crate::DropEditor, Concurrent>) -> Result
         }
         let mut owned = Vec::new();
         for rolled in result.items {
-            if let Some(stack) = make_item(&rolled.item_id, rolled.amount) {
+            for stack in make_items(&rolled.item_id, rolled.amount) {
                 final_handles.push(stack.handle());
                 owned.push(stack);
             }
@@ -641,7 +635,7 @@ pub fn register_events(load: &mut Load<crate::DropEditor, Concurrent>) -> Result
         }
         let mut owned = Vec::new();
         for rolled in result.items {
-            if let Some(stack) = make_item(&rolled.item_id, rolled.amount) {
+            for stack in make_items(&rolled.item_id, rolled.amount) {
                 final_handles.push(stack.handle());
                 owned.push(stack);
             }
@@ -651,12 +645,34 @@ pub fn register_events(load: &mut Load<crate::DropEditor, Concurrent>) -> Result
         Ok(())
     })?;
 
-    // Interactive Chest GUI click handling.
+    // Interactive Chest GUI drag & click handling.
+    load.on::<event::InventoryDrag>().handle(|plugin, _ctx, e| {
+        if e.flags() & menu_flag::PLUGIN == 0 {
+            return Ok(());
+        }
+        let player = e.player();
+        if plugin
+            .state
+            .sessions
+            .matches_menu_type(player, e.menu_type())
+        {
+            e.cancel();
+        }
+        Ok(())
+    })?;
+
     load.on::<event::InventoryClick>().handle(|plugin, ctx, e| {
         if e.flags() & menu_flag::PLUGIN == 0 {
             return Ok(());
         }
         let player = e.player();
+        if !plugin
+            .state
+            .sessions
+            .matches_menu_type(player, e.menu_type())
+        {
+            return Ok(());
+        }
         let Some(session) = plugin.state.sessions.get_cloned(player) else {
             return Ok(());
         };
@@ -728,7 +744,7 @@ pub fn register_events(load: &mut Load<crate::DropEditor, Concurrent>) -> Result
                             t.vanilla_drops = !t.vanilla_drops;
                             t.vanilla_drops
                         });
-                        plugin.state.save_all();
+                        plugin.state.save_tables();
                         let msg = if on {
                             &bundle.lang.messages.turned_on_vanilla_drops
                         } else {
@@ -746,7 +762,7 @@ pub fn register_events(load: &mut Load<crate::DropEditor, Concurrent>) -> Result
                             t.spawner_drops = !t.spawner_drops;
                             t.spawner_drops
                         });
-                        plugin.state.save_all();
+                        plugin.state.save_tables();
                         let msg = if on {
                             &bundle.lang.messages.turned_on_spawner_drops
                         } else {
@@ -770,15 +786,15 @@ pub fn register_events(load: &mut Load<crate::DropEditor, Concurrent>) -> Result
                 }
             }
             EditorView::DropItems { id, kind } => {
+                // Cancel ALL clicks in DropItems preview GUI so preview items can never be stolen.
+                e.cancel();
                 if slot == 45 {
-                    e.cancel();
                     let st = Arc::clone(&plugin.state);
                     abi_support::menu::defer_on_player(player, move |pctx| {
                         let _ = open_target_options_gui(&st, pctx, player, &id, kind);
                         Ok(())
                     });
                 } else if slot == 49 {
-                    e.cancel();
                     save_drop_items_from_container(
                         &plugin.state,
                         ctx,
@@ -798,15 +814,15 @@ pub fn register_events(load: &mut Load<crate::DropEditor, Concurrent>) -> Result
                         let _ = open_target_options_gui(&st, pctx, player, &id, kind);
                         Ok(())
                     });
-                } else if (45..54).contains(&slot) {
-                    e.cancel();
                 }
             }
         }
         Ok(())
     })?;
 
-    load.on::<event::InventoryClose>().handle(|plugin, _ctx, e| {
+    load.on::<event::InventoryClose>()
+        .skip_own()
+        .handle(|plugin, _ctx, e| {
         let _ = plugin
             .state
             .sessions

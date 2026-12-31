@@ -129,6 +129,13 @@ fn register_events(load: &mut Load<RpgSkills, soulshale_plugin::Concurrent>) -> 
             Ok(())
         })?;
 
+    load.on::<event::PlayerLeave>()
+        .priority(Priority::MONITOR)
+        .handle(|plugin, _ctx, ev| {
+            plugin.engine.on_player_leave(ev.player());
+            Ok(())
+        })?;
+
     load.on::<event::PlayerChat>()
         .priority(Priority::HIGH)
         .ignore_cancelled()
@@ -144,7 +151,7 @@ fn register_events(load: &mut Load<RpgSkills, soulshale_plugin::Concurrent>) -> 
         })?;
 
     load.on::<event::PlayerInteract>()
-        .priority(Priority::MONITOR)
+        .priority(Priority::HIGH)
         .ignore_cancelled()
         .handle(|plugin, _ctx, ev| {
             use soulshale_plugin::abi::events::interact;
@@ -152,6 +159,19 @@ fn register_events(load: &mut Load<RpgSkills, soulshale_plugin::Concurrent>) -> 
                 return Ok(());
             }
             let uuid = ev.player();
+            if !Player::new(uuid)
+                .has_permission(commands::PERM_ABILITY_ALL)
+                .unwrap_or(false)
+            {
+                return Ok(());
+            }
+            let world_name = world_folder_name(ev.world());
+            let cfg = plugin.engine.config();
+            if let Some(ref wn) = world_name
+                && cfg.is_world_blacklisted(wn)
+            {
+                return Ok(());
+            }
             let item_id = ev
                 .item()
                 .kind()
@@ -182,11 +202,26 @@ fn register_events(load: &mut Load<RpgSkills, soulshale_plugin::Concurrent>) -> 
                     {
                         let target = ev.pos();
                         let world = ev.world();
+                        let allowed = soulshale_plugin::services::may(
+                            Some(uuid),
+                            soulshale_plugin::services::Action::Break,
+                            World(world),
+                            target,
+                        )
+                        .unwrap_or(false);
+                        if !allowed {
+                            return Ok(());
+                        }
                         let blast_msg = plugin
                             .i18n
                             .get("ability.blast_mining", &[("power", "2.0")]);
+                        let engine_ref = Arc::clone(&plugin.engine);
                         let _ = scheduler::run_on(Owner::of_entity(uuid), 0, move |pctx| {
-                            if pctx.player(uuid).sneaking().unwrap_or(false) {
+                            if pctx.player(uuid).sneaking().unwrap_or(false)
+                                && engine_ref
+                                    .try_activate_ability(uuid, SkillType::Mining, now_ms())
+                                    .is_ok()
+                            {
                                 let at = Vec3 {
                                     x: f64::from(target.x) + 0.5,
                                     y: f64::from(target.y) + 0.5,
@@ -213,14 +248,27 @@ fn register_events(load: &mut Load<RpgSkills, soulshale_plugin::Concurrent>) -> 
         })?;
 
     load.on::<event::BlockBreak>()
-        .priority(Priority::MONITOR)
+        .priority(Priority::HIGH)
         .ignore_cancelled()
         .handle(|plugin, _ctx, ev| {
             let uuid = ev.player();
-            let block_name = soulshale_plugin::BlockState(ev.state())
-                .text()
-                .unwrap_or_else(|_| "minecraft:air".to_owned());
+            if !Player::new(uuid)
+                .has_permission(commands::PERM_SKILLS_ALL)
+                .unwrap_or(false)
+            {
+                return Ok(());
+            }
             let cfg = plugin.engine.config();
+            if let Some(wn) = world_folder_name(ev.world())
+                && cfg.is_world_blacklisted(&wn)
+            {
+                return Ok(());
+            }
+            let block_name = soulshale_plugin::BlockState(ev.state())
+                .kind()
+                .ok()
+                .and_then(|k| k.name().ok())
+                .unwrap_or_else(|| "minecraft:air".to_owned());
             let now = now_ms();
             for skill in [
                 SkillType::Mining,
@@ -309,23 +357,57 @@ fn award_xp_with_party(
     if let Some(party) = plugin.engine.get_player_party(uuid)
         && party.members.len() > 1
     {
-        let share = plugin
-            .engine
-            .party_xp_share_amount(raw_xp, party.members.len());
-        for member_str in &party.members {
-            if let Some(member_uuid) = storage::parse_uuid(member_str)
-                && let Some(out) = plugin
-                    .engine
-                    .add_skill_xp(member_uuid, skill, share, true, is_pvp)
-            {
-                let m_name = plugin
-                    .engine
-                    .get_profile(member_uuid)
-                    .map_or_else(|| "Player".to_owned(), |p| p.username);
-                notify_level_up(plugin, member_uuid, &m_name, &out);
+        let online_ids: std::collections::HashSet<u128> = Player::online()
+            .ok()
+            .map(|list| list.into_iter().map(|p| p.uuid().to_u128()).collect())
+            .unwrap_or_default();
+        let src_pos = Player::new(uuid).position().ok();
+        let max_range_sq = {
+            let r = plugin.engine.config().party_share_range;
+            r * r
+        };
+        let eligible: Vec<Uuid> = party
+            .members
+            .iter()
+            .filter_map(|ms| storage::parse_uuid(ms))
+            .filter(|&mu| {
+                if mu.to_u128() == uuid.to_u128() {
+                    return true;
+                }
+                if !online_ids.contains(&mu.to_u128()) {
+                    return false;
+                }
+                if let (Some(sp), Ok(mp)) = (src_pos.as_ref(), Player::new(mu).position()) {
+                    if sp.world != mp.world {
+                        return false;
+                    }
+                    let dx = sp.pos.x - mp.pos.x;
+                    let dy = sp.pos.y - mp.pos.y;
+                    let dz = sp.pos.z - mp.pos.z;
+                    max_range_sq <= 0.0 || (dx * dx + dy * dy + dz * dz) <= max_range_sq
+                } else {
+                    false
+                }
+            })
+            .collect();
+        if eligible.len() > 1 {
+            let share = plugin.engine.party_xp_share_amount(raw_xp, eligible.len());
+            if share > 0 {
+                for member_uuid in eligible {
+                    if let Some(out) = plugin
+                        .engine
+                        .add_skill_xp(member_uuid, skill, share, true, is_pvp)
+                    {
+                        let m_name = plugin
+                            .engine
+                            .get_profile(member_uuid)
+                            .map_or_else(|| "Player".to_owned(), |p| p.username);
+                        notify_level_up(plugin, member_uuid, &m_name, &out);
+                    }
+                }
             }
+            return;
         }
-        return;
     }
 
     if let Some(out) = plugin
@@ -334,6 +416,19 @@ fn award_xp_with_party(
     {
         notify_level_up(plugin, uuid, &username, &out);
     }
+}
+
+fn world_folder_name(handle: WorldHandle) -> Option<String> {
+    let mut name = None;
+    let _ = World(handle).info(|info| {
+        // SAFETY: Host string slice is valid for the duration of the callback.
+        if let Ok(folder) = unsafe { abi_support::ffi::read_str(info.folder) }
+            && !folder.is_empty()
+        {
+            name = Some(folder.to_owned());
+        }
+    });
+    name
 }
 
 soulshale_plugin::export_plugin!(concurrent RpgSkills);
@@ -382,7 +477,7 @@ mod tests {
 
     #[test]
     fn real_lab_mcmmo_configs_and_users_readonly() {
-        let lab_dir = Path::new(r"test_fixtures/plugins/mcMMO");
+        let lab_dir = Path::new(r"d:\MC\MC_Soulshale_Test\run\plugins\mcMMO");
         if !lab_dir.join("flatfile").join("mcmmo.users").is_file() {
             return;
         }
@@ -409,17 +504,17 @@ mod tests {
         let fdx = loaded
             .profiles
             .values()
-            .find(|p| p.username == "Alex")
-            .expect("Alex present");
+            .find(|p| p.username == "FDxMinh")
+            .expect("FDxMinh present");
         assert_eq!(fdx.uuid_str, "b8fd5549-25aa-30ba-819e-18fbd71b3b72");
         assert!(fdx.last_login_ms > 0);
 
-        // Verify exact lossless roundtrip serialization of Alex line
+        // Verify exact lossless roundtrip serialization of FDxMinh line
         let raw_line = std::fs::read_to_string(&users_path)
             .expect("read raw")
             .lines()
-            .find(|l| l.starts_with("Alex:"))
-            .expect("raw Alex line")
+            .find(|l| l.starts_with("FDxMinh:"))
+            .expect("raw FDxMinh line")
             .trim_end_matches('\r')
             .to_owned();
         assert_eq!(fdx.to_mcmmo_line(), raw_line);
@@ -644,6 +739,21 @@ mod tests {
         engine.refresh_cooldowns(p);
         assert_eq!(engine.ready_ability(p, SkillType::Axes, 5_000, 4_000), Ok(true));
 
+        let p = uid(999);
+        engine.on_player_join(p, "OverflowTest", 1_000);
+        let out = engine
+            .add_skill_xp(p, SkillType::Mining, i64::MAX / 2, false, false)
+            .expect("massive xp should terminate");
+        assert!(out.new_level > 0);
+        // Verify exact linear XP parity on small/medium values.
+        let p2 = uid(1001);
+        engine.on_player_join(p2, "LinearParity", 1_000);
+        let out2 = engine
+            .add_skill_xp(p2, SkillType::Mining, 2060, false, false)
+            .expect("exact 2-level grant");
+        assert_eq!(out2.new_level, 2);
+        assert_eq!(out2.current_xp, 0);
+        assert!(engine.party_xp_share_amount(1, 10) == 0);
         let dummy = PlayerProfile::new(uid(999), "Dummy", 0);
         assert_eq!(dummy.power_level(), 0);
     }

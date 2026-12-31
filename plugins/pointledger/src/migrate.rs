@@ -52,7 +52,7 @@ pub fn export_storage_yml(storage: &PointsStorage, path: &Path) -> LedgerResult<
     }
 
     let yaml = serde_yaml::to_string(&doc)?;
-    fs::write(path, yaml)?;
+    abi_support::write_atomic_str(path, &yaml)?;
 
     Ok(MigrationReport {
         account_count: doc.points.len(),

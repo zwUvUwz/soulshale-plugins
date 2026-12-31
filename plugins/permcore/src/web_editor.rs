@@ -15,7 +15,10 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
+use std::collections::VecDeque;
+use std::time::{Duration, Instant};
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 
@@ -24,11 +27,43 @@ use crate::engine::{Actor, ChangeSet, PermEngine};
 /// Embedded single-page Web Editor frontend (zero external CDN dependencies).
 const EDITOR_HTML: &[u8] = include_bytes!("../web/index.html");
 
+/// Simple sliding-window failed-auth limiter (guards bearer tokens and signed apply).
+#[derive(Debug, Default)]
+struct AuthRateLimiter {
+    failures: VecDeque<Instant>,
+}
+
+impl AuthRateLimiter {
+    const WINDOW: Duration = Duration::from_secs(60);
+    const MAX_FAILURES: usize = 30;
+
+    fn is_limited(&mut self) -> bool {
+        let now = Instant::now();
+        while self
+            .failures
+            .front()
+            .is_some_and(|t| now.duration_since(*t) > Self::WINDOW)
+        {
+            self.failures.pop_front();
+        }
+        self.failures.len() >= Self::MAX_FAILURES
+    }
+
+    fn record_failure(&mut self) {
+        self.failures.push_back(Instant::now());
+        if self.failures.len() > Self::MAX_FAILURES * 2 {
+            self.failures.pop_front();
+        }
+    }
+}
+
 /// Shared Axum router state.
 #[derive(Clone, Debug)]
 pub struct WebEditorState {
     /// Core permissions engine.
     pub engine: Arc<PermEngine>,
+    /// Shared failed-auth rate limiter.
+    limiter: Arc<Mutex<AuthRateLimiter>>,
 }
 
 /// Running handle for the background HTTP/WS editor thread.
@@ -65,7 +100,10 @@ impl Drop for WebEditorHandle {
 
 /// Builds the Axum [`Router`] (shared between production server and unit tests).
 pub fn build_router(engine: Arc<PermEngine>) -> Router {
-    let state = WebEditorState { engine };
+    let state = WebEditorState {
+        engine,
+        limiter: Arc::new(Mutex::new(AuthRateLimiter::default())),
+    };
     Router::new()
         .route("/", get(index_handler))
         .route("/index.html", get(index_handler))
@@ -134,6 +172,24 @@ async fn index_handler() -> impl IntoResponse {
                 header::CACHE_CONTROL,
                 HeaderValue::from_static("no-store, must-revalidate"),
             ),
+            (
+                header::X_CONTENT_TYPE_OPTIONS,
+                HeaderValue::from_static("nosniff"),
+            ),
+            (
+                header::X_FRAME_OPTIONS,
+                HeaderValue::from_static("DENY"),
+            ),
+            (
+                header::REFERRER_POLICY,
+                HeaderValue::from_static("no-referrer"),
+            ),
+            (
+                header::CONTENT_SECURITY_POLICY,
+                HeaderValue::from_static(
+                    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'self'",
+                ),
+            ),
         ],
         Html(html),
     )
@@ -182,19 +238,26 @@ fn err_response(status: StatusCode, msg: impl Into<String>) -> Response {
 }
 
 fn auth_or_reject(
-    engine: &PermEngine,
+    state: &WebEditorState,
     headers: &HeaderMap,
     q_token: Option<&str>,
 ) -> Result<crate::engine::EditorSession, Response> {
+    if state.limiter.lock().is_limited() {
+        return Err(err_response(
+            StatusCode::TOO_MANY_REQUESTS,
+            "too many failed auth attempts; retry shortly",
+        ));
+    }
     let Some(token) = extract_token(headers, q_token) else {
         return Err(err_response(
             StatusCode::UNAUTHORIZED,
             "missing session token (run /pc editor)",
         ));
     };
-    engine
-        .validate_session(&token)
-        .ok_or_else(|| err_response(StatusCode::UNAUTHORIZED, "invalid or expired session token"))
+    state.engine.validate_session(&token).ok_or_else(|| {
+        state.limiter.lock().record_failure();
+        err_response(StatusCode::UNAUTHORIZED, "invalid or expired session token")
+    })
 }
 
 #[derive(Debug, Serialize)]
@@ -210,7 +273,7 @@ async fn state_handler(
     headers: HeaderMap,
     Query(query): Query<TokenQuery>,
 ) -> Response {
-    if let Err(resp) = auth_or_reject(&state.engine, &headers, query.token.as_deref()) {
+    if let Err(resp) = auth_or_reject(&state, &headers, query.token.as_deref()) {
         return resp;
     }
     let snap = state.engine.snapshot();
@@ -259,7 +322,7 @@ async fn users_handler(
     headers: HeaderMap,
     Query(query): Query<TokenQuery>,
 ) -> Response {
-    if let Err(resp) = auth_or_reject(&state.engine, &headers, query.token.as_deref()) {
+    if let Err(resp) = auth_or_reject(&state, &headers, query.token.as_deref()) {
         return resp;
     }
     let needle = query.q.unwrap_or_default().trim().to_ascii_lowercase();
@@ -285,7 +348,7 @@ async fn actions_handler(
     headers: HeaderMap,
     Query(query): Query<TokenQuery>,
 ) -> Response {
-    if let Err(resp) = auth_or_reject(&state.engine, &headers, query.token.as_deref()) {
+    if let Err(resp) = auth_or_reject(&state, &headers, query.token.as_deref()) {
         return resp;
     }
     let limit = query.limit.unwrap_or(50).min(200);
@@ -301,7 +364,20 @@ async fn stage_handler(
     Query(query): Query<TokenQuery>,
     Json(cs): Json<ChangeSet>,
 ) -> Response {
-    let sess = match auth_or_reject(&state.engine, &headers, query.token.as_deref()) {
+    // Basic CSWSH guard: if browser sent an Origin header, require host match.
+    if let Some(origin) = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok())
+        && let Some(host) = headers.get(header::HOST).and_then(|v| v.to_str().ok())
+    {
+        let origin_host = origin
+            .strip_prefix("https://")
+            .or_else(|| origin.strip_prefix("http://"))
+            .unwrap_or(origin);
+        let origin_host = origin_host.split('/').next().unwrap_or(origin_host);
+        if !origin_host.eq_ignore_ascii_case(host) {
+            return err_response(StatusCode::FORBIDDEN, "cross-origin websocket rejected");
+        }
+    }
+    let sess = match auth_or_reject(&state, &headers, query.token.as_deref()) {
         Ok(s) => s,
         Err(resp) => return resp,
     };
@@ -331,7 +407,7 @@ async fn apply_signed_handler(
     Query(query): Query<TokenQuery>,
     Json(req): Json<SignedApplyRequest>,
 ) -> Response {
-    if let Err(resp) = auth_or_reject(&state.engine, &headers, query.token.as_deref()) {
+    if let Err(resp) = auth_or_reject(&state, &headers, query.token.as_deref()) {
         return resp;
     }
     let key = match state.engine.verify_editor_signature(
@@ -367,7 +443,20 @@ async fn ws_handler(
     Query(query): Query<TokenQuery>,
     ws: WebSocketUpgrade,
 ) -> Response {
-    let sess = match auth_or_reject(&state.engine, &headers, query.token.as_deref()) {
+    // Basic CSWSH guard: if browser sent an Origin header, require host match.
+    if let Some(origin) = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok())
+        && let Some(host) = headers.get(header::HOST).and_then(|v| v.to_str().ok())
+    {
+        let origin_host = origin
+            .strip_prefix("https://")
+            .or_else(|| origin.strip_prefix("http://"))
+            .unwrap_or(origin);
+        let origin_host = origin_host.split('/').next().unwrap_or(origin_host);
+        if !origin_host.eq_ignore_ascii_case(host) {
+            return err_response(StatusCode::FORBIDDEN, "cross-origin websocket rejected");
+        }
+    }
+    let sess = match auth_or_reject(&state, &headers, query.token.as_deref()) {
         Ok(s) => s,
         Err(resp) => return resp,
     };

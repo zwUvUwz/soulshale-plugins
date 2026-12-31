@@ -264,3 +264,165 @@ fn map_bool_flag(flag: u8) -> AudioResult<()> {
         AudioResult::Failed(status::ERROR)
     }
 }
+
+// ── Optional spatial speaker service (`noteblocklib.spatial.v1`) ──────────────
+
+/// Registered service name for spatial NoteBlockLib speakers.
+pub const SERVICE_NOTEBLOCKLIB_SPATIAL_V1: &str = "noteblocklib.spatial.v1";
+
+/// Consumer `#[repr(C)]` vtable view matching `noteblocklib::spatial::NoteBlockSpatialServiceV1`.
+#[repr(C)]
+#[derive(Debug)]
+pub struct NoteBlockSpatialServiceV1 {
+    pub header: ServiceHeader,
+    pub play_at_pos: extern "C" fn(
+        ctx: *const c_void,
+        key_ptr: *const u8,
+        key_len: usize,
+        world_ptr: *const u8,
+        world_len: usize,
+        x: i32,
+        y: i32,
+        z: i32,
+        radius: f64,
+        path_ptr: *const u8,
+        path_len: usize,
+        volume: f32,
+        loop_mode: u8,
+        particles: u8,
+    ) -> u8,
+    pub stop_at_pos: extern "C" fn(ctx: *const c_void, key_ptr: *const u8, key_len: usize) -> u8,
+    pub pause_at_pos:
+        extern "C" fn(ctx: *const c_void, key_ptr: *const u8, key_len: usize, paused: u8) -> u8,
+    pub set_volume_at_pos:
+        extern "C" fn(ctx: *const c_void, key_ptr: *const u8, key_len: usize, volume: f32) -> u8,
+    pub is_playing_at_pos:
+        extern "C" fn(ctx: *const c_void, key_ptr: *const u8, key_len: usize) -> u8,
+    pub get_title_at_pos: extern "C" fn(
+        ctx: *const c_void,
+        key_ptr: *const u8,
+        key_len: usize,
+        out_buf: *mut u8,
+        out_cap: usize,
+    ) -> usize,
+    pub active_speakers: extern "C" fn(ctx: *const c_void) -> u32,
+    pub ctx: *const c_void,
+}
+
+// SAFETY: immutable static vtable published by `noteblocklib`.
+unsafe impl Sync for NoteBlockSpatialServiceV1 {}
+
+/// Looks up the optional `noteblocklib.spatial.v1` service table.
+#[must_use]
+pub fn find_spatial_service() -> Option<&'static NoteBlockSpatialServiceV1> {
+    // SAFETY: exact `#[repr(C)]` mirror of `noteblocklib::spatial::NoteBlockSpatialServiceV1` v1.
+    unsafe { find_named::<NoteBlockSpatialServiceV1>(SERVICE_NOTEBLOCKLIB_SPATIAL_V1, SERVICE_VERSION) }
+        .ok()
+        .flatten()
+}
+
+/// Returns `true` when `noteblocklib.spatial.v1` is available.
+#[must_use]
+pub fn spatial_is_available() -> bool {
+    find_spatial_service().is_some()
+}
+
+/// Starts spatial playback anchored at `(world, x, y, z)`.
+#[allow(clippy::too_many_arguments)]
+#[must_use]
+pub fn spatial_play(
+    key: &str,
+    world: &str,
+    x: i32,
+    y: i32,
+    z: i32,
+    radius: f64,
+    path: &str,
+    volume: u8,
+    loop_song: bool,
+    particles: bool,
+) -> AudioResult<()> {
+    let Some(svc) = find_spatial_service() else {
+        return AudioResult::Unavailable;
+    };
+    let vol = f32::from(volume.min(100)) / 100.0;
+    let ok = (svc.play_at_pos)(
+        svc.ctx,
+        key.as_bytes().as_ptr(),
+        key.len(),
+        world.as_bytes().as_ptr(),
+        world.len(),
+        x,
+        y,
+        z,
+        radius,
+        path.as_bytes().as_ptr(),
+        path.len(),
+        vol,
+        u8::from(loop_song),
+        u8::from(particles),
+    );
+    map_bool_flag(ok)
+}
+
+/// Stops playback for spatial speaker `key`.
+#[must_use]
+pub fn spatial_stop(key: &str) -> AudioResult<()> {
+    let Some(svc) = find_spatial_service() else {
+        return AudioResult::Unavailable;
+    };
+    let _ = (svc.stop_at_pos)(svc.ctx, key.as_bytes().as_ptr(), key.len());
+    AudioResult::Ok(())
+}
+
+/// Pauses or resumes spatial speaker `key`.
+#[must_use]
+pub fn spatial_pause(key: &str, paused: bool) -> AudioResult<()> {
+    let Some(svc) = find_spatial_service() else {
+        return AudioResult::Unavailable;
+    };
+    let ok = (svc.pause_at_pos)(svc.ctx, key.as_bytes().as_ptr(), key.len(), u8::from(paused));
+    map_bool_flag(ok)
+}
+
+/// Updates volume (`0..=100`) for spatial speaker `key`.
+#[must_use]
+pub fn spatial_set_volume(key: &str, volume: u8) -> AudioResult<()> {
+    let Some(svc) = find_spatial_service() else {
+        return AudioResult::Unavailable;
+    };
+    let vol = f32::from(volume.min(100)) / 100.0;
+    let ok = (svc.set_volume_at_pos)(svc.ctx, key.as_bytes().as_ptr(), key.len(), vol);
+    map_bool_flag(ok)
+}
+
+/// Queries whether spatial speaker `key` is actively playing.
+#[must_use]
+pub fn spatial_is_playing(key: &str) -> AudioResult<bool> {
+    let Some(svc) = find_spatial_service() else {
+        return AudioResult::Unavailable;
+    };
+    let flag = (svc.is_playing_at_pos)(svc.ctx, key.as_bytes().as_ptr(), key.len());
+    AudioResult::Ok(flag != 0)
+}
+
+/// Reads the currently playing song title for spatial speaker `key`.
+#[must_use]
+pub fn spatial_get_title(key: &str) -> AudioResult<Option<String>> {
+    let Some(svc) = find_spatial_service() else {
+        return AudioResult::Unavailable;
+    };
+    let mut buf = [0u8; 256];
+    let n = (svc.get_title_at_pos)(
+        svc.ctx,
+        key.as_bytes().as_ptr(),
+        key.len(),
+        buf.as_mut_ptr(),
+        buf.len(),
+    );
+    if n == 0 {
+        return AudioResult::Ok(None);
+    }
+    let slice_len = n.min(buf.len());
+    AudioResult::Ok(Some(String::from_utf8_lossy(&buf[..slice_len]).into_owned()))
+}

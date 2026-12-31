@@ -61,6 +61,8 @@ pub struct StealthFilter {
     pub trap_safety: Arc<TrapSafetyEngine>,
     /// Per-player open Chest GUI session tracker.
     pub gui_menus: Arc<OpenMenuTracker<GuiSession>>,
+    /// Handle to the periodic ghost-trap cleanup task (cancelled on `disable()`).
+    cleanup_task: parking_lot::Mutex<Option<scheduler::TaskId>>,
     /// Number of hooked native packet channels.
     hooked_packets: usize,
     /// Load warnings captured during startup.
@@ -189,6 +191,7 @@ impl ConcurrentPlugin for StealthFilter {
             spatial,
             trap_safety,
             gui_menus: Arc::new(OpenMenuTracker::new()),
+            cleanup_task: parking_lot::Mutex::new(None),
             hooked_packets,
             load_warnings: loaded.warnings,
         })
@@ -207,10 +210,12 @@ impl ConcurrentPlugin for StealthFilter {
             .ghost_cleanup_interval_ticks
             .max(200);
         let ts = Arc::clone(&self.trap_safety);
-        let _ = scheduler::every(Owner::Background, interval, interval, move |_| {
+        if let Ok(task_id) = scheduler::every(Owner::Background, interval, interval, move |_| {
             let _ = ts.clean_stale_hazards(Duration::from_secs(300));
             Ok(())
-        });
+        }) {
+            *self.cleanup_task.lock() = Some(task_id);
+        }
 
         let dir = self.storage_dir.read().clone();
         soulshale_plugin::info!(
@@ -227,6 +232,9 @@ impl ConcurrentPlugin for StealthFilter {
     }
 
     fn disable(&self, _ctx: &Ctx<'_>) -> Result<()> {
+        if let Some(task) = self.cleanup_task.lock().take() {
+            let _ = task.cancel();
+        }
         self.persist_data();
         let _ = service::withdraw();
         service::clear_global_state();

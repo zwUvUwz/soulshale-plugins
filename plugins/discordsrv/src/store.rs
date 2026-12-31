@@ -108,19 +108,21 @@ impl LinkStore {
     /// Links a Minecraft UUID with a Discord snowflake ID (replacing any prior link for either).
     pub fn link(&self, mc_uuid: &str, discord_id: &str, source: &str) -> rusqlite::Result<()> {
         let now = Utc::now().timestamp();
-        let conn = self.conn.lock();
-        conn.execute(
+        let mut conn = self.conn.lock();
+        let tx = conn.transaction()?;
+        tx.execute(
             "DELETE FROM discordsrv_links WHERE mc_uuid = ?1 OR discord_id = ?2",
             params![mc_uuid, discord_id],
         )?;
-        conn.execute(
+        tx.execute(
             "INSERT INTO discordsrv_links (mc_uuid, discord_id, linked_at, source) VALUES (?1, ?2, ?3, ?4)",
             params![mc_uuid, discord_id, now, source],
         )?;
-        conn.execute(
+        tx.execute(
             "DELETE FROM discordsrv_pending_codes WHERE mc_uuid = ?1",
             params![mc_uuid],
         )?;
+        tx.commit()?;
         Ok(())
     }
 
@@ -189,23 +191,55 @@ impl LinkStore {
         Ok(usize::try_from(count).unwrap_or(0))
     }
 
-    /// Generates and persists a 4-digit pending link code with TTL (in seconds).
+    /// Generates and persists a pending link code (default 4-digit numeric) with TTL (in seconds).
     pub fn create_pending_code(
         &self,
         mc_uuid: &str,
         player_name: &str,
         ttl_seconds: i64,
     ) -> rusqlite::Result<PendingCode> {
-        self.create_pending_code_at(mc_uuid, player_name, Utc::now().timestamp(), ttl_seconds)
+        self.create_pending_code_with_format(mc_uuid, player_name, ttl_seconds, 4, true)
     }
 
-    /// Generates and persists a 4-digit pending link code relative to an explicit timestamp.
+    /// Generates and persists a pending link code using explicit length and charset settings.
+    pub fn create_pending_code_with_format(
+        &self,
+        mc_uuid: &str,
+        player_name: &str,
+        ttl_seconds: i64,
+        code_length: usize,
+        digits_only: bool,
+    ) -> rusqlite::Result<PendingCode> {
+        self.create_pending_code_at_with_format(
+            mc_uuid,
+            player_name,
+            Utc::now().timestamp(),
+            ttl_seconds,
+            code_length,
+            digits_only,
+        )
+    }
+
+    /// Generates and persists a pending link code (default 4-digit numeric) relative to an explicit timestamp.
     pub fn create_pending_code_at(
         &self,
         mc_uuid: &str,
         player_name: &str,
         now_secs: i64,
         ttl_seconds: i64,
+    ) -> rusqlite::Result<PendingCode> {
+        self.create_pending_code_at_with_format(mc_uuid, player_name, now_secs, ttl_seconds, 4, true)
+    }
+
+    /// Generates and persists a pending link code relative to an explicit timestamp with custom format.
+    pub fn create_pending_code_at_with_format(
+        &self,
+        mc_uuid: &str,
+        player_name: &str,
+        now_secs: i64,
+        ttl_seconds: i64,
+        code_length: usize,
+        digits_only: bool,
     ) -> rusqlite::Result<PendingCode> {
         let conn = self.conn.lock();
         conn.execute(
@@ -214,9 +248,18 @@ impl LinkStore {
         )?;
 
         let mut rng = rand::rng();
+        const DIGIT_CHARS: &[u8] = b"0123456789";
+        const ALNUM_CHARS: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        let charset = if digits_only { DIGIT_CHARS } else { ALNUM_CHARS };
+        let len = code_length.clamp(4, 16);
+        let gen_code = |rng: &mut rand::rngs::ThreadRng| -> String {
+            (0..len)
+                .map(|_| charset[rng.random_range(0..charset.len())] as char)
+                .collect()
+        };
         let mut chosen = String::new();
         for _ in 0..32 {
-            let candidate = format!("{:04}", rng.random_range(0..10_000));
+            let candidate = gen_code(&mut rng);
             let exists: Option<i64> = conn
                 .query_row(
                     "SELECT 1 FROM discordsrv_pending_codes WHERE code = ?1",
@@ -230,7 +273,7 @@ impl LinkStore {
             }
         }
         if chosen.is_empty() {
-            chosen = format!("{:04}", rng.random_range(0..10_000));
+            chosen = gen_code(&mut rng);
         }
 
         let expires_at = now_secs.saturating_add(ttl_seconds.max(1));
@@ -263,8 +306,9 @@ impl LinkStore {
         now_secs: i64,
     ) -> rusqlite::Result<Option<PendingCode>> {
         let trimmed = code.trim();
-        let conn = self.conn.lock();
-        let entry: Option<PendingCode> = conn
+        let mut conn = self.conn.lock();
+        let tx = conn.transaction()?;
+        let entry: Option<PendingCode> = tx
             .query_row(
                 "SELECT code, mc_uuid, player_name, expires_at FROM discordsrv_pending_codes WHERE code = ?1",
                 params![trimmed],
@@ -282,22 +326,24 @@ impl LinkStore {
         let Some(pending) = entry else {
             return Ok(None);
         };
-        conn.execute(
+        tx.execute(
             "DELETE FROM discordsrv_pending_codes WHERE code = ?1",
             params![trimmed],
         )?;
         if pending.expires_at <= now_secs {
+            tx.commit()?;
             return Ok(None);
         }
 
-        conn.execute(
+        tx.execute(
             "DELETE FROM discordsrv_links WHERE mc_uuid = ?1 OR discord_id = ?2",
             params![pending.mc_uuid, discord_id],
         )?;
-        conn.execute(
+        tx.execute(
             "INSERT INTO discordsrv_links (mc_uuid, discord_id, linked_at, source) VALUES (?1, ?2, ?3, 'link')",
             params![pending.mc_uuid, discord_id, now_secs],
         )?;
+        tx.commit()?;
         Ok(Some(pending))
     }
 

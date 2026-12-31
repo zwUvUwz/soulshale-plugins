@@ -19,6 +19,21 @@ use parking_lot::RwLock;
 use rand::Rng;
 use serde::{Deserialize, Serialize};
 
+/// Maximum decompressed JSON bytes allowed when reading `blockTracker.json.gz`.
+const MAX_TRACKER_JSON_BYTES: u64 = 64 * 1024 * 1024;
+/// Maximum number of tracked block positions retained in memory.
+const MAX_TRACKED_BLOCKS: usize = 500_000;
+
+fn atomic_tmp_path(target: &Path) -> std::path::PathBuf {
+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let fname = target
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("data");
+    target.with_file_name(format!("{fname}.{}.{n}.tmp", std::process::id()))
+}
+
 /// Whether a drop table targets a mob entity or a block material.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -210,9 +225,12 @@ impl DropsFile {
         }
         let json = serde_json::to_string_pretty(self)
             .map_err(|e| format!("serialize {}: {e}", path.display()))?;
-        let tmp = path.with_extension("json.tmp");
+        let tmp = atomic_tmp_path(path);
         fs::write(&tmp, json).map_err(|e| format!("write {}: {e}", tmp.display()))?;
-        fs::rename(&tmp, path).map_err(|e| format!("rename {}: {e}", path.display()))?;
+        fs::rename(&tmp, path).map_err(|e| {
+            let _ = fs::remove_file(&tmp);
+            format!("rename {}: {e}", path.display())
+        })?;
         Ok(())
     }
 }
@@ -247,7 +265,12 @@ impl MetaDataFile {
                 .map_err(|e| format!("serialize {}: {e}", path.display()))?,
             None => "null".to_owned(),
         };
-        fs::write(path, json).map_err(|e| format!("write {}: {e}", path.display()))
+        let tmp = atomic_tmp_path(path);
+        fs::write(&tmp, json).map_err(|e| format!("write {}: {e}", tmp.display()))?;
+        fs::rename(&tmp, path).map_err(|e| {
+            let _ = fs::remove_file(&tmp);
+            format!("rename {}: {e}", path.display())
+        })
     }
 }
 
@@ -306,10 +329,14 @@ impl PlacedBlockTracker {
         Self::default()
     }
 
-    /// Records a block placed by a player.
+    /// Records a block placed by a player (bounded to avoid OOM).
     pub fn mark_placed(&self, world: &str, pos: TrackedPos) {
-        self.blocks
-            .write()
+        let mut guard = self.blocks.write();
+        let total: usize = guard.values().map(HashSet::len).sum();
+        if total >= MAX_TRACKED_BLOCKS {
+            return;
+        }
+        guard
             .entry(world.to_owned())
             .or_default()
             .insert(pos);
@@ -355,11 +382,18 @@ impl PlacedBlockTracker {
             return Ok(0);
         }
         let file = File::open(path).map_err(|e| format!("open {}: {e}", path.display()))?;
-        let mut decoder = GzDecoder::new(file);
+        let decoder = GzDecoder::new(file);
         let mut json = String::new();
         decoder
+            .take(MAX_TRACKER_JSON_BYTES + 1)
             .read_to_string(&mut json)
             .map_err(|e| format!("decompress {}: {e}", path.display()))?;
+        if (json.len() as u64) > MAX_TRACKER_JSON_BYTES {
+            return Err(format!(
+                "decompressed {} exceeds safety limit ({MAX_TRACKER_JSON_BYTES} bytes)",
+                path.display()
+            ));
+        }
         let trimmed = json.trim();
         if trimmed.is_empty() || trimmed == "null" {
             return Ok(0);
@@ -401,7 +435,7 @@ impl PlacedBlockTracker {
         };
         let json = serde_json::to_string_pretty(&payload)
             .map_err(|e| format!("serialize {}: {e}", path.display()))?;
-        let tmp = path.with_extension("gz.tmp");
+        let tmp = atomic_tmp_path(path);
         {
             let file = File::create(&tmp).map_err(|e| format!("create {}: {e}", tmp.display()))?;
             let mut encoder = GzEncoder::new(file, Compression::fast());
@@ -412,7 +446,10 @@ impl PlacedBlockTracker {
                 .finish()
                 .map_err(|e| format!("finish gzip {}: {e}", tmp.display()))?;
         }
-        fs::rename(&tmp, path).map_err(|e| format!("rename {}: {e}", path.display()))?;
+        fs::rename(&tmp, path).map_err(|e| {
+            let _ = fs::remove_file(&tmp);
+            format!("rename {}: {e}", path.display())
+        })?;
         Ok(())
     }
 }
@@ -506,6 +543,9 @@ pub fn roll_table<R: Rng + ?Sized>(
             && !perm.trim().is_empty()
             && !(ctx.has_permission)(perm.trim())
         {
+            continue;
+        }
+        if !entry.chance.is_finite() {
             continue;
         }
         let chance = entry.chance.clamp(0.0, 100.0);

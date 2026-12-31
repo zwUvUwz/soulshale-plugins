@@ -108,13 +108,18 @@ impl PlayerDataStore {
         }
     }
 
-    /// Persists `playerdata.yml` to `dir`.
+    /// Persists `playerdata.yml` to `dir` atomically via `.tmp` + rename.
     pub fn save_to_dir(&self, dir: &Path) -> std::io::Result<()> {
         fs::create_dir_all(dir)?;
         let path = dir.join("playerdata.yml");
         let yaml = serde_yaml::to_string(self)
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
-        fs::write(path, yaml)
+        let tmp = path.with_extension("yml.tmp");
+        fs::write(&tmp, yaml)?;
+        if path.exists() {
+            let _ = fs::remove_file(&path);
+        }
+        fs::rename(&tmp, &path)
     }
 
     /// Gets stored energy for a UUID string, if present.
@@ -234,14 +239,19 @@ impl UserData {
         serde_yaml::from_str(&content).map_err(|e| format!("{}: {e}", path.display()))
     }
 
-    /// Saves `userdata/<uuid>.yml` inside `dir`.
+    /// Saves `userdata/<uuid>.yml` inside `dir` atomically via `.tmp` + rename.
     pub fn save_to_dir(&self, dir: &Path, uuid_str: &str) -> std::io::Result<()> {
         let folder = dir.join("userdata");
         fs::create_dir_all(&folder)?;
         let path = folder.join(format!("{uuid_str}.yml"));
         let yaml = serde_yaml::to_string(self)
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
-        fs::write(path, yaml)
+        let tmp = path.with_extension("yml.tmp");
+        fs::write(&tmp, yaml)?;
+        if path.exists() {
+            let _ = fs::remove_file(&path);
+        }
+        fs::rename(&tmp, &path)
     }
 
     /// Parses the saved last death location, if valid.

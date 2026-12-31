@@ -69,43 +69,79 @@ impl<'a> LiveCurrencyBackend<'a> {
     }
 }
 
+/// Validates that a player name contains only safe identifier characters before interpolating
+/// into console commands.
+#[must_use]
+pub fn is_safe_player_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 32
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'.')
+}
+
+/// Converts a finite positive floating-point currency amount into a symmetric integer amount
+/// used identically for both withdraw and deposit (preventing ceil/round minting exploits).
+#[must_use]
+pub fn normalize_int_amount(amount: f64) -> Option<i64> {
+    if !amount.is_finite() || amount < 1.0 || amount > 1e15 {
+        return None;
+    }
+    Some(amount.floor() as i64)
+}
+
 impl CurrencyBackend for LiveCurrencyBackend<'_> {
     fn has_balance(&self, player: Uuid, currency: &str, amount: f64) -> bool {
-        if amount <= 0.0 || !amount.is_finite() {
+        if !amount.is_finite() || amount < 0.0 {
+            return false;
+        }
+        if amount == 0.0 {
             return true;
         }
         let lower = currency.trim().to_ascii_lowercase();
         if lower == "vault" || lower == "money" {
-            return Economy::balance(player, "").is_ok_and(|b| b + 1e-6 >= amount);
+            return Economy::balance(player, "").is_ok_and(|b| b.is_finite() && b + 1e-6 >= amount);
         }
         if lower == "playerpoints" || lower == "points" {
+            let Some(pts_needed) = normalize_int_amount(amount) else {
+                return false;
+            };
             if let Some(pl) = find_pointledger() {
                 let mut pts: i64 = 0;
                 if (pl.get_points)(player, &raw mut pts) == status::OK {
-                    return (pts as f64) + 1e-6 >= amount;
+                    return pts >= pts_needed;
                 }
             }
             return false;
         }
         if lower == "level" {
+            let Some(needed) = normalize_int_amount(amount) else {
+                return false;
+            };
             return self
                 .ctx
                 .and_then(|c| c.player(player).get(prop::PLAYER_XP_LEVEL).ok())
                 .and_then(|v| v.as_f64())
-                .is_some_and(|lvl| lvl + 1e-6 >= amount);
+                .is_some_and(|lvl| lvl.is_finite() && (lvl.floor() as i64) >= needed);
         }
         if lower == "experience" || lower == "exp" {
+            let Some(needed) = normalize_int_amount(amount) else {
+                return false;
+            };
             return self
                 .ctx
                 .and_then(|c| c.player(player).get(prop::PLAYER_XP_TOTAL).ok())
                 .and_then(|v| v.as_f64())
-                .is_some_and(|xp| xp + 1e-6 >= amount);
+                .is_some_and(|xp| xp.is_finite() && (xp.floor() as i64) >= needed);
         }
-        Economy::balance(player, "").is_ok_and(|b| b + 1e-6 >= amount)
+        Economy::balance(player, "").is_ok_and(|b| b.is_finite() && b + 1e-6 >= amount)
     }
 
     fn withdraw(&self, player: Uuid, player_name: &str, currency: &str, amount: f64) -> ChargeOutcome {
-        if amount <= 0.0 || !amount.is_finite() {
+        if !amount.is_finite() || amount < 0.0 {
+            return ChargeOutcome::Unavailable;
+        }
+        if amount == 0.0 {
             return ChargeOutcome::Ok;
         }
         let lower = currency.trim().to_ascii_lowercase();
@@ -120,7 +156,9 @@ impl CurrencyBackend for LiveCurrencyBackend<'_> {
             let Some(pl) = find_pointledger() else {
                 return ChargeOutcome::Unavailable;
             };
-            let pts = amount.ceil().max(1.0) as i64;
+            let Some(pts) = normalize_int_amount(amount) else {
+                return ChargeOutcome::Unavailable;
+            };
             let mut new_bal: i64 = 0;
             return match (pl.take_points)(player, pts, &raw mut new_bal) {
                 status::OK => ChargeOutcome::Ok,
@@ -129,6 +167,9 @@ impl CurrencyBackend for LiveCurrencyBackend<'_> {
             };
         }
         if lower == "level" || lower == "experience" || lower == "exp" {
+            let Some(take_amt) = normalize_int_amount(amount) else {
+                return ChargeOutcome::Unavailable;
+            };
             if !self.has_balance(player, currency, amount) {
                 return ChargeOutcome::InsufficientFunds;
             }
@@ -137,10 +178,10 @@ impl CurrencyBackend for LiveCurrencyBackend<'_> {
             } else {
                 player_name.to_owned()
             };
-            if name.is_empty() {
+            if !is_safe_player_name(&name) {
                 return ChargeOutcome::Unavailable;
             }
-            let current = self
+            let Some(current) = self
                 .ctx
                 .and_then(|c| {
                     let p = if lower == "level" {
@@ -151,8 +192,15 @@ impl CurrencyBackend for LiveCurrencyBackend<'_> {
                     c.player(player).get(p).ok()
                 })
                 .and_then(|v| v.as_f64())
-                .unwrap_or(0.0);
-            let next = (current - amount.ceil().max(1.0)).max(0.0) as i64;
+                .filter(|v| v.is_finite())
+            else {
+                return ChargeOutcome::Unavailable;
+            };
+            let cur_int = current.floor().max(0.0) as i64;
+            if cur_int < take_amt {
+                return ChargeOutcome::InsufficientFunds;
+            }
+            let next = cur_int - take_amt;
             let unit = if lower == "level" { "levels" } else { "points" };
             return if soulshale_plugin::run_console(&format!("xp set {name} {next} {unit}")).is_ok() {
                 ChargeOutcome::Ok
@@ -168,7 +216,10 @@ impl CurrencyBackend for LiveCurrencyBackend<'_> {
     }
 
     fn deposit(&self, player: Uuid, player_name: &str, currency: &str, amount: f64) -> ChargeOutcome {
-        if amount <= 0.0 || !amount.is_finite() {
+        if !amount.is_finite() || amount < 0.0 {
+            return ChargeOutcome::Unavailable;
+        }
+        if amount == 0.0 {
             return ChargeOutcome::Ok;
         }
         let lower = currency.trim().to_ascii_lowercase();
@@ -182,7 +233,9 @@ impl CurrencyBackend for LiveCurrencyBackend<'_> {
             let Some(pl) = find_pointledger() else {
                 return ChargeOutcome::Unavailable;
             };
-            let pts = amount.round().max(1.0) as i64;
+            let Some(pts) = normalize_int_amount(amount) else {
+                return ChargeOutcome::Unavailable;
+            };
             let mut new_bal: i64 = 0;
             return if (pl.give_points)(player, pts, &raw mut new_bal) == status::OK {
                 ChargeOutcome::Ok
@@ -191,15 +244,17 @@ impl CurrencyBackend for LiveCurrencyBackend<'_> {
             };
         }
         if lower == "level" || lower == "experience" || lower == "exp" {
+            let Some(amt) = normalize_int_amount(amount) else {
+                return ChargeOutcome::Unavailable;
+            };
             let name = if player_name.is_empty() {
                 Player::new(player).name().unwrap_or_default()
             } else {
                 player_name.to_owned()
             };
-            if name.is_empty() {
+            if !is_safe_player_name(&name) {
                 return ChargeOutcome::Unavailable;
             }
-            let amt = amount.round().max(1.0) as i64;
             let unit = if lower == "level" { "levels" } else { "points" };
             return if soulshale_plugin::run_console(&format!("xp add {name} {amt} {unit}")).is_ok() {
                 ChargeOutcome::Ok

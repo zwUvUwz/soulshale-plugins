@@ -65,6 +65,9 @@ impl PosKey {
     }
 }
 
+/// Hard maximum number of queued check or break positions to bound memory usage.
+pub const MAX_QUEUE_LEN: usize = 16_384;
+
 /// Two-phase tick-budgeted queue for checking and breaking decaying leaves.
 ///
 /// Separating `pending_checks` from `pending_breaks` allows enforcing both
@@ -103,8 +106,11 @@ impl DecayQueue {
         self.pending_checks.is_empty() && self.pending_breaks.is_empty()
     }
 
-    /// Enqueues a candidate position for decay checking if not already queued.
+    /// Enqueues a candidate position for decay checking if not already queued and under capacity.
     pub fn enqueue_check(&mut self, world: WorldHandle, pos: BlockPos) -> bool {
+        if self.pending_checks.len() >= MAX_QUEUE_LEN {
+            return false;
+        }
         let key = PosKey::new(WorldKey::from_handle(world), pos);
         if self.break_set.contains(&key) || !self.check_set.insert(key) {
             return false;
@@ -124,8 +130,11 @@ impl DecayQueue {
         added
     }
 
-    /// Enqueues a confirmed decaying leaf for removal if not already queued.
+    /// Enqueues a confirmed decaying leaf for removal if not already queued and under capacity.
     pub fn enqueue_break(&mut self, world: WorldHandle, pos: BlockPos) -> bool {
+        if self.pending_breaks.len() >= MAX_QUEUE_LEN {
+            return false;
+        }
         let key = PosKey::new(WorldKey::from_handle(world), pos);
         if !self.break_set.insert(key) {
             return false;
@@ -184,11 +193,21 @@ impl DecayQueue {
         out
     }
 
-    /// Returns `true` if `world` still has pending checks or breaks.
-    pub fn has_work_for_world(&self, world: WorldHandle) -> bool {
+    /// Returns `true` if `world` still has pending checks.
+    pub fn has_checks_for_world(&self, world: WorldHandle) -> bool {
         let target = WorldKey::from_handle(world);
         self.pending_checks.iter().any(|k| k.world == target)
-            || self.pending_breaks.iter().any(|k| k.world == target)
+    }
+
+    /// Returns `true` if `world` still has pending breaks.
+    pub fn has_breaks_for_world(&self, world: WorldHandle) -> bool {
+        let target = WorldKey::from_handle(world);
+        self.pending_breaks.iter().any(|k| k.world == target)
+    }
+
+    /// Returns `true` if `world` still has pending checks or breaks.
+    pub fn has_work_for_world(&self, world: WorldHandle) -> bool {
+        self.has_checks_for_world(world) || self.has_breaks_for_world(world)
     }
 
     /// Clears all queued checks and breaks.
@@ -197,5 +216,58 @@ impl DecayQueue {
         self.check_set.clear();
         self.pending_breaks.clear();
         self.break_set.clear();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn queue_caps_checks_and_breaks_at_max_len() {
+        let mut q = DecayQueue::new();
+        let w = WorldHandle {
+            index: 1,
+            generation: 1,
+        };
+        for i in 0..MAX_QUEUE_LEN {
+            assert!(q.enqueue_check(
+                w,
+                BlockPos {
+                    x: i as i32,
+                    y: 64,
+                    z: 0
+                }
+            ));
+        }
+        assert_eq!(q.pending_checks_len(), MAX_QUEUE_LEN);
+        assert!(!q.enqueue_check(
+            w,
+            BlockPos {
+                x: MAX_QUEUE_LEN as i32 + 1,
+                y: 64,
+                z: 0
+            }
+        ));
+
+        for i in 0..MAX_QUEUE_LEN {
+            assert!(q.enqueue_break(
+                w,
+                BlockPos {
+                    x: i as i32,
+                    y: 65,
+                    z: 0
+                }
+            ));
+        }
+        assert_eq!(q.pending_breaks_len(), MAX_QUEUE_LEN);
+        assert!(!q.enqueue_break(
+            w,
+            BlockPos {
+                x: MAX_QUEUE_LEN as i32 + 1,
+                y: 65,
+                z: 0
+            }
+        ));
     }
 }

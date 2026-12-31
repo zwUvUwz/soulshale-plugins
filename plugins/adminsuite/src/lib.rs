@@ -18,6 +18,7 @@
 //! - Exports BOTH `adminsuite.v1` and `playerwarps.v1` C-ABI services and BOTH `%cmi_*%` and
 //!   `%axplayerwarps_*%` placeholders.
 
+pub mod chatcolor;
 pub mod commands;
 pub mod config;
 pub mod error;
@@ -66,7 +67,13 @@ impl ConcurrentPlugin for AdminSuite {
         );
 
         commands::register_permissions(load)?;
+        {
+            let cc_bundle = state.chatcolor.bundle();
+            chatcolor::commands::register_permissions(load, &cc_bundle)?;
+        }
         commands::register_all(load, &state)?;
+        chatcolor::commands::register_commands(load)?;
+        chatcolor::placeholders::register(Arc::clone(&state.chatcolor.placeholder_state))?;
         runtime::register_listeners(load)?;
         service::register_all(Arc::clone(&state));
         playerwarps::register_services(Arc::clone(&state.playerwarps));
@@ -80,6 +87,7 @@ impl ConcurrentPlugin for AdminSuite {
 
     fn enable(&self, _ctx: &Ctx<'_>) -> Result<()> {
         commands::register_perm_meta();
+        chatcolor::commands::register_perm_meta();
         if let Ok(task_id) = runtime::start_afk_scheduler(Arc::clone(&self.state)) {
             *self.afk_task.lock() = Some(task_id);
         }
@@ -96,8 +104,10 @@ impl ConcurrentPlugin for AdminSuite {
             .total_warp_count()
             .unwrap_or(0);
         let cfg = self.state.config.read();
+        let cc_custom = self.state.chatcolor.bundle().custom_colors.len();
+        let cc_players = self.state.chatcolor.store.player_count();
         soulshale_plugin::info!(
-            "{PLUGIN_ID} enabled (source={}, {} users, {} unified warps, {} kits, {} worth, {} holos, {} ranks, {} schedules)",
+            "{PLUGIN_ID} enabled (source={}, {} users, {} unified warps, {} kits, {} worth, {} holos, {} ranks, {} schedules, chatcolor_custom={}, chatcolor_players={})",
             self.state.source_dir.display(),
             user_count,
             warp_count,
@@ -106,6 +116,8 @@ impl ConcurrentPlugin for AdminSuite {
             self.state.holograms.list().len(),
             self.state.ranks.read().order.len(),
             self.state.schedules.list().len(),
+            cc_custom,
+            cc_players,
         );
         Ok(())
     }
@@ -120,6 +132,9 @@ impl ConcurrentPlugin for AdminSuite {
         self.state.holograms.despawn_all();
         self.state.homes_gui.clear_all();
         self.state.kits_gui.clear_all();
+        self.state.chatcolor.sessions.clear();
+        self.state.chatcolor.paused.write().clear();
+        self.state.admin_menus.clear();
         self.state.playerwarps.teleports.cancel_all();
         self.state.playerwarps.gui.clear_all();
 
@@ -128,6 +143,7 @@ impl ConcurrentPlugin for AdminSuite {
             let uuid = soulshale_plugin::abi::Uuid::from_u128(key);
             self.state.on_quit(uuid, None);
         }
+        chatcolor::placeholders::unregister();
         playerwarps::withdraw_services();
         service::withdraw_all();
         soulshale_plugin::info!("{PLUGIN_ID} disabled cleanly");
@@ -179,7 +195,7 @@ mod tests {
 
     #[test]
     fn real_lab_cmi_sqlite_and_configs_read_only() {
-        let lab_cmi = PathBuf::from(r"test_fixtures/plugins/CMI");
+        let lab_cmi = PathBuf::from(r"d:\MC\MC_Soulshale_Test\run\plugins\CMI");
         let db_path = lab_cmi.join("cmi.sqlite.db");
         if !db_path.is_file() {
             return;
@@ -211,18 +227,18 @@ mod tests {
         );
         let fdx = users
             .iter()
-            .find(|u| u.username == "Alex")
-            .expect("Alex user row");
+            .find(|u| u.username == "FDxMinh")
+            .expect("FDxMinh user row");
         assert!(
             fdx.total_play_time > 0,
-            "expected positive Alex TotalPlayTime, got {}",
+            "expected positive FDxMinh TotalPlayTime, got {}",
             fdx.total_play_time
         );
         let loc = fdx
             .logout_location
             .as_deref()
             .and_then(CmiLocation::parse)
-            .expect("Alex LogOutLocation");
+            .expect("FDxMinh LogOutLocation");
         assert!(!loc.world.is_empty());
         assert!(loc.x.is_finite() && loc.y.is_finite() && loc.z.is_finite());
 
@@ -272,7 +288,7 @@ mod tests {
                 .is_compatible(std::mem::size_of::<PlayerWarpsServiceV1>(), 1)
         );
 
-        let lab_pw = Path::new(r"test_fixtures/plugins/AxPlayerWarps");
+        let lab_pw = Path::new(r"d:\MC\MC_Soulshale_Test\run\plugins\AxPlayerWarps");
         if !lab_pw.join("config.yml").is_file() {
             return;
         }
@@ -485,7 +501,7 @@ mod tests {
 
     #[test]
     fn real_lab_ranks_yml_and_rankup_eligibility() {
-        let lab_ranks = Path::new(r"test_fixtures/plugins/CMI\Settings\Ranks.yml");
+        let lab_ranks = Path::new(r"d:\MC\MC_Soulshale_Test\run\plugins\CMI\Settings\Ranks.yml");
         let reg = if lab_ranks.is_file() {
             load_ranks_yaml(lab_ranks)
         } else {
@@ -530,7 +546,7 @@ mod tests {
 
     #[test]
     fn real_lab_schedules_yml_perform_on_and_command_tokenizer() {
-        let lab_sched = Path::new(r"test_fixtures/plugins/CMI\Settings\Schedules.yml");
+        let lab_sched = Path::new(r"d:\MC\MC_Soulshale_Test\run\plugins\CMI\Settings\Schedules.yml");
         if lab_sched.is_file() {
             let map = load_schedules_yaml(lab_sched);
             assert!(map.contains_key("givediamonds"));
@@ -860,5 +876,48 @@ ChatFilter:
         // SAFETY: `buf` is a valid StrBuf struct; function checks state before touching buffer.
         let st2 = unsafe { (ADMINSUITE_SERVICE_V1.get_nickname)(Uuid::from_u128(1), &raw mut buf) };
         assert_eq!(st2, status::DISABLED);
+    }
+
+    #[test]
+    fn playerwarps_economy_rejects_nan_and_negative_and_refund_earned_works() {
+        let cur = crate::playerwarps::config::CurrenciesConfig::default();
+        assert!(!crate::playerwarps::economy::has_balance(None, &cur, Uuid::from_u128(1), "Vault", f64::NAN));
+        assert!(!crate::playerwarps::economy::has_balance(None, &cur, Uuid::from_u128(1), "Vault", f64::INFINITY));
+        assert!(!crate::playerwarps::economy::has_balance(None, &cur, Uuid::from_u128(1), "Vault", -10.0));
+        assert_eq!(
+            crate::playerwarps::economy::withdraw(None, &cur, Uuid::from_u128(1), "Vault", f64::NAN),
+            crate::playerwarps::economy::ChargeOutcome::InsufficientFunds
+        );
+        assert_eq!(
+            crate::playerwarps::economy::deposit(&cur, Uuid::from_u128(1), "Alice", "Vault", -5.0),
+            crate::playerwarps::economy::ChargeOutcome::InsufficientFunds
+        );
+
+        let st = WarpStorage::in_memory().unwrap();
+        let w = st
+            .create_warp(
+                &NewWarp {
+                    name: "BankTest".to_owned(),
+                    owner_uuid: "00000000-0000-0000-0000-000000000001".to_owned(),
+                    owner_name: "Alice".to_owned(),
+                    world: "world".to_owned(),
+                    x: 0.0,
+                    y: 64.0,
+                    z: 0.0,
+                    yaw: 0.0,
+                    pitch: 0.0,
+                    currency: "Vault".to_owned(),
+                    is_server_warp: false,
+                },
+                false,
+            )
+            .unwrap();
+        st.record_visit(w.id, "00000000-0000-0000-0000-000000000002", 250.0)
+            .unwrap();
+        let withdrawn = st.withdraw_earned(w.id).unwrap();
+        assert!((withdrawn - 250.0).abs() < 1e-6);
+        assert!((st.get_warp_by_id(w.id).unwrap().unwrap().earned).abs() < 1e-6);
+        st.refund_earned(w.id, withdrawn).unwrap();
+        assert!((st.get_warp_by_id(w.id).unwrap().unwrap().earned - 250.0).abs() < 1e-6);
     }
 }

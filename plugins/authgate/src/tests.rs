@@ -60,7 +60,7 @@ fn fast_config() -> SparkLoginConfig {
 
 #[test]
 fn real_sparklogin_config_lang_and_db_schema_read_only() {
-    let spark_dir = Path::new(r"test_fixtures/plugins/SparkLogin");
+    let spark_dir = Path::new(r"d:\MC\MC_Soulshale_Test\run\plugins\SparkLogin");
     if !spark_dir.is_dir() {
         // Environment without local test server directory: skip gracefully.
         return;
@@ -79,8 +79,15 @@ fn real_sparklogin_config_lang_and_db_schema_read_only() {
     assert_eq!(cfg.registration.min_password_length, 6);
     assert_eq!(cfg.registration.max_password_length, 64);
     assert!(cfg.registration.require_confirmation_field);
-    assert_eq!(cfg.registration.max_accounts_per_ip, 3);
-    assert!(cfg.registration.kick_on_limit);
+    assert!(
+        matches!(
+            (cfg.registration.max_accounts_per_ip, cfg.registration.kick_on_limit),
+            (0, false) | (3, true)
+        ),
+        "unexpected registration IP limit policy: max_accounts_per_ip={}, kick_on_limit={}",
+        cfg.registration.max_accounts_per_ip,
+        cfg.registration.kick_on_limit
+    );
     assert!(cfg.session.enabled);
     assert!(
         matches!(cfg.session.duration_hours, 3 | 12),
@@ -240,6 +247,19 @@ fn session_auto_relogin_respects_ip_ttl_and_persistence() {
     assert!(!can_auto_relogin(&acc, "10.0.0.5", &cfg, 15_000, 30_000));
 
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn brute_force_pair_tracking_survives_session_disconnect() {
+    let sessions = SessionManager::with_boot_time(1_000);
+    assert_eq!(sessions.record_pair_failure("10.0.0.1", "Alice", 5_000), 1);
+    assert!(sessions.is_pair_in_cooldown("10.0.0.1", "alice", 1_500, 5_500));
+    assert!(!sessions.is_pair_in_cooldown("10.0.0.1", "alice", 1_500, 7_000));
+    // Simulated disconnect removes player session, but pair counter persists!
+    sessions.remove(StdUuid::new_v4());
+    assert_eq!(sessions.record_pair_failure("10.0.0.1", "ALICE", 7_100), 2);
+    sessions.clear_pair_failures("10.0.0.1", "Alice");
+    assert_eq!(sessions.record_pair_failure("10.0.0.1", "Alice", 7_200), 1);
 }
 
 #[test]

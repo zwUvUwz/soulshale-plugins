@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use abi_support::ffi::uuid_to_bytes;
 use abi_support::menu::OpenMenuTracker;
-use parking_lot::RwLock;
+use parking_lot::{Mutex, RwLock};
 use rand::Rng;
 use soulshale_plugin::Uuid;
 use uuid::Uuid as StdUuid;
@@ -27,6 +27,51 @@ pub struct PlayerPlayback {
     pub paused: bool,
 }
 
+/// World-anchored speaker target controlled by the JukeBox chest GUI.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SpeakerTarget {
+    /// Unique speaker key (typically `"<world>:<x>:<y>:<z>"`).
+    pub key: String,
+    /// World folder name.
+    pub world: String,
+    /// Block X coordinate.
+    pub x: i32,
+    /// Block Y coordinate.
+    pub y: i32,
+    /// Block Z coordinate.
+    pub z: i32,
+    /// Audible radius in blocks.
+    pub radius: f64,
+    /// Whether to emit note particles while playing.
+    pub particles: bool,
+    /// Display title shown in the chest GUI header.
+    pub title: String,
+}
+
+/// In-memory playback state tracked per placed spatial speaker.
+#[derive(Clone, Debug)]
+pub struct SpeakerPlayback {
+    pub current_key: Option<String>,
+    pub current_title: Option<String>,
+    pub paused: bool,
+    pub volume: u8,
+    pub repeat: bool,
+    pub shuffle: bool,
+}
+
+impl Default for SpeakerPlayback {
+    fn default() -> Self {
+        Self {
+            current_key: None,
+            current_title: None,
+            paused: false,
+            volume: 85,
+            repeat: true,
+            shuffle: false,
+        }
+    }
+}
+
 /// Shared concurrent runtime state owned by [`crate::JukeBoxUi`].
 #[derive(Debug)]
 pub struct RuntimeState {
@@ -40,8 +85,12 @@ pub struct RuntimeState {
     pub prefs: RwLock<BTreeMap<StdUuid, PlayerPrefs>>,
     /// Per-player transient playback status.
     pub playback: RwLock<BTreeMap<StdUuid, PlayerPlayback>>,
+    /// Per-speaker transient playback status.
+    pub speaker_playback: RwLock<BTreeMap<String, SpeakerPlayback>>,
     /// Tracked open Chest GUI sessions.
     pub sessions: OpenMenuTracker<JukeBoxMenuSession>,
+    /// Serializes `datas.yml` temp-file write+rename.
+    save_lock: Mutex<()>,
 }
 
 impl RuntimeState {
@@ -58,7 +107,9 @@ impl RuntimeState {
             songs: RwLock::new(library),
             prefs: RwLock::new(prefs),
             playback: RwLock::new(BTreeMap::new()),
+            speaker_playback: RwLock::new(BTreeMap::new()),
             sessions: OpenMenuTracker::new(),
+            save_lock: Mutex::new(()),
         }
     }
 
@@ -111,7 +162,9 @@ impl RuntimeState {
                 .or_insert_with(|| PlayerPrefs::from_defaults(id.to_string(), &defaults));
             f(entry)
         };
-        let _ = self.save_datas();
+        if let Err(err) = self.save_datas() {
+            soulshale_plugin::warn!("jukeboxui: failed to save datas.yml: {err}");
+        }
         out
     }
 
@@ -120,8 +173,9 @@ impl RuntimeState {
         self.bundle().config.is_world_enabled(world_name)
     }
 
-    /// Flushes `datas.yml` to disk.
+    /// Flushes `datas.yml` to disk under a dedicated save mutex.
     pub fn save_datas(&self) -> std::io::Result<()> {
+        let _io = self.save_lock.lock();
         let bundle = self.bundle();
         let snapshot = self.prefs.read().clone();
         bundle.save_datas(&snapshot)
@@ -213,12 +267,7 @@ impl RuntimeState {
             return None;
         }
         let current = self.playback.read().get(&to_std_uuid(player)).and_then(|p| p.current_key.clone());
-        let next = if prefs.repeat
-            && let Some(ref cur) = current
-            && let Some(found) = pool.iter().copied().find(|s| s.key == *cur)
-        {
-            found.clone()
-        } else if prefs.shuffle && pool.len() > 1 {
+        let next = if prefs.shuffle && pool.len() > 1 {
             let mut rng = rand::rng();
             let pick = rng.random_range(0..pool.len());
             pool[pick].clone()
@@ -265,6 +314,185 @@ impl RuntimeState {
         let idx = rng.random_range(0..all.len());
         let song = all[idx].clone();
         let res = self.play_song(player, &song);
+        Some((song, res))
+    }
+
+    /// Returns the tracked playback state of a world-anchored speaker, synced with `noteblocklib.spatial.v1`.
+    #[must_use]
+    pub fn speaker_playback_of(&self, speaker_key: &str) -> SpeakerPlayback {
+        let mut local = self
+            .speaker_playback
+            .read()
+            .get(speaker_key)
+            .cloned()
+            .unwrap_or_default();
+        if let AudioResult::Ok(Some(remote_title)) = noteblock::spatial_get_title(speaker_key) {
+            local.current_title = Some(remote_title);
+        }
+        if let AudioResult::Ok(playing) = noteblock::spatial_is_playing(speaker_key)
+            && !playing
+            && local.current_key.is_some()
+            && matches!(noteblock::spatial_get_title(speaker_key), AudioResult::Ok(None))
+        {
+            local.current_key = None;
+            local.current_title = None;
+            local.paused = false;
+        }
+        local
+    }
+
+    /// Starts playing `song` on a placed spatial speaker.
+    pub fn play_speaker_song(&self, target: &SpeakerTarget, song: &SongEntry) -> AudioResult<()> {
+        let sp = self.speaker_playback_of(&target.key);
+        let path_str = song.path.to_string_lossy();
+        let res = noteblock::spatial_play(
+            &target.key,
+            &target.world,
+            target.x,
+            target.y,
+            target.z,
+            target.radius,
+            &path_str,
+            sp.volume,
+            sp.repeat,
+            target.particles,
+        );
+        if matches!(res, AudioResult::Ok(())) {
+            let mut map = self.speaker_playback.write();
+            let entry = map.entry(target.key.clone()).or_default();
+            entry.current_key = Some(song.key.clone());
+            entry.current_title = Some(song.title.clone());
+            entry.paused = false;
+        }
+        res
+    }
+
+    /// Stops playback on a placed spatial speaker.
+    pub fn stop_speaker(&self, speaker_key: &str) -> AudioResult<()> {
+        let res = noteblock::spatial_stop(speaker_key);
+        if let Some(entry) = self.speaker_playback.write().get_mut(speaker_key) {
+            entry.current_key = None;
+            entry.current_title = None;
+            entry.paused = false;
+        }
+        res
+    }
+
+    /// Toggles pause/resume on a placed spatial speaker.
+    pub fn toggle_speaker_pause(&self, speaker_key: &str) -> (bool, AudioResult<()>) {
+        let next_paused = {
+            let map = self.speaker_playback.read();
+            !map.get(speaker_key).is_some_and(|p| p.paused)
+        };
+        let res = noteblock::spatial_pause(speaker_key, next_paused);
+        if matches!(res, AudioResult::Ok(())) {
+            self.speaker_playback
+                .write()
+                .entry(speaker_key.to_owned())
+                .or_default()
+                .paused = next_paused;
+        }
+        (next_paused, res)
+    }
+
+    /// Adjusts volume (`0..=100`) on a placed spatial speaker.
+    pub fn adjust_speaker_volume(&self, speaker_key: &str, delta: i16) -> (u8, AudioResult<()>) {
+        let new_vol = {
+            let mut map = self.speaker_playback.write();
+            let entry = map.entry(speaker_key.to_owned()).or_default();
+            let next = (i16::from(entry.volume) + delta).clamp(0, 100) as u8;
+            entry.volume = next;
+            next
+        };
+        let res = noteblock::spatial_set_volume(speaker_key, new_vol);
+        (new_vol, res)
+    }
+
+    /// Toggles repeat/loop on a placed spatial speaker.
+    pub fn toggle_speaker_repeat(&self, speaker_key: &str) -> bool {
+        let mut map = self.speaker_playback.write();
+        let entry = map.entry(speaker_key.to_owned()).or_default();
+        entry.repeat = !entry.repeat;
+        entry.repeat
+    }
+
+    /// Toggles shuffle on a placed spatial speaker.
+    pub fn toggle_speaker_shuffle(&self, speaker_key: &str) -> bool {
+        let mut map = self.speaker_playback.write();
+        let entry = map.entry(speaker_key.to_owned()).or_default();
+        entry.shuffle = !entry.shuffle;
+        entry.shuffle
+    }
+
+    /// Picks and plays the next track on a spatial speaker.
+    pub fn play_speaker_next(
+        &self,
+        viewer: Uuid,
+        target: &SpeakerTarget,
+        favorites_only: bool,
+    ) -> Option<(SongEntry, AudioResult<()>)> {
+        let all = self.songs();
+        let prefs = self.get_prefs(viewer);
+        let sp = self.speaker_playback_of(&target.key);
+        let pool: Vec<&SongEntry> = if favorites_only {
+            all.iter().filter(|s| prefs.is_favorite(&s.key)).collect()
+        } else {
+            all.iter().collect()
+        };
+        if pool.is_empty() {
+            return None;
+        }
+        let next = if sp.shuffle && pool.len() > 1 {
+            let mut rng = rand::rng();
+            pool[rng.random_range(0..pool.len())].clone()
+        } else {
+            let cur_pos = sp
+                .current_key
+                .as_deref()
+                .and_then(|k| pool.iter().position(|s| s.key == k));
+            pool[cur_pos.map_or(0, |i| (i + 1) % pool.len())].clone()
+        };
+        let res = self.play_speaker_song(target, &next);
+        Some((next, res))
+    }
+
+    /// Picks and plays the previous track on a spatial speaker.
+    pub fn play_speaker_prev(
+        &self,
+        viewer: Uuid,
+        target: &SpeakerTarget,
+        favorites_only: bool,
+    ) -> Option<(SongEntry, AudioResult<()>)> {
+        let all = self.songs();
+        let prefs = self.get_prefs(viewer);
+        let sp = self.speaker_playback_of(&target.key);
+        let pool: Vec<&SongEntry> = if favorites_only {
+            all.iter().filter(|s| prefs.is_favorite(&s.key)).collect()
+        } else {
+            all.iter().collect()
+        };
+        if pool.is_empty() {
+            return None;
+        }
+        let cur_pos = sp
+            .current_key
+            .as_deref()
+            .and_then(|k| pool.iter().position(|s| s.key == k));
+        let prev_pos = cur_pos.map_or(0, |i| if i == 0 { pool.len() - 1 } else { i - 1 });
+        let prev = pool[prev_pos].clone();
+        let res = self.play_speaker_song(target, &prev);
+        Some((prev, res))
+    }
+
+    /// Picks and plays a random track on a spatial speaker.
+    pub fn play_speaker_random(&self, target: &SpeakerTarget) -> Option<(SongEntry, AudioResult<()>)> {
+        let all = self.songs();
+        if all.is_empty() {
+            return None;
+        }
+        let mut rng = rand::rng();
+        let song = all[rng.random_range(0..all.len())].clone();
+        let res = self.play_speaker_song(target, &song);
         Some((song, res))
     }
 }

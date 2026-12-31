@@ -19,21 +19,30 @@ use soulshale_plugin::services::{self, ServicePriority};
 
 use crate::engine::{PvpEngine, now_ms};
 
-/// Placeholder namespace matching `PvPManager` (`%pvpmanager_<params>%`).
-pub const PLACEHOLDER_NAMESPACE: &str = "pvpmanager";
+/// Canonical placeholder namespace (`%pvpcontrol_<params>%`).
+pub const PLACEHOLDER_NAMESPACE: &str = "pvpcontrol";
+/// All placeholder namespaces (`pvpcontrol` canonical + `pvpmanager` legacy alias).
+pub const PLACEHOLDER_NAMESPACES: [&str; 2] = ["pvpcontrol", "pvpmanager"];
 
-/// Registers `%pvpmanager_*%` with Soulshale's service registry.
+/// Registers `%pvpcontrol_*%` and `%pvpmanager_*%` with Soulshale's service registry.
 pub fn register(engine: Arc<PvpEngine>) -> Result<()> {
-    services::register_placeholders(
-        PLACEHOLDER_NAMESPACE,
-        ServicePriority::Normal,
-        move |player, params| resolve_placeholder(&engine, player, params, now_ms()),
-    )
+    for ns in PLACEHOLDER_NAMESPACES {
+        let eng = Arc::clone(&engine);
+        services::register_placeholders(
+            ns,
+            ServicePriority::Normal,
+            move |player, params| resolve_placeholder(&eng, player, params, now_ms()),
+        )?;
+    }
+    Ok(())
 }
 
-/// Unregisters `%pvpmanager_*%` on plugin disable.
+/// Unregisters all `pvpcontrol` placeholder namespaces on plugin disable.
 pub fn unregister() -> Result<()> {
-    services::unregister_placeholders(PLACEHOLDER_NAMESPACE)
+    for ns in PLACEHOLDER_NAMESPACES {
+        let _ = services::unregister_placeholders(ns);
+    }
+    Ok(())
 }
 
 /// Pure placeholder resolution logic for `%pvpmanager_<params>%`.

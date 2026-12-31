@@ -13,6 +13,8 @@ crate-type = ["cdylib", "rlib"]
 abi-support = { workspace = true }
 dashmap = { workspace = true }
 parking_lot = { workspace = true }
+serde = { workspace = true }
+serde_yaml = { workspace = true }
 soulshale-abi = { workspace = true }
 soulshale-plugin = { workspace = true }
 thiserror = { workspace = true }

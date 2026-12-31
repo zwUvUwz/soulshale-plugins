@@ -241,6 +241,8 @@ pub struct ViewerVisibilityInput {
     pub within_view_distance: bool,
     pub looking_at_owner: bool,
     pub line_of_sight_blocked: bool,
+    pub owner_disguised: bool,
+    pub viewer_has_disguise_seethrough: bool,
 }
 
 /// Result of per-viewer visibility evaluation.
@@ -266,6 +268,13 @@ pub fn evaluate_viewer_visibility(
         || input.owner_spectator
         || input.owner_dead
         || input.owner_invisible
+    {
+        return ViewerVisibility::Hidden;
+    }
+
+    if cfg.hide_when_disguised
+        && input.owner_disguised
+        && !(cfg.allow_disguised_seethrough && input.viewer_has_disguise_seethrough)
     {
         return ViewerVisibility::Hidden;
     }

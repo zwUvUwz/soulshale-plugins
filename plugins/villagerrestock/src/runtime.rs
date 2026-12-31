@@ -104,6 +104,7 @@ impl RuntimeState {
     }
 
     /// Returns `true` if `merchant` is allowed to restock now, updating its cooldown timestamp.
+    /// Periodically prunes expired entries so the map stays bounded over server uptime.
     pub fn check_and_stamp_cooldown(&self, merchant: Uuid, cooldown_ms: u64) -> bool {
         if cooldown_ms == 0 {
             return true;
@@ -112,6 +113,9 @@ impl RuntimeState {
         let min_gap = Duration::from_millis(cooldown_ms);
         let key = PlayerKey::from(merchant);
         let mut map = self.cooldowns.write();
+        if map.len() > 1024 {
+            map.retain(|_, last| now.duration_since(*last) < min_gap);
+        }
         if let Some(&last) = map.get(&key)
             && now.duration_since(last) < min_gap
         {
@@ -134,7 +138,28 @@ impl RuntimeState {
 pub fn register_events(load: &mut Load<crate::VillagerRestock, Concurrent>) -> Result<()> {
     load.on::<event::PlayerInteractEntity>()
         .handle(|plugin, ctx, ev| {
+            if ev.is_cancelled() {
+                return Ok(());
+            }
+            let player = ev.player();
             let entity_uuid = ev.entity();
+            if let Ok(loc) = ctx.entity(entity_uuid).location() {
+                let pos = BlockPos {
+                    x: loc.pos.x.floor() as i32,
+                    y: loc.pos.y.floor() as i32,
+                    z: loc.pos.z.floor() as i32,
+                };
+                if !soulshale_plugin::services::may(
+                    Some(player),
+                    soulshale_plugin::services::Action::Interact,
+                    World(loc.world),
+                    pos,
+                )
+                .unwrap_or(false)
+                {
+                    return Ok(());
+                }
+            }
             handle_interact(&plugin.state, ctx, entity_uuid);
             Ok(())
         })?;

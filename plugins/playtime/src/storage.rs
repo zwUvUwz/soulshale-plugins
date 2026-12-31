@@ -8,8 +8,9 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
-use parking_lot::RwLock;
+use parking_lot::{Mutex, RwLock};
 use serde::{Deserialize, Serialize};
 use serde_yaml::{Mapping, Value};
 use uuid::Uuid;
@@ -109,7 +110,7 @@ struct StoreInner {
     streaks: BTreeMap<Uuid, BTreeMap<String, StreakProgress>>,
     /// `achieved-rewards.yml`: uuid -> RewardType -> set of reward ids.
     achieved: BTreeMap<Uuid, BTreeMap<RewardType, HashSet<String>>>,
-    /// Last milestone count awarded for repeatable `Constant` rewards (in-memory + achieved).
+    /// Last milestone count awarded for repeatable `Constant` rewards (persisted in `achieved-rewards.yml`).
     constant_counts: HashMap<(Uuid, String), u64>,
     /// `exclusions.yml`: excluded player UUIDs.
     exclusions: HashSet<Uuid>,
@@ -117,8 +118,20 @@ struct StoreInner {
     sessions: HashMap<Uuid, SessionState>,
     /// Pending clear-all-rewards confirmations: admin UUID -> target UUID.
     pending_clear: HashMap<Uuid, Uuid>,
-    /// Dirty flag to avoid unnecessary disk writes.
-    dirty: bool,
+    /// Monotonic mutation counter incremented on every state change.
+    dirty_gen: u64,
+    /// Value of `dirty_gen` last flushed to disk successfully.
+    saved_gen: u64,
+}
+
+impl StoreInner {
+    fn mark_dirty(&mut self) {
+        self.dirty_gen = self.dirty_gen.wrapping_add(1);
+    }
+
+    fn is_dirty(&self) -> bool {
+        self.dirty_gen != self.saved_gen
+    }
 }
 
 /// Thread-safe YAML storage engine for `playtime`.
@@ -126,6 +139,7 @@ struct StoreInner {
 pub struct PlayTimeStorage {
     dir: PathBuf,
     inner: RwLock<StoreInner>,
+    save_lock: Mutex<()>,
 }
 
 impl PlayTimeStorage {
@@ -134,6 +148,7 @@ impl PlayTimeStorage {
         let storage = Self {
             dir: dir.to_path_buf(),
             inner: RwLock::new(StoreInner::default()),
+            save_lock: Mutex::new(()),
         };
         storage.load_all()?;
         Ok(storage)
@@ -175,35 +190,37 @@ impl PlayTimeStorage {
             load_exclusions_yml(&excl_path, &mut inner)?;
         }
 
-        inner.dirty = false;
+        inner.dirty_gen = 0;
+        inner.saved_gen = 0;
         Ok(())
     }
 
-    /// Flushes all YAML data files to disk if modified (atomic write via temp file).
+    /// Flushes all YAML data files to disk if modified (atomic write via unique temp file).
     pub fn save_if_dirty(&self) -> Result<(), PlayTimeError> {
-        let is_dirty = self.inner.read().dirty;
-        if !is_dirty {
+        if !self.inner.read().is_dirty() {
             return Ok(());
         }
         self.save_all()
     }
 
-    /// Unconditionally writes all 5 YAML data files to disk.
+    /// Unconditionally writes all 5 YAML data files to disk under a dedicated save lock.
+    /// Aborts without touching disk if any serialization fails.
     pub fn save_all(&self) -> Result<(), PlayTimeError> {
+        let _io_guard = self.save_lock.lock();
         fs::create_dir_all(&self.dir).map_err(|source| PlayTimeError::Io {
             path: self.dir.clone(),
             source,
         })?;
 
-        let (data_yaml, daily_yaml, streaks_yaml, achieved_yaml, excl_yaml) = {
-            let mut inner = self.inner.write();
-            let d = serialize_data_yml(&inner);
-            let h = serialize_daily_playtime_yml(&inner);
-            let s = serialize_streaks_yml(&inner);
-            let a = serialize_achieved_yml(&inner);
-            let e = serialize_exclusions_yml(&inner);
-            inner.dirty = false;
-            (d, h, s, a, e)
+        let (snapshot_gen, data_yaml, daily_yaml, streaks_yaml, achieved_yaml, excl_yaml) = {
+            let inner = self.inner.read();
+            let snap_gen = inner.dirty_gen;
+            let d = serialize_data_yml(&inner)?;
+            let h = serialize_daily_playtime_yml(&inner)?;
+            let s = serialize_streaks_yml(&inner)?;
+            let a = serialize_achieved_yml(&inner)?;
+            let e = serialize_exclusions_yml(&inner)?;
+            (snap_gen, d, h, s, a, e)
         };
 
         write_atomic(&self.dir.join("data.yml"), &data_yaml)?;
@@ -211,6 +228,12 @@ impl PlayTimeStorage {
         write_atomic(&self.dir.join("streaks-data.yml"), &streaks_yaml)?;
         write_atomic(&self.dir.join("achieved-rewards.yml"), &achieved_yaml)?;
         write_atomic(&self.dir.join("exclusions.yml"), &excl_yaml)?;
+
+        // Only mark saved up to the snapshot generation written; concurrent mutations remain dirty.
+        let mut inner = self.inner.write();
+        if inner.saved_gen < snapshot_gen {
+            inner.saved_gen = snapshot_gen;
+        }
         Ok(())
     }
 
@@ -261,12 +284,14 @@ impl PlayTimeStorage {
                 world: world.to_owned(),
             },
         );
-        inner.dirty = true;
+        inner.mark_dirty();
     }
 
-    /// Marks a player as left and removes their live session.
+    /// Marks a player as left and removes their live session and any pending clear confirmation.
     pub fn on_leave(&self, uuid: Uuid) {
-        self.inner.write().sessions.remove(&uuid);
+        let mut inner = self.inner.write();
+        inner.sessions.remove(&uuid);
+        inner.pending_clear.remove(&uuid);
     }
 
     /// Records player activity (resets AFK timer).
@@ -324,7 +349,7 @@ impl PlayTimeStorage {
                 .or_default()
                 .entry(*uuid)
                 .or_insert(0) += delta_secs;
-            inner.dirty = true;
+            inner.mark_dirty();
         }
         uuids
     }
@@ -476,7 +501,10 @@ impl PlayTimeStorage {
         if let Some(s) = inner.sessions.get_mut(&uuid) {
             s.session_seconds = 0;
         }
-        inner.dirty = true;
+        for day_map in inner.history.values_mut() {
+            day_map.remove(&uuid);
+        }
+        inner.mark_dirty();
         true
     }
 
@@ -501,7 +529,7 @@ impl PlayTimeStorage {
             .entry(rt)
             .or_default()
             .insert(id.to_owned());
-        inner.dirty = true;
+        inner.mark_dirty();
     }
 
     /// Returns the last claimed milestone count for a repeatable `Constant` reward.
@@ -515,12 +543,110 @@ impl PlayTimeStorage {
             .unwrap_or(0)
     }
 
-    /// Updates the claimed milestone count for a repeatable `Constant` reward.
+    /// Updates the claimed milestone count for a repeatable `Constant` reward and marks dirty.
     pub fn set_constant_claim_count(&self, uuid: Uuid, id: &str, count: u64) {
-        self.inner
-            .write()
+        let mut inner = self.inner.write();
+        inner
             .constant_counts
             .insert((uuid, id.to_owned()), count);
+        inner.mark_dirty();
+    }
+
+    /// Atomically checks eligibility and records a reward claim under the write lock
+    /// to prevent TOCTOU double-claims between rapid GUI clicks and auto-claim ticks.
+    #[allow(clippy::too_many_arguments)]
+    pub fn try_claim_reward(
+        &self,
+        uuid: Uuid,
+        rt: RewardType,
+        id: &str,
+        total_seconds: u64,
+        required_seconds: u64,
+        streak_days_req: u64,
+        reset_on_claim: bool,
+        today: &str,
+    ) -> Result<(), &'static str> {
+        let mut inner = self.inner.write();
+        match rt {
+            RewardType::Constant => {
+                let interval = required_seconds.max(1);
+                let milestone = total_seconds / interval;
+                let key = (uuid, id.to_owned());
+                let prev = inner.constant_counts.get(&key).copied().unwrap_or(0);
+                if milestone <= prev {
+                    return Err("not-eligible");
+                }
+                inner.constant_counts.insert(key, milestone);
+                inner.mark_dirty();
+                Ok(())
+            }
+            RewardType::Streaks => {
+                let already = inner
+                    .achieved
+                    .get(&uuid)
+                    .and_then(|m| m.get(&RewardType::Streaks))
+                    .is_some_and(|set| set.contains(id));
+                if already && !reset_on_claim {
+                    return Err("claimed");
+                }
+                let mut prog = inner
+                    .streaks
+                    .get(&uuid)
+                    .and_then(|m| m.get(id))
+                    .cloned()
+                    .unwrap_or_default();
+                if prog.days_played < streak_days_req.max(1) {
+                    return Err("not-eligible");
+                }
+                if reset_on_claim {
+                    prog = StreakProgress {
+                        days_played: 0,
+                        last_date: today.to_owned(),
+                        last_claimed_date: today.to_owned(),
+                    };
+                    inner
+                        .streaks
+                        .entry(uuid)
+                        .or_default()
+                        .insert(id.to_owned(), prog);
+                } else {
+                    prog.last_claimed_date = today.to_owned();
+                    inner
+                        .streaks
+                        .entry(uuid)
+                        .or_default()
+                        .insert(id.to_owned(), prog);
+                    inner
+                        .achieved
+                        .entry(uuid)
+                        .or_default()
+                        .entry(RewardType::Streaks)
+                        .or_default()
+                        .insert(id.to_owned());
+                }
+                inner.mark_dirty();
+                Ok(())
+            }
+            other => {
+                let already = inner
+                    .achieved
+                    .get(&uuid)
+                    .and_then(|m| m.get(&other))
+                    .is_some_and(|set| set.contains(id));
+                if already {
+                    return Err("claimed");
+                }
+                inner
+                    .achieved
+                    .entry(uuid)
+                    .or_default()
+                    .entry(other)
+                    .or_default()
+                    .insert(id.to_owned());
+                inner.mark_dirty();
+                Ok(())
+            }
+        }
     }
 
     /// Returns the streak progress for `(uuid, id)`.
@@ -543,7 +669,7 @@ impl PlayTimeStorage {
             .entry(uuid)
             .or_default()
             .insert(id.to_owned(), progress);
-        inner.dirty = true;
+        inner.mark_dirty();
     }
 
     /// Returns all streak entries recorded for `uuid`.
@@ -569,7 +695,7 @@ impl PlayTimeStorage {
                     m.remove(&RewardType::Streaks);
                 }
                 inner.streaks.remove(&uuid);
-                inner.dirty = true;
+                inner.mark_dirty();
             }
             Some(RewardType::Constant) => {}
             Some(RewardType::Streaks) => {
@@ -577,13 +703,13 @@ impl PlayTimeStorage {
                     m.remove(&RewardType::Streaks);
                 }
                 inner.streaks.remove(&uuid);
-                inner.dirty = true;
+                inner.mark_dirty();
             }
             Some(other) => {
                 if let Some(m) = inner.achieved.get_mut(&uuid) {
                     m.remove(&other);
                 }
-                inner.dirty = true;
+                inner.mark_dirty();
             }
         }
     }
@@ -624,7 +750,7 @@ impl PlayTimeStorage {
             .entry(today)
             .or_default()
             .insert(uuid, daily_secs);
-        inner.dirty = true;
+        inner.mark_dirty();
     }
 }
 
@@ -654,19 +780,25 @@ fn read_yaml(path: &Path) -> Result<Value, PlayTimeError> {
     })
 }
 
+static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+
 fn write_atomic(path: &Path, yaml: &str) -> Result<(), PlayTimeError> {
-    let tmp = path.with_extension("yml.tmp");
+    let seq = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let fname = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("data.yml");
+    let tmp = path.with_file_name(format!("{fname}.{}.{seq}.tmp", std::process::id()));
     fs::write(&tmp, yaml).map_err(|source| PlayTimeError::Io {
         path: tmp.clone(),
         source,
     })?;
-    if let Err(_rename_err) = fs::rename(&tmp, path) {
-        // Fallback for Windows when target exists and rename fails across locks.
-        fs::write(path, yaml).map_err(|source| PlayTimeError::Io {
-            path: path.to_path_buf(),
-            source,
-        })?;
+    if let Err(rename_err) = fs::rename(&tmp, path) {
         let _ = fs::remove_file(&tmp);
+        return Err(PlayTimeError::Io {
+            path: path.to_path_buf(),
+            source: rename_err,
+        });
     }
     Ok(())
 }
@@ -757,7 +889,7 @@ fn load_data_yml(path: &Path, inner: &mut StoreInner) -> Result<(), PlayTimeErro
     Ok(())
 }
 
-fn serialize_data_yml(inner: &StoreInner) -> String {
+fn serialize_data_yml(inner: &StoreInner) -> Result<String, PlayTimeError> {
     let mut root = Mapping::new();
     for (u, secs) in &inner.totals {
         root.insert(Value::String(u.to_string()), Value::Number((*secs).into()));
@@ -804,7 +936,10 @@ fn serialize_data_yml(inner: &StoreInner) -> String {
         }
         root.insert(Value::String(String::from("first-join")), Value::Mapping(m));
     }
-    serde_yaml::to_string(&Value::Mapping(root)).unwrap_or_default()
+    serde_yaml::to_string(&Value::Mapping(root)).map_err(|source| PlayTimeError::Yaml {
+        path: PathBuf::from("data.yml"),
+        source,
+    })
 }
 
 fn load_daily_playtime_yml(path: &Path, inner: &mut StoreInner) -> Result<(), PlayTimeError> {
@@ -829,7 +964,7 @@ fn load_daily_playtime_yml(path: &Path, inner: &mut StoreInner) -> Result<(), Pl
     Ok(())
 }
 
-fn serialize_daily_playtime_yml(inner: &StoreInner) -> String {
+fn serialize_daily_playtime_yml(inner: &StoreInner) -> Result<String, PlayTimeError> {
     let mut dates_map = Mapping::new();
     for (date, um) in &inner.history {
         let mut m = Mapping::new();
@@ -840,7 +975,10 @@ fn serialize_daily_playtime_yml(inner: &StoreInner) -> String {
     }
     let mut root = Mapping::new();
     root.insert(Value::String(String::from("dates")), Value::Mapping(dates_map));
-    serde_yaml::to_string(&Value::Mapping(root)).unwrap_or_default()
+    serde_yaml::to_string(&Value::Mapping(root)).map_err(|source| PlayTimeError::Yaml {
+        path: PathBuf::from("daily-playtime.yml"),
+        source,
+    })
 }
 
 fn load_streaks_yml(path: &Path, inner: &mut StoreInner) -> Result<(), PlayTimeError> {
@@ -868,7 +1006,7 @@ fn load_streaks_yml(path: &Path, inner: &mut StoreInner) -> Result<(), PlayTimeE
     Ok(())
 }
 
-fn serialize_streaks_yml(inner: &StoreInner) -> String {
+fn serialize_streaks_yml(inner: &StoreInner) -> Result<String, PlayTimeError> {
     let mut players_map = Mapping::new();
     for (u, rm) in &inner.streaks {
         let mut m = Mapping::new();
@@ -884,11 +1022,26 @@ fn serialize_streaks_yml(inner: &StoreInner) -> String {
         Value::String(String::from("players")),
         Value::Mapping(players_map),
     );
-    serde_yaml::to_string(&Value::Mapping(root)).unwrap_or_default()
+    serde_yaml::to_string(&Value::Mapping(root)).map_err(|source| PlayTimeError::Yaml {
+        path: PathBuf::from("streaks-data.yml"),
+        source,
+    })
 }
 
 fn load_achieved_yml(path: &Path, inner: &mut StoreInner) -> Result<(), PlayTimeError> {
     let val = read_yaml(path)?;
+    if let Some(cc) = val.get("constant_counts").and_then(Value::as_mapping) {
+        for (uk, uv) in cc {
+            let Some(us) = uk.as_str() else { continue };
+            let Ok(u) = Uuid::parse_str(us) else { continue };
+            let Some(rm) = uv.as_mapping() else { continue };
+            for (rk, rv) in rm {
+                if let (Some(id), Some(cnt)) = (rk.as_str(), rv.as_u64()) {
+                    inner.constant_counts.insert((u, id.to_owned()), cnt);
+                }
+            }
+        }
+    }
     let Some(players) = val
         .get("players")
         .and_then(Value::as_mapping)
@@ -918,7 +1071,7 @@ fn load_achieved_yml(path: &Path, inner: &mut StoreInner) -> Result<(), PlayTime
     Ok(())
 }
 
-fn serialize_achieved_yml(inner: &StoreInner) -> String {
+fn serialize_achieved_yml(inner: &StoreInner) -> Result<String, PlayTimeError> {
     let mut players_map = Mapping::new();
     for (u, tm) in &inner.achieved {
         let mut m = Mapping::new();
@@ -930,12 +1083,35 @@ fn serialize_achieved_yml(inner: &StoreInner) -> String {
         }
         players_map.insert(Value::String(u.to_string()), Value::Mapping(m));
     }
+    let mut constant_map: BTreeMap<Uuid, BTreeMap<&str, u64>> = BTreeMap::new();
+    for ((u, id), &cnt) in &inner.constant_counts {
+        if cnt > 0 {
+            constant_map.entry(*u).or_default().insert(id.as_str(), cnt);
+        }
+    }
+    let mut cc_yaml = Mapping::new();
+    for (u, rm) in constant_map {
+        let mut m = Mapping::new();
+        for (id, cnt) in rm {
+            m.insert(Value::String(id.to_owned()), Value::Number(cnt.into()));
+        }
+        cc_yaml.insert(Value::String(u.to_string()), Value::Mapping(m));
+    }
     let mut root = Mapping::new();
     root.insert(
         Value::String(String::from("players")),
         Value::Mapping(players_map),
     );
-    serde_yaml::to_string(&Value::Mapping(root)).unwrap_or_default()
+    if !cc_yaml.is_empty() {
+        root.insert(
+            Value::String(String::from("constant_counts")),
+            Value::Mapping(cc_yaml),
+        );
+    }
+    serde_yaml::to_string(&Value::Mapping(root)).map_err(|source| PlayTimeError::Yaml {
+        path: PathBuf::from("achieved-rewards.yml"),
+        source,
+    })
 }
 
 fn load_exclusions_yml(path: &Path, inner: &mut StoreInner) -> Result<(), PlayTimeError> {
@@ -956,11 +1132,14 @@ fn load_exclusions_yml(path: &Path, inner: &mut StoreInner) -> Result<(), PlayTi
     Ok(())
 }
 
-fn serialize_exclusions_yml(inner: &StoreInner) -> String {
+fn serialize_exclusions_yml(inner: &StoreInner) -> Result<String, PlayTimeError> {
     let mut ids: Vec<String> = inner.exclusions.iter().map(Uuid::to_string).collect();
     ids.sort();
     let seq = ids.into_iter().map(Value::String).collect();
     let mut root = Mapping::new();
     root.insert(Value::String(String::from("excluded")), Value::Sequence(seq));
-    serde_yaml::to_string(&Value::Mapping(root)).unwrap_or_default()
+    serde_yaml::to_string(&Value::Mapping(root)).map_err(|source| PlayTimeError::Yaml {
+        path: PathBuf::from("exclusions.yml"),
+        source,
+    })
 }

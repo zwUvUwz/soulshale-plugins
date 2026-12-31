@@ -41,6 +41,11 @@ pub struct EmittedNote {
     pub pitch: f32,
 }
 
+/// Maximum notes emitted per player per server tick to avoid packet floods.
+const MAX_NOTES_PER_TICK: usize = 64;
+/// Maximum consecutive position lookup failures before stopping a session.
+const MAX_POS_FAILURES: u32 = 40;
+
 /// Per-player playback session state.
 #[derive(Clone, Debug)]
 pub struct PlayerSession {
@@ -55,6 +60,8 @@ pub struct PlayerSession {
     pub paused: bool,
     /// Loop mode for this session.
     pub loop_mode: LoopMode,
+    /// Consecutive `player.position()` errors (transient during world transfers).
+    pos_failures: u32,
 }
 
 impl PlayerSession {
@@ -72,6 +79,7 @@ impl PlayerSession {
             volume: clamped_vol,
             paused: false,
             loop_mode,
+            pos_failures: 0,
         }
     }
 
@@ -104,9 +112,12 @@ impl PlayerSession {
         if target_tick > self.last_emitted_tick {
             let start = (self.last_emitted_tick + 1).max(0);
             let end = target_tick.min(song_len);
-            for tick in start..=end {
+            'ticks: for tick in start..=end {
                 if let Ok(t) = u32::try_from(tick) {
                     for note in self.song.notes_at(t) {
+                        if emitted.len() >= MAX_NOTES_PER_TICK {
+                            break 'ticks;
+                        }
                         let layer_vol = self.song.layer_volume(note.layer);
                         let vol = note_volume(self.volume, layer_vol, note.velocity);
                         if vol > 0.0 {
@@ -122,7 +133,7 @@ impl PlayerSession {
             self.last_emitted_tick = target_tick;
         }
 
-        self.cursor_tick += speed / SERVER_TPS;
+        self.cursor_tick += (speed / SERVER_TPS).min(20.0);
 
         if self.cursor_tick > f64::from(self.song.length) {
             match self.loop_mode {
@@ -256,9 +267,21 @@ impl PlaybackEngine {
         for (id, notes) in batch {
             let player = Player::new(abi_support::ffi::uuid_from_bytes(*id.as_bytes()));
             let Ok(pos) = player.position() else {
-                self.sessions.remove(&id);
+                let drop_session = self
+                    .sessions
+                    .get_mut(&id)
+                    .is_some_and(|mut s| {
+                        s.pos_failures = s.pos_failures.saturating_add(1);
+                        s.pos_failures >= MAX_POS_FAILURES
+                    });
+                if drop_session {
+                    self.sessions.remove(&id);
+                }
                 continue;
             };
+            if let Some(mut s) = self.sessions.get_mut(&id) {
+                s.pos_failures = 0;
+            }
             let origin = Vec3 {
                 x: pos.pos.x,
                 y: pos.pos.y,

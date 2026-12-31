@@ -32,7 +32,9 @@ pub fn balance(player: Uuid) -> Result<f64> {
 /// Deposits `amount` into `player`'s balance via the Economy service.
 pub fn deposit(player: Uuid, amount: f64) -> Result<Outcome> {
     if !amount.is_finite() || amount <= 0.0 {
-        return Ok(Outcome::done(balance(player).unwrap_or(0.0)));
+        return Err(soulshale_plugin::Error::msg(format!(
+            "invalid deposit amount: {amount}"
+        )));
     }
     ensure_account(player)?;
     Economy::deposit(player, DEFAULT_CURRENCY, amount)
@@ -41,7 +43,9 @@ pub fn deposit(player: Uuid, amount: f64) -> Result<Outcome> {
 /// Withdraws `amount` from `player`'s balance via the Economy service.
 pub fn withdraw(player: Uuid, amount: f64) -> Result<Outcome> {
     if !amount.is_finite() || amount <= 0.0 {
-        return Ok(Outcome::done(balance(player).unwrap_or(0.0)));
+        return Err(soulshale_plugin::Error::msg(format!(
+            "invalid withdraw amount: {amount}"
+        )));
     }
     ensure_account(player)?;
     Economy::withdraw(player, DEFAULT_CURRENCY, amount)

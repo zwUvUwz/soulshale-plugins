@@ -49,10 +49,17 @@ impl SessionState {
 /// Thread-safe statistics cache and persistence coordinator.
 pub struct StatsService {
     storage: Arc<StatsStorage>,
-    cache: DashMap<Uuid, PlayerStatistics>,
+    cache: DashMap<Uuid, (PlayerStatistics, u64)>,
     sessions: DashMap<Uuid, SessionState>,
     flush_lock: Mutex<()>,
     flushing: AtomicBool,
+}
+
+struct FlushingGuard<'a>(&'a AtomicBool);
+impl Drop for FlushingGuard<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
 }
 
 impl std::fmt::Debug for StatsService {
@@ -84,38 +91,57 @@ impl StatsService {
     /// Ensures the player is loaded into the cache (from SQLite or newly created).
     pub fn load_or_create(&self, uuid: Uuid, name: &str) {
         if let Some(mut entry) = self.cache.get_mut(&uuid) {
-            entry.update_name(name);
+            entry.0.update_name(name);
+            entry.1 = entry.1.wrapping_add(1);
             return;
         }
         let loaded = self.storage.load_player(uuid).ok().flatten();
         let mut stats = loaded.unwrap_or_else(|| PlayerStatistics::new(uuid, name));
         stats.update_name(name);
-        self.cache.insert(uuid, stats);
+        self.cache.insert(uuid, (stats, 0));
     }
 
     /// Handles a player joining: loads stats, increments join count, starts playtime clock.
     pub fn on_join(&self, uuid: Uuid, name: &str) {
         self.load_or_create(uuid, name);
         if let Some(mut entry) = self.cache.get_mut(&uuid) {
-            entry.increment_join();
+            entry.0.increment_join();
+            entry.1 = entry.1.wrapping_add(1);
         }
         self.sessions.insert(uuid, SessionState::new(Instant::now()));
     }
 
-    /// Handles a player leaving: commits elapsed playtime, removes session, flushes player.
+    /// Handles a player leaving: commits elapsed playtime, removes session, flushes, and evicts if clean.
     pub fn on_leave(&self, uuid: Uuid) {
         self.commit_playtime(uuid, Instant::now());
         self.sessions.remove(&uuid);
-        if let Some(entry) = self.cache.get(&uuid)
-            && entry.dirty
-        {
-            let snap = entry.snapshot();
-            drop(entry);
-            if self.storage.flush_batch(&[snap]).is_ok()
-                && let Some(mut e) = self.cache.get_mut(&uuid)
-            {
-                e.dirty = false;
+        let snap_opt = self.cache.get(&uuid).and_then(|entry| {
+            entry.0.dirty.then(|| (entry.0.snapshot(), entry.1))
+        });
+        if let Some((snap, snap_gen)) = snap_opt {
+            match self.storage.flush_batch(&[snap]) {
+                Ok(_) => {
+                    let remove = if let Some(mut e) = self.cache.get_mut(&uuid) {
+                        if e.1 == snap_gen {
+                            e.0.dirty = false;
+                            true
+                        } else {
+                            false
+                        }
+                    } else {
+                        false
+                    };
+                    if remove {
+                        self.cache.remove(&uuid);
+                    }
+                }
+                Err(err) => {
+                    soulshale_plugin::warn!("statboard: failed to flush player {uuid} on leave: {err}");
+                }
             }
+        } else {
+            // Evict clean offline entry to bound memory.
+            self.cache.remove(&uuid);
         }
     }
 
@@ -170,10 +196,11 @@ impl StatsService {
 
         self.ensure_cached(uuid);
         if let Some(mut entry) = self.cache.get_mut(&uuid) {
-            entry.add_distance(mode, dist);
+            entry.0.add_distance(mode, dist);
             if jumped {
-                entry.increment_jump();
+                entry.0.increment_jump();
             }
+            entry.1 = entry.1.wrapping_add(1);
         }
     }
 
@@ -181,7 +208,8 @@ impl StatsService {
     pub fn record_block(&self, uuid: Uuid, action: BlockAction, material: &str) {
         self.ensure_cached(uuid);
         if let Some(mut entry) = self.cache.get_mut(&uuid) {
-            entry.record_block(action, material);
+            entry.0.record_block(action, material);
+            entry.1 = entry.1.wrapping_add(1);
         }
     }
 
@@ -189,7 +217,8 @@ impl StatsService {
     pub fn record_interaction(&self, uuid: Uuid, key: &str) {
         self.ensure_cached(uuid);
         if let Some(mut entry) = self.cache.get_mut(&uuid) {
-            entry.record_interaction(key);
+            entry.0.record_interaction(key);
+            entry.1 = entry.1.wrapping_add(1);
         }
     }
 
@@ -197,7 +226,8 @@ impl StatsService {
     pub fn record_entity_kill(&self, uuid: Uuid, entity: &str) {
         self.ensure_cached(uuid);
         if let Some(mut entry) = self.cache.get_mut(&uuid) {
-            entry.record_entity_kill(entity);
+            entry.0.record_entity_kill(entity);
+            entry.1 = entry.1.wrapping_add(1);
         }
     }
 
@@ -205,7 +235,8 @@ impl StatsService {
     pub fn record_item(&self, uuid: Uuid, action: ItemAction, material: &str, amount: i64) {
         self.ensure_cached(uuid);
         if let Some(mut entry) = self.cache.get_mut(&uuid) {
-            entry.record_item(action, material, amount);
+            entry.0.record_item(action, material, amount);
+            entry.1 = entry.1.wrapping_add(1);
         }
     }
 
@@ -213,7 +244,8 @@ impl StatsService {
     pub fn record_death(&self, uuid: Uuid) {
         self.ensure_cached(uuid);
         if let Some(mut entry) = self.cache.get_mut(&uuid) {
-            entry.increment_death();
+            entry.0.increment_death();
+            entry.1 = entry.1.wrapping_add(1);
         }
     }
 
@@ -229,7 +261,8 @@ impl StatsService {
         if delta_ms > 0
             && let Some(mut entry) = self.cache.get_mut(&uuid)
         {
-            entry.add_play_time_ms(delta_ms);
+            entry.0.add_play_time_ms(delta_ms);
+            entry.1 = entry.1.wrapping_add(1);
         }
     }
 
@@ -242,16 +275,14 @@ impl StatsService {
         }
     }
 
-    /// Returns a fresh snapshot for a player (cache first, then SQLite).
+    /// Returns a fresh snapshot for a player (cache first, then SQLite; does NOT leak offline entries).
     pub fn snapshot(&self, uuid: Uuid) -> Option<PlayerStatisticsSnapshot> {
         self.commit_playtime(uuid, Instant::now());
         if let Some(entry) = self.cache.get(&uuid) {
-            return Some(entry.snapshot());
+            return Some(entry.0.snapshot());
         }
         let loaded = self.storage.load_player(uuid).ok().flatten()?;
-        let snap = loaded.snapshot();
-        self.cache.insert(uuid, loaded);
-        Some(snap)
+        Some(loaded.snapshot())
     }
 
     /// Resolves a player snapshot by username (checks cache then SQLite).
@@ -260,7 +291,7 @@ impl StatsService {
         let cached_uuid = self
             .cache
             .iter()
-            .find(|e| e.value().name.to_ascii_lowercase() == lower)
+            .find(|e| e.value().0.name.to_ascii_lowercase() == lower)
             .map(|e| *e.key());
         if let Some(uuid) = cached_uuid {
             return self.snapshot(uuid);
@@ -275,36 +306,41 @@ impl StatsService {
     }
 
     /// Flushes all dirty cached players to SQLite in a single transaction.
+    /// Uses an RAII drop guard for `flushing` and generation tracking to preserve concurrent updates.
     pub fn flush_dirty(&self) -> Result<usize, StatError> {
         if self.flushing.swap(true, Ordering::AcqRel) {
             return Ok(0);
         }
+        let _flushing_guard = FlushingGuard(&self.flushing);
         let _guard = self.flush_lock.lock();
         self.commit_all_playtime();
 
-        let mut dirty_ids = Vec::new();
+        let mut dirty_ids: Vec<(Uuid, u64)> = Vec::new();
         let mut batch = Vec::new();
         for entry in self.cache.iter() {
-            if entry.value().dirty {
-                dirty_ids.push(*entry.key());
-                batch.push(entry.value().snapshot());
+            if entry.value().0.dirty {
+                dirty_ids.push((*entry.key(), entry.value().1));
+                batch.push(entry.value().0.snapshot());
             }
         }
 
-        let res = if batch.is_empty() {
-            Ok(0)
-        } else {
-            let written = self.storage.flush_batch(&batch)?;
-            for uuid in dirty_ids {
-                if let Some(mut entry) = self.cache.get_mut(&uuid) {
-                    entry.dirty = false;
-                }
+        if batch.is_empty() {
+            return Ok(0);
+        }
+        let written = self.storage.flush_batch(&batch)?;
+        for (uuid, snap_gen) in dirty_ids {
+            let mut evict = false;
+            if let Some(mut entry) = self.cache.get_mut(&uuid)
+                && entry.1 == snap_gen
+            {
+                entry.0.dirty = false;
+                evict = !self.sessions.contains_key(&uuid);
             }
-            Ok(written)
-        };
-
-        self.flushing.store(false, Ordering::Release);
-        res
+            if evict {
+                self.cache.remove(&uuid);
+            }
+        }
+        Ok(written)
     }
 
     /// Number of cached players.
@@ -329,7 +365,7 @@ impl StatsService {
         if !self.cache.contains_key(&uuid) {
             let loaded = self.storage.load_player(uuid).ok().flatten();
             let stats = loaded.unwrap_or_else(|| PlayerStatistics::new(uuid, "Unknown"));
-            self.cache.insert(uuid, stats);
+            self.cache.insert(uuid, (stats, 0));
         }
     }
 }

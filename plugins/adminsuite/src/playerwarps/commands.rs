@@ -99,13 +99,11 @@ pub fn register_commands(load: &mut Load<AdminSuite, Concurrent>, state: &Arc<Pl
     }
 
     let mut admin_aliases = state.bundle.read().config.admin_command_aliases.clone();
-    for required in ["axpwadmin", "pwadmin"] {
-        if !admin_aliases
-            .iter()
-            .any(|a| a.eq_ignore_ascii_case(required))
-        {
-            admin_aliases.push(required.to_owned());
-        }
+    if !admin_aliases
+        .iter()
+        .any(|a| a.eq_ignore_ascii_case("pwadmin"))
+    {
+        admin_aliases.push("pwadmin".to_owned());
     }
 
     for alias in admin_aliases {

@@ -790,6 +790,16 @@ pub fn register_gui_events(load: &mut Load<WorldMgr, Concurrent>) -> Result<()> 
                 crate::commands::teleport_player_to_target(&plugin.state, player, &world_name, None);
             }
             GuiClickEffect::TeleportPortal(portal_name) => {
+                if !player_has_permission(player, &crate::permissions::portal_use_perm(&portal_name))
+                {
+                    let msg = plugin
+                        .state
+                        .messages
+                        .read()
+                        .prefixed("portal.use-denied", &[("portal", &portal_name)]);
+                    let _ = p.send(msg);
+                    return Ok(());
+                }
                 plugin.state.gui_menus.close(player);
                 abi_support::menu::defer_close_menu(player);
                 crate::commands::teleport_player_to_target(&plugin.state, player, &portal_name, None);

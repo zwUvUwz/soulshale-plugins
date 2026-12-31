@@ -10,6 +10,7 @@ pub mod config;
 pub mod gui;
 pub mod noteblock;
 pub mod runtime;
+pub mod service;
 pub mod songs;
 pub mod text;
 
@@ -43,6 +44,8 @@ impl ConcurrentPlugin for JukeBoxUi {
         commands::register_permissions(load)?;
         commands::register_commands(load)?;
         gui::register_events(load)?;
+        service::set_global_state(Arc::clone(&state));
+        abi_support::service::provide(&service::JUKEBOXUI_SERVICE_V1)?;
 
         Ok(Self { state })
     }
@@ -71,6 +74,8 @@ impl ConcurrentPlugin for JukeBoxUi {
     }
 
     fn disable(&self, _ctx: &Ctx<'_>) -> Result<()> {
+        service::clear_global_state();
+        let _ = abi_support::service::withdraw::<service::JukeBoxUiServiceV1>();
         self.state.sessions.clear();
         let _ = self.state.save_datas();
         Ok(())

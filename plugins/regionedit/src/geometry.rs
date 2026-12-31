@@ -681,6 +681,10 @@ pub fn point_in_convex_hull_3d(pos: Vec3i, verts: &[Vec3i]) -> bool {
 
     let mut found_face = false;
     let n = verts.len();
+    if n > 32 {
+        // Guard against O(n^4) CPU DoS on huge convex selections.
+        return point_in_polygon_xz(pos.x, pos.z, verts);
+    }
     for i in 0..n {
         for j in (i + 1)..n {
             for k in (j + 1)..n {

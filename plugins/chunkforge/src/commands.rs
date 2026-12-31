@@ -134,16 +134,16 @@ fn suggest_args(remaining: &str) -> Vec<String> {
     }
 }
 
-/// Checks if sender holds `chunkforge.command.<subcmd>` or wildcards (console/command-block always pass).
+/// Checks if sender holds `chunkforge.command.<subcmd>` or `chunkforge.command.*` (only console passes unconditionally).
 fn has_subcmd_perm(inv: &Invocation<'_>, subcmd: &str) -> bool {
     match inv.sender() {
         Sender::Player(uuid) => {
             let node = format!("chunkforge.command.{subcmd}");
             raw::commands::has_permission(uuid, &node).unwrap_or(false)
                 || raw::commands::has_permission(uuid, "chunkforge.command.*").unwrap_or(false)
-                || raw::commands::has_permission(uuid, "chunkforge.command").unwrap_or(false)
         }
-        _ => true,
+        Sender::Console => true,
+        _ => false,
     }
 }
 
@@ -466,6 +466,9 @@ fn handle_start(state: &Arc<SharedState>, args: &[&str]) -> String {
         let (Ok(cx), Ok(cz)) = (args[2].parse::<f64>(), args[3].parse::<f64>()) else {
             return state.i18n.raw("errors.invalid_center");
         };
+        if !cx.is_finite() || !cz.is_finite() {
+            return state.i18n.raw("errors.invalid_center");
+        }
         sel.center_x = cx;
         sel.center_z = cz;
     }
@@ -475,10 +478,16 @@ fn handle_start(state: &Arc<SharedState>, args: &[&str]) -> String {
                 .i18n
                 .get("errors.invalid_radius", &[("value", args[4])]);
         };
+        if !rx.is_finite() {
+            return state
+                .i18n
+                .get("errors.invalid_radius", &[("value", args[4])]);
+        }
         sel.radius_x = rx.abs();
         sel.radius_z = args
             .get(5)
             .and_then(|s| s.parse::<f64>().ok())
+            .filter(|v| v.is_finite())
             .map(f64::abs)
             .unwrap_or(sel.radius_x);
     }
@@ -502,6 +511,9 @@ fn handle_center(state: &Arc<SharedState>, args: &[&str]) -> String {
     let (Ok(x), Ok(z)) = (args[0].parse::<f64>(), args[1].parse::<f64>()) else {
         return state.i18n.raw("errors.invalid_center_usage");
     };
+    if !x.is_finite() || !z.is_finite() {
+        return state.i18n.raw("errors.invalid_center_usage");
+    }
     let mut sel = state.selection.write();
     sel.center_x = x;
     sel.center_z = z;
@@ -523,13 +535,17 @@ fn handle_radius(state: &Arc<SharedState>, args: &[&str]) -> String {
     };
     let mut sel = state.selection.write();
     let parse_rad = |s: &str, cur: f64| -> std::result::Result<f64, String> {
-        if let Some(delta) = s.strip_prefix('+') {
-            delta.parse::<f64>().map(|d| (cur + d).max(0.0)).map_err(|_| s.to_owned())
+        let val = if let Some(delta) = s.strip_prefix('+') {
+            delta.parse::<f64>().map(|d| (cur + d).max(0.0)).map_err(|_| s.to_owned())?
         } else if let Some(delta) = s.strip_prefix('-') {
-            delta.parse::<f64>().map(|d| (cur - d).max(0.0)).map_err(|_| s.to_owned())
+            delta.parse::<f64>().map(|d| (cur - d).max(0.0)).map_err(|_| s.to_owned())?
         } else {
-            s.parse::<f64>().map(|v| v.max(0.0)).map_err(|_| s.to_owned())
+            s.parse::<f64>().map(|v| v.max(0.0)).map_err(|_| s.to_owned())?
+        };
+        if !val.is_finite() {
+            return Err(s.to_owned());
         }
+        Ok(val)
     };
     match parse_rad(rx_raw, sel.radius_x) {
         Ok(rx) => sel.radius_x = rx,
@@ -562,6 +578,9 @@ fn handle_corners(state: &Arc<SharedState>, args: &[&str]) -> String {
     ) else {
         return state.i18n.raw("errors.invalid_corners");
     };
+    if !x1.is_finite() || !z1.is_finite() || !x2.is_finite() || !z2.is_finite() {
+        return state.i18n.raw("errors.invalid_corners");
+    }
     let mut sel = state.selection.write();
     sel.set_corners(x1, z1, x2, z2);
     let cx_s = format!("{:.0}", sel.center_x);
@@ -608,7 +627,24 @@ fn handle_pattern(state: &Arc<SharedState>, args: &[&str]) -> String {
             let mut sel = state.selection.write();
             sel.pattern = p;
             if p == Pattern::Csv && let Some(path) = args.get(1) {
-                sel.csv_path = Some((*path).to_owned());
+                let raw_path = std::path::Path::new(path);
+                let base = state.data_dir.canonicalize().unwrap_or_else(|_| state.data_dir.clone());
+                let candidate = if raw_path.is_absolute() {
+                    raw_path.to_path_buf()
+                } else {
+                    base.join(raw_path)
+                };
+                match candidate.canonicalize() {
+                    Ok(canon) if canon.starts_with(&base) && canon.is_file() => {
+                        sel.csv_path = Some(canon.to_string_lossy().to_string());
+                    }
+                    _ => {
+                        return state.i18n.get(
+                            "errors.generic",
+                            &[("error", "CSV path must be an existing file inside plugins/chunkforge")],
+                        );
+                    }
+                }
             }
             let pat_s = p.to_string();
             state

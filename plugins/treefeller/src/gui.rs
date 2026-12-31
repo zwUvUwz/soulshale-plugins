@@ -281,7 +281,7 @@ pub fn register_menu_events(load: &mut Load<TreeFeller, Concurrent>) -> Result<(
 
         match slot {
             SLOT_TOGGLE => {
-                if !p.has_permission(PERM_TOGGLE).unwrap_or(true)
+                if !p.has_permission(PERM_TOGGLE).unwrap_or(false)
                     && !p.has_permission(PERM_ADMIN).unwrap_or(false)
                 {
                     let _ = p.send(Text::legacy(&plugin.i18n.raw("errors.no_perm")));

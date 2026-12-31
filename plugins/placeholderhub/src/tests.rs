@@ -302,7 +302,7 @@ fn bridge_expansions_delegate_cleanly() {
 
 #[test]
 fn loads_real_placeholderapi_config_if_present() {
-    let path = std::path::Path::new(r"test_fixtures/plugins/PlaceholderAPI\config.yml");
+    let path = std::path::Path::new(r"d:\MC\MC_Soulshale_Test\run\plugins\PlaceholderAPI\config.yml");
     if path.is_file() {
         let text = std::fs::read_to_string(path).expect("read config.yml");
         let cfg = HubConfig::from_yaml_str(&text, Some(path.to_path_buf()));

@@ -430,8 +430,7 @@ pub fn handle_form_response(plugin: &AuthGate, ev: &event::FormResponseEvent<'_>
             let spawned = std::thread::Builder::new()
                 .name("authgate-bedrock-login".to_owned())
                 .spawn(move || {
-                    let _permit = permit;
-                    process_bedrock_login(&storage, &sessions, &rt, &pending, &password);
+                    process_bedrock_login(&storage, &sessions, &rt, &pending, &password, permit);
                 });
             if spawned.is_err() {
                 soulshale_plugin::warn!(
@@ -489,6 +488,7 @@ fn process_bedrock_login(
     rt: &RuntimeSnapshot,
     pending: &PendingBedrockForm,
     password: &str,
+    permit: crate::dialog::AuthWorkerPermit,
 ) {
     let player = Player::new(abi_uuid(pending.uuid));
     if !sessions.is_frozen(pending.uuid) {
@@ -606,12 +606,15 @@ fn process_bedrock_login(
 
     let max_attempts = rt.config.security.max_login_attempts;
     let (attempts, exceeded) = sessions.record_failed_attempt(pending.uuid, max_attempts, now_ms);
+    let _pair_attempts = sessions.record_pair_failure(&pending.ip, &pending.username, now_ms);
     if exceeded {
+        drop(permit);
         sessions.remove(pending.uuid);
         let _ = player.kick(rt.locale.text("login.status.too-many-attempts", &[]));
         return;
     }
 
+    drop(permit);
     let delay_ms = rt.config.security.brute_force_delay_ms;
     if delay_ms > 0 {
         std::thread::sleep(Duration::from_millis(delay_ms));

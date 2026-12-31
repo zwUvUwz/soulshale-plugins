@@ -1,13 +1,12 @@
-//! `skinbridge` — 1:1 native Rust replacement for `SkinsRestorer 15.12.7`.
+//! `skinbridge` — native Rust skin management plugin for Soulshale.
 //!
 //! Features:
-//! - Direct reader for `../SkinsRestorer/config.yml` (fallback `data_dir()/config.yml`)
-//! - SQLite WAL persistence (`plugins/skinbridge/skinbridge.db`) + direct SkinsRestorer
-//!   `players/`, `skins/`, `cache/`, `cooldowns/`, and `recommendations.json` importer
-//! - Non-blocking async Mojang, Ely.by, and MineSkin v2 fetcher on dedicated Tokio runtime
+//! - Configurable via `data_dir()/config.yml` (with optional `../SkinsRestorer/config.yml` fallback)
+//! - SQLite WAL persistence (`plugins/skinbridge/skinbridge.db`) + optional legacy flat-file importer
+//! - Non-blocking async Mojang, Ely.by, and MineSkin v2 fetcher on a dedicated Tokio runtime
 //! - Native Soulshale `set_profile` + `refresh` live skin updates & resource-pack fix
-//! - Full `/skin` and `/sr` (`/skinsrestorer`) command trees & permission nodes
-//! - `skinsrestorer` placeholder namespace and `skinbridge.v1` C-ABI service table
+//! - Clean commands: `/skin`, `/skins`, `/skull`, and `/skinbridge`
+//! - `%skinbridge_*%` placeholders (optional legacy alias flag) and `skinbridge.v1` C-ABI service
 
 pub mod commands;
 pub mod config;
@@ -45,18 +44,21 @@ impl ConcurrentPlugin for SkinBridge {
         let cfg = engine.config();
         let gui_menus = Arc::new(OpenMenuTracker::new());
 
-        // Register permissions matching SkinsRestorer 15.12.7.
+        // Register permissions for /skin, /skins, /skull, and /skinbridge.
         commands::register_permissions(load, &cfg)?;
 
-        // Register `skinbridge.v1` C-ABI service & `skinsrestorer` placeholders.
+        // Register `skinbridge.v1` C-ABI service & `%skinbridge_*%` placeholders.
         service::register_all(Arc::clone(&engine));
 
-        // Register /skin, /skins (GUI), and admin /skinbridge + /sr command trees.
+        // Register /skin, /skins (GUI), /skull, and admin /skinbridge command trees.
         if !cfg.disable_skin_command {
             load.command(commands::build_skin_command())?;
         }
         if !cfg.disable_gui_command {
             load.command(commands::build_skins_gui_command())?;
+        }
+        if !cfg.disable_skull_command {
+            load.command(commands::build_skull_command())?;
         }
         for alias in commands::ADMIN_ALIASES {
             load.command(commands::build_admin_command(alias))?;
@@ -124,6 +126,8 @@ pub(crate) fn register_permission_meta() {
         ("skinbridge.command.random", "Chọn skin ngẫu nhiên", "Apply a random skin", "/skin random", 1),
         ("skinbridge.command.undo", "Hoàn tác skin trước đó", "Undo to previous skin", "/skin undo", 1),
         ("skinbridge.command.gui", "Mở giao diện chọn skin (/skins)", "Open the skins selection GUI (/skins)", "/skins", 1),
+        ("skinbridge.command.skull", "Nhận đầu nhân vật có skin (/skull)", "Give yourself a textured player head (/skull)", "/skull", 1),
+        ("skinbridge.command.skull.other", "Lấy đầu của người chơi/skin khác (/skull <tên>)", "Request another player/skin's head (/skull <name>)", "/skull", 2),
         ("skinbridge.ownskin", "Đặt skin giống tên tài khoản của chính mình", "Set own account skin", "/skin", 1),
         ("skinbridge.bypasscooldown", "Bỏ qua thời gian chờ đổi skin", "Bypass skin change cooldown", "/skin", 2),
         ("skinbridge.bypassdisabled", "Bỏ qua danh sách skin bị cấm", "Bypass disabled skins list", "/skin", 2),
@@ -218,7 +222,7 @@ mod tests {
     #[test]
     fn parse_real_skinsrestorer_config_yml_readonly() {
         let real_cfg_path =
-            PathBuf::from(r"test_fixtures/plugins/SkinsRestorer\config.yml");
+            PathBuf::from(r"d:\MC\MC_Soulshale_Test\run\plugins\SkinsRestorer\config.yml");
         assert!(
             real_cfg_path.is_file(),
             "expected real SkinsRestorer/config.yml at {}",
@@ -258,9 +262,9 @@ mod tests {
     #[test]
     fn texture_base64_decoding_and_profile_properties_roundtrip() {
         let hash = "5ba45a80b7abed8623b079392547a09a62576c4c2e58e07d31a1de65791d0afa";
-        let val_slim = sample_texture_value("Alex", hash, true);
+        let val_slim = sample_texture_value("FDxMinh", hash, true);
         let decoded = decode_texture_value(&val_slim).expect("decode slim texture");
-        assert_eq!(decoded.profile_name.as_deref(), Some("Alex"));
+        assert_eq!(decoded.profile_name.as_deref(), Some("FDxMinh"));
         assert_eq!(decoded.texture_id.as_deref(), Some(hash));
         assert_eq!(
             decoded.texture_url.as_deref(),
@@ -432,12 +436,12 @@ storage:
         std::fs::create_dir_all(sr.join("cache")).expect("cache dir");
         std::fs::create_dir_all(sr.join("cooldowns")).expect("cooldowns dir");
 
-        let val = sample_texture_value("Alex", "deadbeef01", false);
+        let val = sample_texture_value("FDxMinh", "deadbeef01", false);
 
         // v15 .player JSON
         std::fs::write(
             sr.join("players/1d0101f1-1ad5-4aee-98d5-116a49040eec.player"),
-            r#"{"uniqueId":"1d0101f1-1ad5-4aee-98d5-116a49040eec","lastKnownName":"Alex","skinIdentifier":{"identifier":"Alex","skinType":"PLAYER"}}"#,
+            r#"{"uniqueId":"1d0101f1-1ad5-4aee-98d5-116a49040eec","lastKnownName":"FDxMinh","skinIdentifier":{"identifier":"FDxMinh","skinType":"PLAYER"}}"#,
         )
         .expect("write v15 player");
 
@@ -449,7 +453,7 @@ storage:
             sr.join("skins/1d0101f1-1ad5-4aee-98d5-116a49040eec.playerskin"),
             serde_json::json!({
                 "uniqueId": "1d0101f1-1ad5-4aee-98d5-116a49040eec",
-                "lastKnownName": "Alex",
+                "lastKnownName": "FDxMinh",
                 "value": val,
                 "signature": "SIG_V15",
                 "timestamp": 1_798_036_833i64
@@ -467,7 +471,7 @@ storage:
 
         // .mojangcache
         std::fs::write(
-            sr.join("cache/Alex.mojangcache"),
+            sr.join("cache/FDxMinh.mojangcache"),
             r#"{"uniqueId":"1d0101f1-1ad5-4aee-98d5-116a49040eec","timestamp":1798036833}"#,
         )
         .expect("write mojangcache");
@@ -493,11 +497,11 @@ storage:
             .get_player_skin("1d0101f1-1ad5-4aee-98d5-116a49040eec")
             .expect("get player")
             .expect("player exists");
-        assert_eq!(rec.skin_identifier, "Alex");
+        assert_eq!(rec.skin_identifier, "FDxMinh");
         assert!(db.find_skin_by_name("vipskin").expect("legacy").is_some());
 
         // Read-only import verification against real MC_Soulshale_Test SkinsRestorer folder
-        let real_sr = PathBuf::from(r"test_fixtures/plugins/SkinsRestorer");
+        let real_sr = PathBuf::from(r"d:\MC\MC_Soulshale_Test\run\plugins\SkinsRestorer");
         if real_sr.is_dir() {
             let db2 = SkinStorage::open(&dir.join("real_import.db")).expect("open db2");
             let (real_rep, recs) =
@@ -505,7 +509,76 @@ storage:
             assert!(real_rep.skins_imported >= 1, "expected at least 1 real .playerskin");
             assert!(real_rep.uuid_cache_imported >= 1, "expected real .mojangcache entries");
             assert!(!recs.is_empty(), "expected recommendations.json entries");
+
+            // Verify v15 `"type": "CUSTOM"` / `"type": "URL"` alias fixed mis-typed player rows
+            let school = db2
+                .get_player_skin("00000000-0000-0000-0009-01f1670e4f15")
+                .expect("query school")
+                .expect("school player exists");
+            assert_eq!(school.skin_type, SkinType::Custom);
+            let url_rec = db2
+                .get_player_skin("00000000-0000-0000-0009-01f18d2571dc")
+                .expect("query url player")
+                .expect("url player exists");
+            assert_eq!(url_rec.skin_type, SkinType::Url);
+            assert_eq!(url_rec.skin_variant, Some(SkinVariant::Slim));
+
+            // Verify search_skins orders custom -> player -> url
+            let listed = db2.search_skins("", 200).expect("search_skins");
+            assert!(listed.len() >= 100);
+            let first_url = listed.iter().position(|s| s.skin_type == SkinType::Url);
+            let last_custom = listed.iter().rposition(|s| s.skin_type == SkinType::Custom);
+            if let (Some(fu), Some(lc)) = (first_url, last_custom) {
+                assert!(lc < fu, "custom skins must precede url skins in /skins GUI");
+            }
         }
+
+        // Verify GUI head profile builder attaches signed texture & produces valid ItemMeta SNBT
+        let gui_skin = SkinData {
+            skin_key: make_skin_key(SkinType::Custom, "Knight", None),
+            skin_type: SkinType::Custom,
+            display_name: "Knight".to_owned(),
+            variant: Some(SkinVariant::Classic),
+            value: val.clone(),
+            signature: "SIG_TEST".to_owned(),
+            fetched_at: now_epoch_secs(),
+        };
+        let prof = crate::gui::build_head_profile(&gui_skin).expect("head profile");
+        let meta = ItemMeta::new().profile(&prof);
+        let comps = meta.components();
+        let (_, prof_snbt) = comps
+            .iter()
+            .find(|(k, _)| k == "profile" || k == "minecraft:profile")
+            .expect("profile component present");
+        assert!(prof_snbt.contains("\"properties\":"));
+        assert!(prof_snbt.contains("textures"));
+        assert!(prof_snbt.contains(&val));
+        assert!(prof_snbt.contains("SIG_TEST"));
+
+        // Empty value yields None
+        let empty_skin = SkinData {
+            value: String::new(),
+            ..gui_skin
+        };
+        assert!(crate::gui::build_head_profile(&empty_skin).is_none());
+
+        // URL GUI label strips query params cleanly
+        let eng = Arc::new(SkinEngine::open(&dir).expect("open eng for label"));
+        let url_skin = SkinData {
+            skin_key: make_skin_key(
+                SkinType::Url,
+                "https://cdn.discordapp.com/a/b/Toki-3.0.png?ex=123&hm=456",
+                Some(SkinVariant::Classic),
+            ),
+            skin_type: SkinType::Url,
+            display_name: "https://cdn.discordapp.com/a/b/Toki-3.0.png?ex=123&hm=456".to_owned(),
+            variant: Some(SkinVariant::Classic),
+            value: val,
+            signature: "SIG".to_owned(),
+            fetched_at: now_epoch_secs(),
+        };
+        assert_eq!(crate::gui::format_gui_label(&eng, &url_skin), "Toki-3.0.png");
+        eng.shutdown();
 
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -650,6 +723,15 @@ storage:
 
         let set_out = execute_admin(&engine, &["set".into(), "Bob".into(), "Knight".into()]);
         assert!(set_out.contains("Knight"), "unexpected set output: {set_out}");
+
+        // Verify clean standalone command & placeholder defaults + /skull cache hit.
+        assert_eq!(crate::commands::ADMIN_ALIASES, &["skinbridge"]);
+        assert!(!SkinBridgeConfig::default().enable_sr_placeholder_alias);
+        let p_id = soulshale_plugin::abi::Uuid { hi: 1, lo: 7 };
+        let skull_out = engine
+            .give_skull(p_id, "Knight".into(), 5)
+            .expect("cached skull should succeed");
+        assert!(skull_out.contains("5x head"), "unexpected skull msg: {skull_out}");
 
         let clear_out = execute_admin(&engine, &["clear".into(), "Bob".into()]);
         assert!(clear_out.contains("Cleared"), "unexpected clear output: {clear_out}");

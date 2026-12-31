@@ -74,6 +74,12 @@ pub fn register_commands(load: &mut Load<MenuCraft, Concurrent>, state: &Arc<Men
         let cmd = Command::<MenuCraft, Concurrent>::literal(&cmd_name)
             .executes(move |plugin, _ctx, inv| {
                 if let Sender::Player(uuid) = inv.sender() {
+                    if !has_perm(inv, "menucraft.open")
+                        && !has_perm(inv, &format!("menucraft.menu.{}", target_alias.to_ascii_lowercase()))
+                    {
+                        let _ = inv.reply(&Text::legacy(&plugin.state.i18n.raw("errors.no_perm_open")));
+                        return Ok(0);
+                    }
                     let st = Arc::clone(&plugin.state);
                     let alias = target_alias.clone();
                     let _ = scheduler::run_on(Owner::of_entity(uuid), 0, move |pctx| {
@@ -94,6 +100,12 @@ pub fn register_commands(load: &mut Load<MenuCraft, Concurrent>, state: &Arc<Men
                 Command::<MenuCraft, Concurrent>::argument("args", ArgType::GreedyString)
                     .executes(move |plugin, _ctx, inv| {
                         if let Sender::Player(uuid) = inv.sender() {
+                            if !has_perm(inv, "menucraft.open")
+                                && !has_perm(inv, &format!("menucraft.menu.{}", target_alias_args.to_ascii_lowercase()))
+                            {
+                                let _ = inv.reply(&Text::legacy(&plugin.state.i18n.raw("errors.no_perm_open")));
+                                return Ok(0);
+                            }
                             let args: Vec<String> = inv
                                 .string("args")
                                 .unwrap_or("")
@@ -235,6 +247,7 @@ fn dispatch_dm(
                     Ok(reg) => {
                         let count = reg.menu_order.len().to_string();
                         let warns = reg.warnings.len().to_string();
+                        state.cancel_all_update_tasks();
                         *state.registry.write() = reg;
                         state
                             .i18n

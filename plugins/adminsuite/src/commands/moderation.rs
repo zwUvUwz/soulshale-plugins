@@ -397,10 +397,10 @@ pub fn cmd_jailedit(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, a
             let removed = {
                 let mut guard = plugin.state.jails.write();
                 let had = guard.remove(&jail_name.to_ascii_lowercase()).is_some();
-                if had {
-                    if let Ok(yaml) = serde_yaml::to_string(&*guard) {
-                        let _ = std::fs::write(plugin.state.data_dir.join("jails.yml"), yaml);
-                    }
+                if had
+                    && let Ok(yaml) = serde_yaml::to_string(&*guard)
+                {
+                    let _ = std::fs::write(plugin.state.data_dir.join("jails.yml"), yaml);
                 }
                 had
             };
@@ -784,8 +784,10 @@ pub fn cmd_clearchat(_plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>,
         return;
     }
     let Ok(online) = Player::online() else {
+        reply_msg(inv, "&cFailed to query online players.");
         return;
     };
+    let count = online.len();
     let blank = Text::plain("");
     for p in online {
         for _ in 0..80 {
@@ -793,4 +795,5 @@ pub fn cmd_clearchat(_plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>,
         }
         let _ = p.send(Text::legacy("&7Chat has been cleared by staff."));
     }
+    reply_msg(inv, &format!("&aChat cleared for {count} player(s)."));
 }

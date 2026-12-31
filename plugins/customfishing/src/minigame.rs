@@ -59,6 +59,7 @@ pub struct MinigameSession {
 
 impl MinigameSession {
     /// Creates a new oscillating minigame session.
+    #[allow(clippy::too_many_arguments)]
     #[must_use]
     pub fn new(
         fish: FishItemDef,
@@ -253,6 +254,7 @@ mod tests {
             weight: 10.0,
             minigame_enabled: true,
             item_model: None,
+            nieko_id: None,
             environments: vec![crate::config::FishingEnvironment::Water],
             min_depth: None,
             max_depth: None,

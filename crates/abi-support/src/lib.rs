@@ -12,10 +12,13 @@
 //! - [`i18n`]: lean, zero-dependency, hot-reloadable YAML i18n loader (`lang/<code>.yml`).
 
 pub mod ffi;
+pub mod fs_util;
 pub mod i18n;
 pub mod menu;
 pub mod perms;
 pub mod service;
+
+pub use fs_util::{write_atomic_str, write_atomic_unique};
 
 pub use i18n::{DEFAULT_FALLBACK_LOCALE, I18n};
 pub use menu::{MenuSession, OpenMenuTracker, PlayerKey};

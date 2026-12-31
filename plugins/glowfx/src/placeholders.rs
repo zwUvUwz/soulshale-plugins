@@ -19,19 +19,28 @@ use soulshale_plugin::services::{self, ServicePriority};
 use crate::color::GlowMode;
 use crate::engine::GlowEngine;
 
-/// Placeholder namespace registered with Soulshale (`%fancyglow_<params>%`).
-pub const PLACEHOLDER_NAMESPACE: &str = "fancyglow";
+/// Canonical placeholder namespace registered with Soulshale (`%glowfx_<params>%`).
+pub const PLACEHOLDER_NAMESPACE: &str = "glowfx";
+/// All placeholder namespaces (`glowfx` canonical + `fancyglow` legacy alias).
+pub const PLACEHOLDER_NAMESPACES: [&str; 2] = ["glowfx", "fancyglow"];
 
-/// Registers the `%fancyglow_*%` placeholder expansion with Soulshale's service registry.
+/// Registers `%glowfx_*%` and `%fancyglow_*%` placeholder expansions with Soulshale's service registry.
 pub fn register(engine: Arc<GlowEngine>) -> Result<()> {
-    services::register_placeholders(PLACEHOLDER_NAMESPACE, ServicePriority::Normal, move |player, params| {
-        resolve_placeholder(&engine, player, params)
-    })
+    for ns in PLACEHOLDER_NAMESPACES {
+        let eng = Arc::clone(&engine);
+        services::register_placeholders(ns, ServicePriority::Normal, move |player, params| {
+            resolve_placeholder(&eng, player, params)
+        })?;
+    }
+    Ok(())
 }
 
-/// Unregisters the `%fancyglow_*%` placeholder expansion on plugin disable.
+/// Unregisters all `glowfx` placeholder expansions on plugin disable.
 pub fn unregister() -> Result<()> {
-    services::unregister_placeholders(PLACEHOLDER_NAMESPACE)
+    for ns in PLACEHOLDER_NAMESPACES {
+        let _ = services::unregister_placeholders(ns);
+    }
+    Ok(())
 }
 
 /// Pure placeholder resolution logic for `%fancyglow_<params>%`.

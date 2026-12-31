@@ -52,6 +52,8 @@ pub fn build_tab_tree(literal: &str) -> Cmd {
     Cmd::literal(literal)
         .executes(|plugin, _ctx, inv| handle_help(plugin, inv))
         .then(Cmd::literal("help").executes(|plugin, _ctx, inv| handle_help(plugin, inv)))
+        .then(Cmd::literal("status").executes(|plugin, _ctx, inv| handle_status(plugin, inv)))
+        .then(Cmd::literal("info").executes(|plugin, _ctx, inv| handle_status(plugin, inv)))
         .then(Cmd::literal("reload").executes(|plugin, _ctx, inv| handle_reload(plugin, inv)))
         .then(Cmd::literal("cpu").executes(|plugin, _ctx, inv| handle_cpu(plugin, inv)))
         .then(
@@ -427,6 +429,27 @@ fn handle_help(plugin: &TabListPro, inv: &soulshale_plugin::Invocation<'_>) -> R
     for line in &bundle.state.messages.help_menu {
         reply_tab(inv, line)?;
     }
+    Ok(1)
+}
+
+fn handle_status(plugin: &TabListPro, inv: &soulshale_plugin::Invocation<'_>) -> Result<i32> {
+    let snap = plugin.engine.metrics.snapshot();
+    let hit_rate = if snap.packets_sent + snap.cache_hits > 0 {
+        (snap.cache_hits as f64 / (snap.packets_sent + snap.cache_hits) as f64) * 100.0
+    } else {
+        100.0
+    };
+    let report = format!(
+        "&3&l{PLUGIN_ID} v{} &7| ticks=&f{} &7| avg=&a{:.3}ms &7| cache=&a{:.1}% &7| nametag_groups=&f{} &7| hide_vanilla=&f{} &7| bubbles=&f{}",
+        env!("CARGO_PKG_VERSION"),
+        snap.ticks,
+        snap.avg_tick_ms,
+        hit_rate,
+        plugin.nametag.settings().name_tags.len(),
+        plugin.nametag.should_hide_vanilla_nametag(),
+        plugin.bubbles.config().enabled,
+    );
+    reply_tab(inv, &report)?;
     Ok(1)
 }
 

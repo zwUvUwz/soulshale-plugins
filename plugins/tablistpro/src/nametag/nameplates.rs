@@ -21,6 +21,39 @@ use super::manager::{DisplayPacketState, build_display_data_packet, set_passenge
 /// Service ID published by `nieko::nameplates`.
 pub const SERVICE_NIEKO_NAMEPLATES_V1: &str = "nieko.nameplates.v1";
 
+/// Service ID published by `morphdisguise` (optional runtime lookup).
+pub const SERVICE_MORPHDISGUISE_V1: &str = "morphdisguise.v1";
+
+/// ABI mirror of `morphdisguise::service::MorphDisguiseServiceV1` (optional runtime lookup).
+#[repr(C)]
+#[derive(Debug)]
+struct MorphDisguiseTableV1 {
+    header: ServiceHeader,
+    is_disguised: extern "C" fn(target: Uuid, out_disguised: *mut soulshale_abi::Bool) -> Status,
+}
+
+// SAFETY: Leading fields match `morphdisguise.v1` (`ServiceHeader` at offset 0 + `is_disguised`).
+unsafe impl ServiceTable for MorphDisguiseTableV1 {
+    const NAME: &'static str = SERVICE_MORPHDISGUISE_V1;
+    const VERSION: u32 = 1;
+
+    fn header(&self) -> &ServiceHeader {
+        &self.header
+    }
+}
+
+/// Queries optional `morphdisguise.v1::is_disguised(player)`.
+/// Returns `false` cleanly when `morphdisguise` is not installed.
+#[must_use]
+pub fn is_player_disguised(player: Uuid) -> bool {
+    let Ok(Some(table)) = service::find::<MorphDisguiseTableV1>() else {
+        return false;
+    };
+    let mut flag: soulshale_abi::Bool = 0;
+    let rc = (table.is_disguised)(player, &raw mut flag);
+    rc == status::OK && flag != 0
+}
+
 /// ABI mirror of `nieko::nameplates::NiekoNameplatesServiceV1` (optional runtime lookup).
 #[repr(C)]
 #[derive(Debug)]
@@ -188,11 +221,15 @@ impl ChatBubbleManager {
     }
 
     fn alloc_id(&self) -> i32 {
-        let id = self.next_entity_id.fetch_add(1, Ordering::Relaxed);
-        if id >= BUBBLE_ENTITY_ID_WRAP {
-            self.next_entity_id.store(BUBBLE_ENTITY_ID_BASE, Ordering::Relaxed);
-        }
-        id
+        self.next_entity_id
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |cur| {
+                Some(if cur >= BUBBLE_ENTITY_ID_WRAP - 1 {
+                    BUBBLE_ENTITY_ID_BASE
+                } else {
+                    cur + 1
+                })
+            })
+            .unwrap_or(BUBBLE_ENTITY_ID_BASE)
     }
 
     /// Displays a temporary chat bubble above `speaker` for nearby tracked viewers,

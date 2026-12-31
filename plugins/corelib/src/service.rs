@@ -83,20 +83,29 @@ impl CorelibState {
 }
 
 /// Global shared state cell backing the stateless `extern "C"` vtable functions.
-static GLOBAL_STATE: OnceLock<RwLock<Arc<CorelibState>>> = OnceLock::new();
+static GLOBAL_STATE: OnceLock<RwLock<Option<Arc<CorelibState>>>> = OnceLock::new();
 
 /// Initializes (or replaces) the global service state backing [`CORELIB_SERVICE_V1`].
 pub fn set_global_state(state: Arc<CorelibState>) {
     if let Some(cell) = GLOBAL_STATE.get() {
-        *cell.write() = state;
+        *cell.write() = Some(state);
     } else {
-        let _ = GLOBAL_STATE.set(RwLock::new(state));
+        let _ = GLOBAL_STATE.set(RwLock::new(Some(state)));
     }
 }
 
-/// Returns a cheap `Arc` snapshot of the current state, or `None` if uninitialized.
+/// Clears the global service state on plugin disable so old state isn't retained across reloads.
+pub fn clear_global_state() {
+    if let Some(cell) = GLOBAL_STATE.get() {
+        *cell.write() = None;
+    }
+}
+
+/// Returns a cheap `Arc` snapshot of the current state, or `None` if uninitialized/disabled.
 pub fn current_state() -> Option<Arc<CorelibState>> {
-    GLOBAL_STATE.get().map(|cell| Arc::clone(&*cell.read()))
+    GLOBAL_STATE
+        .get()
+        .and_then(|cell| cell.read().as_ref().map(Arc::clone))
 }
 
 fn with_state<T>(f: impl FnOnce(&CorelibState) -> T) -> T {

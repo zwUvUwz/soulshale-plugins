@@ -268,6 +268,9 @@ fn register_events(load: &mut Load<FastLeaf, soulshale_plugin::Concurrent>) -> R
     load.on::<event::BlockBreak>()
         .priority(Priority::MONITOR)
         .handle(|plugin, _ctx, e| {
+            if e.is_cancelled() {
+                return Ok(());
+            }
             let cfg = plugin.config();
             let world = e.world();
             if !world_allowed(&cfg, world) {
@@ -350,8 +353,7 @@ fn schedule_check_step(
             ensure_break_pump(&state_cl, world);
         }
 
-        let has_more_checks = state_cl.queue.lock().pending_checks_len() > 0
-            && state_cl.queue.lock().has_work_for_world(world);
+        let has_more_checks = state_cl.queue.lock().has_checks_for_world(world);
         if has_more_checks && active_flag.load(Ordering::Acquire) {
             schedule_check_step(&state_cl, world, active_flag);
         } else {
@@ -433,7 +435,7 @@ fn schedule_break_step(
             }
         }
 
-        let has_more_breaks = state_cl.queue.lock().pending_breaks_len() > 0;
+        let has_more_breaks = state_cl.queue.lock().has_breaks_for_world(world);
         if has_more_breaks && active_flag.load(Ordering::Acquire) {
             schedule_break_step(&state_cl, world, active_flag);
         } else {
@@ -524,7 +526,7 @@ mod tests {
 
     #[test]
     fn parses_real_lab_rhleafdecay_config() {
-        let path = Path::new(r"test_fixtures/plugins/RHLeafDecay\config.yml");
+        let path = Path::new(r"d:\MC\MC_Soulshale_Test\run\plugins\RHLeafDecay\config.yml");
         let cfg = load_config_from_file(path).expect("lab RHLeafDecay config.yml must parse");
         assert_eq!(cfg.mode, DecayMode::Cluster);
         assert_eq!(cfg.mode.as_raw(), 1);

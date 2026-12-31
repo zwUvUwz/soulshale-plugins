@@ -19,20 +19,28 @@ use crate::format::{format_distance, format_duration};
 use crate::model::PlayerStatisticsSnapshot;
 use crate::service::StatsService;
 
-/// Registered placeholder namespace.
-pub const NAMESPACE: &str = "playerstats";
+/// Canonical registered placeholder namespace.
+pub const NAMESPACE: &str = "statboard";
+/// All placeholder namespaces (`statboard` canonical + `playerstats` legacy alias).
+pub const NAMESPACES: [&str; 2] = ["statboard", "playerstats"];
 
-/// Registers `%playerstats_*%` on `soulshale.services` at `ServicePriority::Highest`.
+/// Registers `%statboard_*%` and `%playerstats_*%` on `soulshale.services` at `ServicePriority::Highest`.
 pub fn register(stats: Arc<StatsService>) -> Result<()> {
-    services::register_placeholders(NAMESPACE, ServicePriority::Highest, move |player, params| {
-        let uuid = player.map(|p| Uuid::from_bytes(uuid_to_bytes(p)));
-        resolve(&stats, uuid, params)
-    })
+    for ns in NAMESPACES {
+        let st = Arc::clone(&stats);
+        services::register_placeholders(ns, ServicePriority::Highest, move |player, params| {
+            let uuid = player.map(|p| Uuid::from_bytes(uuid_to_bytes(p)));
+            resolve(&st, uuid, params)
+        })?;
+    }
+    Ok(())
 }
 
-/// Unregisters the `playerstats` placeholder namespace on disable.
+/// Unregisters all `statboard` placeholder namespaces on disable.
 pub fn unregister() {
-    let _ = services::unregister_placeholders(NAMESPACE);
+    for ns in NAMESPACES {
+        let _ = services::unregister_placeholders(ns);
+    }
 }
 
 /// Resolves a single `playerstats` placeholder parameter string.
@@ -60,7 +68,7 @@ pub fn resolve_snapshot(snap: &PlayerStatisticsSnapshot, raw_key: &str) -> Optio
         "joins" => snap.join_count.to_string(),
         "blocks_broken" => snap.blocks_broken.to_string(),
         "blocks_placed" => snap.blocks_placed.to_string(),
-        "blocks_total" => (snap.blocks_broken + snap.blocks_placed).to_string(),
+        "blocks_total" => snap.blocks_broken.saturating_add(snap.blocks_placed).to_string(),
         "walk_distance" | "walk" => format!("{:.1}", snap.walk_distance),
         "sprint_distance" | "sprint" => format!("{:.1}", snap.sprint_distance),
         "sneak_distance" | "sneak" => format!("{:.1}", snap.sneak_distance),

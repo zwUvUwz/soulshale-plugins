@@ -61,7 +61,7 @@ pub fn compute_sr_dir_fingerprint(sr_dir: &Path) -> String {
             }
         }
     }
-    format!("v1:{count}:{total_bytes}:{max_mtime_secs}")
+    format!("v2:{count}:{total_bytes}:{max_mtime_secs}")
 }
 
 /// Imports all recognized data files from a `SkinsRestorer` plugin directory into `storage`
@@ -478,6 +478,7 @@ struct RawPlayerFile {
 struct RawSkinIdentifier {
     identifier: String,
     skin_variant: Option<String>,
+    #[serde(alias = "type")]
     skin_type: Option<String>,
 }
 

@@ -262,3 +262,37 @@ fn text_helpers_format_and_normalize() {
     assert_eq!(normalize_item_id("minecraft:emerald"), "minecraft:emerald");
     assert_eq!(strip_color_codes("&a&lHello &#ff0000World"), "Hello World");
 }
+
+#[test]
+fn economy_rejects_non_finite_and_checks_xp_balance() {
+    use crate::economy::{TxOutcome, check_xp_deduction, is_safe_player_name, is_valid_amount};
+    assert!(is_valid_amount(0.0));
+    assert!(is_valid_amount(100.5));
+    assert!(!is_valid_amount(-1.0));
+    assert!(!is_valid_amount(f64::NAN));
+    assert!(!is_valid_amount(f64::INFINITY));
+    assert!(!is_valid_amount(f64::NEG_INFINITY));
+
+    assert_eq!(check_xp_deduction(10.0, 25.0), Err(TxOutcome::InsufficientFunds));
+    assert_eq!(check_xp_deduction(50.0, 20.0), Ok(30));
+    assert_eq!(check_xp_deduction(50.0, f64::INFINITY), Err(TxOutcome::Unavailable));
+    assert_eq!(check_xp_deduction(50.0, f64::NAN), Err(TxOutcome::Unavailable));
+
+    assert!(is_safe_player_name("Alice_123"));
+    assert!(!is_safe_player_name("Alice; op Alice"));
+    assert!(!is_safe_player_name(""));
+}
+
+#[test]
+fn atomic_stock_and_sell_limits_prevent_overconsume() {
+    let storage = ShopStorage::open_in_memory().expect("open in-memory storage");
+    assert_eq!(storage.try_consume_item_stock("Ores:page1:1", 10, 6).expect("consume 1"), None);
+    assert_eq!(storage.try_consume_item_stock("Ores:page1:1", 10, 6).expect("consume 2"), Some(4));
+    storage.refund_item_stock("Ores:page1:1", 10, 6).expect("refund");
+    assert_eq!(storage.try_consume_item_stock("Ores:page1:1", 10, 8).expect("consume 3"), None);
+
+    assert_eq!(storage.try_consume_sell_limit("Blocks:page1:1", 5, 3).expect("sell 1"), None);
+    assert_eq!(storage.try_consume_sell_limit("Blocks:page1:1", 5, 3).expect("sell 2"), Some(2));
+    storage.refund_sell_limit("Blocks:page1:1", 5, 3).expect("refund sell");
+    assert_eq!(storage.get_sell_limit("Blocks:page1:1").expect("get"), Some(5));
+}

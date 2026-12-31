@@ -1051,6 +1051,16 @@ pub fn handle_inventory_click(
             target_name,
             kind,
         } => {
+            let Some(warp) = state.storage.get_warp_by_id(warp_id).ok().flatten() else {
+                return Ok(());
+            };
+            let p_handle = Player::new(player);
+            let p_uuid_str = format_uuid(player);
+            let is_admin = p_handle.has_permission("axplayerwarps.admin").unwrap_or(false);
+            if !is_admin && !warp.owner_uuid.eq_ignore_ascii_case(&p_uuid_str) {
+                let _ = p_handle.send(bundle.prefixed(&bundle.lang.get("errors.not-your-warp", &[])));
+                return Ok(());
+            }
             play_ui_sound(player, "ui.button.click|1|1");
             if state
                 .storage
@@ -1563,7 +1573,7 @@ fn handle_edit_warp_button(
         }
         "bank" => {
             let withdrawn = state.storage.withdraw_earned(warp_id).unwrap_or(0.0);
-            if withdrawn <= 0.0 {
+            if !withdrawn.is_finite() || withdrawn <= 0.0 {
                 let _ = p_handle.send(
                     bundle.prefixed(&bundle.lang.get("errors.nothing-withdrawable", &[])),
                 );
@@ -1578,8 +1588,10 @@ fn handle_edit_warp_button(
                         );
                     }
                     ChargeOutcome::InsufficientFunds | ChargeOutcome::Unavailable => {
+                        // Refund earned bank balance back into SQLite so player never loses funds.
+                        let _ = state.storage.refund_earned(warp_id, withdrawn);
                         let _ = p_handle.send(format_text(
-                            "&cCurrency provider unavailable; could not deposit funds.",
+                            "&cCurrency provider unavailable; your warp bank balance was restored.",
                         ));
                     }
                 }
@@ -1676,6 +1688,16 @@ fn handle_access_button(
     is_right: bool,
 ) -> Result<()> {
     if key != "add" {
+        return Ok(());
+    }
+    let Some(warp) = state.storage.get_warp_by_id(warp_id).ok().flatten() else {
+        return Ok(());
+    };
+    let p_handle = Player::new(player);
+    let p_uuid_str = format_uuid(player);
+    let is_admin = p_handle.has_permission("axplayerwarps.admin").unwrap_or(false);
+    if !is_admin && !warp.owner_uuid.eq_ignore_ascii_case(&p_uuid_str) {
+        let _ = p_handle.send(bundle.prefixed(&bundle.lang.get("errors.not-your-warp", &[])));
         return Ok(());
     }
     if is_shift && is_right {

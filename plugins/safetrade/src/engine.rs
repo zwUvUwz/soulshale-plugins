@@ -880,7 +880,14 @@ impl TradeEngine {
                     // Undo any already-completed deposits by withdrawing them back, then refund
                     // every original withdrawal.
                     for (dep_id, dep_name, dep_cur, dep_amt) in &deposited {
-                        let _ = backend.withdraw(*dep_id, dep_name, dep_cur, *dep_amt);
+                        let out = backend.withdraw(*dep_id, dep_name, dep_cur, *dep_amt);
+                        if out != ChargeOutcome::Ok {
+                            soulshale_plugin::error!(
+                                "safetrade CRITICAL rollback failure: could not claw back {dep_amt} {dep_cur} from {dep_name} ({}): {out:?} (trade #{})",
+                                format_uuid(*dep_id),
+                                session.id
+                            );
+                        }
                     }
                     rollback_withdrawals(backend, &withdrawn);
                     deposit_err = Some(format!("Failed to credit {after_tax} {cur} to {to_name}."));
@@ -911,8 +918,14 @@ impl TradeEngine {
 
     /// Appends a single completed trade record to `trade-history.log`.
     pub fn append_history(&self, s: &TradeSettlement) {
-        if let Some(parent) = self.history_path.parent() {
-            let _ = std::fs::create_dir_all(parent);
+        if let Some(parent) = self.history_path.parent()
+            && let Err(e) = std::fs::create_dir_all(parent)
+        {
+            soulshale_plugin::warn!(
+                "safetrade: failed to create history dir {}: {e}",
+                parent.display()
+            );
+            return;
         }
         let ts = Utc::now().to_rfc3339();
         let a_items: Vec<String> = s
@@ -944,12 +957,26 @@ impl TradeEngine {
             b_items.join(", "),
             cur_log.join(", "),
         );
-        if let Ok(mut file) = std::fs::OpenOptions::new()
+        match std::fs::OpenOptions::new()
             .create(true)
             .append(true)
             .open(&self.history_path)
         {
-            let _ = file.write_all(line.as_bytes());
+            Ok(mut file) => {
+                if let Err(e) = file.write_all(line.as_bytes()) {
+                    soulshale_plugin::warn!(
+                        "safetrade: failed to write trade #{} to history {}: {e}",
+                        s.session_id,
+                        self.history_path.display()
+                    );
+                }
+            }
+            Err(e) => {
+                soulshale_plugin::warn!(
+                    "safetrade: failed to open trade history {}: {e}",
+                    self.history_path.display()
+                );
+            }
         }
     }
 
@@ -962,7 +989,13 @@ impl TradeEngine {
 
 fn rollback_withdrawals(backend: &dyn CurrencyBackend, entries: &[(Uuid, String, String, f64)]) {
     for (uid, name, cur, amt) in entries {
-        let _ = backend.deposit(*uid, name, cur, *amt);
+        let out = backend.deposit(*uid, name, cur, *amt);
+        if out != ChargeOutcome::Ok {
+            soulshale_plugin::error!(
+                "safetrade CRITICAL rollback failure: could not refund {amt} {cur} to {name} ({}): {out:?}",
+                format_uuid(*uid)
+            );
+        }
     }
 }
 

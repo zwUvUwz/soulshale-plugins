@@ -174,8 +174,8 @@ pub fn suggest_args(remaining: &str) -> Vec<String> {
     let parts: Vec<&str> = remaining.split_whitespace().collect();
 
     let mut base_subs: Vec<&str> = vec![
-        "color", "disable", "off", "set", "gui", "list", "status", "reload", "version", "rainbow",
-        "flashing", "none",
+        "color", "disable", "off", "set", "gui", "list", "status", "reload", "version", "help",
+        "rainbow", "flashing", "none",
     ];
     for c in GlowColor::ALL {
         base_subs.push(c.canonical_name());
@@ -314,6 +314,7 @@ fn dispatch_args(plugin: &GlowFx, ctx: &Ctx<'_>, inv: &Invocation<'_>, raw: &str
         "status" | "info" => handle_status(plugin, inv, rest.first().copied()),
         "reload" => handle_reload_sub(plugin, inv),
         "version" | "ver" => handle_version_sub(plugin, inv),
+        "help" | "?" => handle_help_sub(plugin, inv),
         _ => {
             // Shorthand `/glow <color|rainbow|flashing|none|off> [speed]`
             // Required for FancyGlow shorthand and DeluxeMenus (`glow red`, `glow darkred`,
@@ -857,5 +858,13 @@ fn handle_version_sub(plugin: &GlowFx, inv: &Invocation<'_>) -> Result<i32> {
             ("config", &cfg_s),
         ],
     )))?;
+    Ok(1)
+}
+
+fn handle_help_sub(plugin: &GlowFx, inv: &Invocation<'_>) -> Result<i32> {
+    let cfg = plugin.engine.config();
+    inv.reply(&render_text(&cfg.command_usage.header))?;
+    let body = plugin.engine.i18n.raw("cmd.help.body");
+    inv.reply(&Text::mini(&body))?;
     Ok(1)
 }

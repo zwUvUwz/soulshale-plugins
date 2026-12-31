@@ -41,7 +41,7 @@ pub fn register(load: &mut Load<AdminSuite, Concurrent>) -> Result<()> {
     register_alias(load, "tpaccept", cmd_tpaccept);
     register_alias(load, "tpdeny", cmd_tpdeny);
     register_alias(load, "tpcancel", cmd_tpcancel);
-    register_alias(load, "tp", cmd_tp);
+    register_tp_command(load)?;
     register_alias(load, "tphere", cmd_tphere);
     register_alias(load, "top", cmd_top);
 
@@ -397,6 +397,10 @@ pub fn cmd_setwarp(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, ar
     let pw = &plugin.state.playerwarps;
     let cs = pw.bundle.read().config.warp_naming.case_sensitive;
     if let Ok(Some(existing)) = pw.storage.get_warp_by_name(name, cs) {
+        if !existing.is_server_warp {
+            reply_msg(inv, &format!("&cA player warp named '&6{}&c' already exists. Delete it first with /pw admin delete.", existing.name));
+            return;
+        }
         let _ = pw.storage.update_location(
             existing.id,
             &loc.world,
@@ -648,6 +652,91 @@ pub fn cmd_tpcancel(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, _
     }
 }
 
+pub(crate) fn suggest_online_players_pub(
+    plugin: &AdminSuite,
+    _ctx: &Ctx<'_>,
+    req: &soulshale_plugin::SuggestRequest<'_>,
+) -> Result<Vec<String>> {
+    suggest_online_players(plugin, req)
+}
+
+fn suggest_online_players(
+    plugin: &AdminSuite,
+    req: &soulshale_plugin::SuggestRequest<'_>,
+) -> Result<Vec<String>> {
+    let prefix = req.remaining().to_ascii_lowercase();
+    let mut names: Vec<String> = plugin
+        .state
+        .sessions
+        .iter()
+        .map(|s| s.username.clone())
+        .collect();
+    for entry in plugin.state.online_names.iter() {
+        let lower = entry.key();
+        if !names.iter().any(|n| n.eq_ignore_ascii_case(lower)) {
+            names.push(lower.clone());
+        }
+    }
+    names.retain(|n| n.to_ascii_lowercase().starts_with(&prefix));
+    names.sort();
+    names.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
+    Ok(names)
+}
+
+fn parse_coord_token(token: &str, base: f64) -> Option<f64> {
+    let t = token.trim();
+    if let Some(rest) = t.strip_prefix('~') {
+        if rest.is_empty() {
+            Some(base)
+        } else {
+            rest.parse::<f64>().ok().map(|d| base + d)
+        }
+    } else {
+        t.parse::<f64>().ok()
+    }
+}
+
+fn register_tp_command(load: &mut Load<AdminSuite, Concurrent>) -> Result<()> {
+    let cmd = Command::<AdminSuite, Concurrent>::literal("tp")
+        .executes(|plugin, ctx, inv| {
+            cmd_tp(plugin, ctx, inv, "");
+            Ok(1)
+        })
+        .then(
+            Command::<AdminSuite, Concurrent>::argument("arg1", ArgType::Word)
+                .suggests(|plugin, _ctx, req| suggest_online_players(plugin, req))
+                .executes(|plugin, ctx, inv| {
+                    let a1 = inv.string("arg1").unwrap_or("");
+                    cmd_tp(plugin, ctx, inv, a1);
+                    Ok(1)
+                })
+                .then(
+                    Command::<AdminSuite, Concurrent>::argument("arg2", ArgType::Word)
+                        .suggests(|plugin, _ctx, req| suggest_online_players(plugin, req))
+                        .executes(|plugin, ctx, inv| {
+                            let a1 = inv.string("arg1").unwrap_or("");
+                            let a2 = inv.string("arg2").unwrap_or("");
+                            cmd_tp(plugin, ctx, inv, &format!("{a1} {a2}"));
+                            Ok(1)
+                        })
+                        .then(
+                            Command::<AdminSuite, Concurrent>::argument("rest", ArgType::GreedyString)
+                                .executes(|plugin, ctx, inv| {
+                                    let a1 = inv.string("arg1").unwrap_or("");
+                                    let a2 = inv.string("arg2").unwrap_or("");
+                                    let rest = inv.string("rest").unwrap_or("");
+                                    cmd_tp(plugin, ctx, inv, &format!("{a1} {a2} {rest}"));
+                                    Ok(1)
+                                }),
+                        ),
+                ),
+        );
+    if let Err(e) = load.command(cmd) {
+        soulshale_plugin::warn!("adminsuite: skipped command '/tp': {e}");
+    }
+    Ok(())
+}
+
 pub fn cmd_tp(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &str) {
     if !has_perm(inv, "adminsuite.command.tp") {
         reply_msg(inv, "&cNo permission.");
@@ -690,7 +779,62 @@ pub fn cmd_tp(plugin: &AdminSuite, _ctx: &Ctx<'_>, inv: &Invocation<'_>, args: &
                 Err(e) => reply_msg(inv, &format!("&cTeleport failed: {e}")),
             }
         }
-        _ => reply_msg(inv, "&cUsage: /tp <player> [target]"),
+        [xs, ys, zs] => {
+            let Some(sender) = require_player(inv) else {
+                return;
+            };
+            let Some(mut loc) = player_location(sender) else {
+                reply_msg(inv, "&cCurrent location unavailable.");
+                return;
+            };
+            let (Some(x), Some(y), Some(z)) = (
+                parse_coord_token(xs, loc.x),
+                parse_coord_token(ys, loc.y),
+                parse_coord_token(zs, loc.z),
+            ) else {
+                reply_msg(inv, "&cUsage: /tp <player> [target] | /tp [player] <x> <y> <z>");
+                return;
+            };
+            loc.x = x;
+            loc.y = y;
+            loc.z = z;
+            match teleport_with_back(&plugin.state, sender, &loc) {
+                Ok(()) => reply_msg(
+                    inv,
+                    &format!("&aTeleported to &e{x:.1}, {y:.1}, {z:.1}&a."),
+                ),
+                Err(e) => reply_msg(inv, &format!("&cTeleport failed: {e}")),
+            }
+        }
+        [target_name, xs, ys, zs] => {
+            let Some((target, name)) = resolve_online_player(&plugin.state, target_name) else {
+                reply_msg(inv, &format!("&cPlayer '&6{target_name}&c' is not online."));
+                return;
+            };
+            let Some(mut loc) = player_location(target) else {
+                reply_msg(inv, "&cTarget location unavailable.");
+                return;
+            };
+            let (Some(x), Some(y), Some(z)) = (
+                parse_coord_token(xs, loc.x),
+                parse_coord_token(ys, loc.y),
+                parse_coord_token(zs, loc.z),
+            ) else {
+                reply_msg(inv, "&cUsage: /tp <player> [target] | /tp [player] <x> <y> <z>");
+                return;
+            };
+            loc.x = x;
+            loc.y = y;
+            loc.z = z;
+            match teleport_with_back(&plugin.state, target, &loc) {
+                Ok(()) => reply_msg(
+                    inv,
+                    &format!("&aTeleported &6{name}&a to &e{x:.1}, {y:.1}, {z:.1}&a."),
+                ),
+                Err(e) => reply_msg(inv, &format!("&cTeleport failed: {e}")),
+            }
+        }
+        _ => reply_msg(inv, "&cUsage: /tp <player> [target] | /tp [player] <x> <y> <z>"),
     }
 }
 
@@ -924,7 +1068,7 @@ pub fn cmd_sell(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args: 
         }
     }
 
-    if sold_count == 0 || earned <= 0.0 || pending_slots.is_empty() {
+    if sold_count == 0 || !earned.is_finite() || earned <= 0.0 || pending_slots.is_empty() {
         reply_msg(inv, "&cNothing sellable found.");
         return;
     }
@@ -1096,15 +1240,21 @@ pub fn cmd_rankup(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args
         );
         return;
     }
-    if target.money_cost > 0.0
-        && let Ok(out) = Economy::withdraw(uuid, "", target.money_cost)
-        && !out.is_done()
-    {
-        reply_msg(inv, "&cFailed to charge rankup cost.");
-        return;
+    if target.money_cost > 0.0 {
+        if !target.money_cost.is_finite() {
+            reply_msg(inv, "&cInvalid rankup cost configured.");
+            return;
+        }
+        match Economy::withdraw(uuid, "", target.money_cost) {
+            Ok(out) if out.is_done() => {}
+            _ => {
+                reply_msg(inv, "&cFailed to charge rankup cost (economy unavailable or insufficient funds).");
+                return;
+            }
+        }
     }
     if target.exp_cost > 0 {
-        let _ = ctx.player(uuid).set_xp_level((xp_levels - target.exp_cost).max(0));
+        let _ = ctx.player(uuid).set_xp_level(xp_levels.saturating_sub(target.exp_cost).max(0));
     }
     if let Err(e) = plugin.state.set_rank(uuid, &username, &target.name) {
         reply_msg(inv, &format!("&cFailed to save rank: {e}"));
@@ -1115,4 +1265,20 @@ pub fn cmd_rankup(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args
         inv,
         &format!("&aCongratulations! Ranked up to &r{}&a!", target.display_name),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_coord_token;
+
+    #[test]
+    fn parse_coord_token_supports_absolute_and_relative() {
+        assert_eq!(parse_coord_token("621.5", 10.0), Some(621.5));
+        assert_eq!(parse_coord_token("-42", 10.0), Some(-42.0));
+        assert_eq!(parse_coord_token("~", 140.0), Some(140.0));
+        assert_eq!(parse_coord_token("~12.5", 100.0), Some(112.5));
+        assert_eq!(parse_coord_token("~-5", 100.0), Some(95.0));
+        assert_eq!(parse_coord_token("Player09543", 10.0), None);
+        assert_eq!(parse_coord_token("~abc", 10.0), None);
+    }
 }

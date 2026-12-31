@@ -22,7 +22,7 @@ const MOJANG_SESSION_API: &str = "https://sessionserver.mojang.com/session/minec
 const ELY_BY_SIGNED_API: &str = "https://skinsystem.ely.by/textures/signed";
 const MINESKIN_V2_GENERATE_API: &str = "https://api.mineskin.org/v2/generate";
 const MINESKIN_V2_QUEUE_API: &str = "https://api.mineskin.org/v2/queue";
-const USER_AGENT: &str = "SkinBridge/0.1.0 (Soulshale Native Rust; SkinsRestorer-compatible)";
+const USER_AGENT: &str = "SkinBridge/0.1.0 (Soulshale Native Rust)";
 
 /// Dedicated async runtime and HTTP client pool for non-blocking skin resolution.
 pub struct SkinFetcher {

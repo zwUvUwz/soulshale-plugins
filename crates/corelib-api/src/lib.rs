@@ -58,6 +58,9 @@ unsafe impl ServiceTable for CorelibServiceV1 {
     }
 }
 
+/// Maximum allocation size permitted when retrying a `BUFFER_TOO_SMALL` FFI string call.
+const MAX_FFI_STR_BYTES: usize = 1024 * 1024;
+
 /// Calls a two-pass `StrBuf`-returning FFI function and returns a UTF-8 `String`.
 fn call_str_fn(mut call: impl FnMut(*mut StrBuf) -> Status) -> Result<String> {
     let mut stack = [0u8; 256];
@@ -77,6 +80,12 @@ fn call_str_fn(mut call: impl FnMut(*mut StrBuf) -> Status) -> Result<String> {
         return Err(status_to_error(st, "corelib service call failed"));
     }
     let needed = buf.len;
+    if needed > MAX_FFI_STR_BYTES {
+        return Err(Error::new(
+            ErrorCode::Limit,
+            format!("corelib service string exceeded cap ({needed} > {MAX_FFI_STR_BYTES})"),
+        ));
+    }
     let mut heap = vec![0u8; needed];
     let mut heap_buf = StrBuf {
         ptr: heap.as_mut_ptr(),

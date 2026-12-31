@@ -1,5 +1,5 @@
 //! Command suite and permission matrix for `mcmmo-stats`:
-//! `/mcmmostats` (`/mstats`, `/rpgstats`):
+//! `/mcmmostats` (`/mstats`, `/rpgstats`, `/tokatats`):
 //! - (no args): open Stats Allocation GUI
 //! - `add <stat> <amount>`
 //! - `reset [player]`
@@ -14,6 +14,7 @@
 //! - `status`
 //! - `version`
 //! - `help`
+//!
 //! (Note: `/stats` is owned by `statboard` in Soulshale to avoid root command collision.)
 
 use soulshale_plugin::prelude::*;
@@ -31,7 +32,7 @@ pub const PERM_USER: &str = "mcmmostats.user";
 pub const PERM_RESET: &str = "mcmmostats.reset";
 /// Permission: bypass reset cost.
 pub const PERM_BYPASS_RESETCOST: &str = "mcmmostats.bypass.resetcost";
-/// Permission: free reset matching Java `mcmmostats.reset.free`.
+/// Permission: free reset matching Java `tokastats.reset.free`.
 pub const PERM_RESET_FREE: &str = "mcmmostats.reset.free";
 /// Permission: admin commands (`give`, `take`, `set`, `reset <player>`, `info <player>`, `sync`, `syncall`, `reload`, `status`).
 pub const PERM_ADMIN: &str = "mcmmostats.admin";
@@ -76,9 +77,9 @@ pub fn register_permissions(load: &mut Load<McMmoStats, Concurrent>) -> Result<(
     Ok(())
 }
 
-/// Registers `/mcmmostats`, `/mstats`, `/rpgstats`, and `/rpgstats`.
+/// Registers `/mcmmostats`, `/mstats`, `/rpgstats`, and `/tokatats`.
 pub fn register_commands(load: &mut Load<McMmoStats, Concurrent>) -> Result<()> {
-    for name in ["mcmmostats", "mstats", "rpgstats"] {
+    for name in ["mcmmostats", "mstats", "rpgstats", "tokatats"] {
         let tree = Cmd::literal(name)
             .executes(cmd_mcmmostats)
             .then(
@@ -148,6 +149,35 @@ fn resolve_target_player(plugin: &McMmoStats, name: &str) -> Option<(Uuid, Strin
     None
 }
 
+/// Charges configured reset cost fail-closed (returns `Ok(())` if free/bypassed/paid,
+/// or `Err(user_message)` if permission missing, insufficient funds, or economy unavailable).
+pub fn charge_reset_cost(engine: &crate::engine::StatsEngine, player_uuid: Uuid) -> std::result::Result<(), String> {
+    let bundle = engine.bundle();
+    let eco = &bundle.main.economy;
+    if eco.reset_cost <= 0.0 || !eco.reset_cost.is_finite() || eco.provider == "FREE" {
+        return Ok(());
+    }
+    let p = Player::new(player_uuid);
+    if (!eco.bypass_permission.is_empty() && p.has_permission(&eco.bypass_permission).unwrap_or(false))
+        || p.has_permission(PERM_BYPASS_RESETCOST).unwrap_or(false)
+        || p.has_permission(PERM_RESET_FREE).unwrap_or(false)
+        || p.has_permission(PERM_ADMIN).unwrap_or(false)
+    {
+        return Ok(());
+    }
+    match eco.provider.as_str() {
+        "VAULT" => match soulshale_plugin::services::Economy::withdraw(player_uuid, "", eco.reset_cost) {
+            Ok(out) if out.is_done() => Ok(()),
+            Ok(_) => Err(format!(
+                "<red>Bạn không đủ tiền để tẩy điểm (cần <yellow>{}</yellow>).",
+                eco.reset_cost
+            )),
+            Err(_) => Err("<red>Dịch vụ kinh tế (VaultCore) hiện không khả dụng; không thể tẩy điểm.".to_owned()),
+        },
+        _ => Err("<red>Nhà cung cấp tiền tệ tẩy điểm hiện chưa được hỗ trợ; hãy liên hệ admin.".to_owned()),
+    }
+}
+
 fn cmd_mcmmostats(plugin: &McMmoStats, _ctx: &Ctx<'_>, inv: &Invocation<'_>) -> Result<i32> {
     let raw_args = inv.string("args").unwrap_or_default();
     let tokens: Vec<&str> = raw_args.split_whitespace().collect();
@@ -155,6 +185,12 @@ fn cmd_mcmmostats(plugin: &McMmoStats, _ctx: &Ctx<'_>, inv: &Invocation<'_>) -> 
 
     if tokens.is_empty() {
         if let Sender::Player(uuid) = inv.sender() {
+            if !Player::new(uuid).has_permission(PERM_USER).unwrap_or(false)
+                && !Player::new(uuid).has_permission(PERM_ADMIN).unwrap_or(false)
+            {
+                reply(inv, bundle.message("no-permission", "<red>Bạn không có quyền sử dụng lệnh này."));
+                return Ok(0);
+            }
             let state = std::sync::Arc::clone(&plugin.state);
             let _ = soulshale_plugin::scheduler::run_on(
                 soulshale_plugin::Owner::of_entity(uuid),
@@ -166,11 +202,7 @@ fn cmd_mcmmostats(plugin: &McMmoStats, _ctx: &Ctx<'_>, inv: &Invocation<'_>) -> 
             );
             return Ok(1);
         }
-        reply(
-            inv,
-            "<yellow>Usage: /mcmmostats <add|reset|give|take|set|sync|syncall|info|view|claim|reload|status|version|help>",
-        );
-        return Ok(1);
+        return send_admin_status(plugin, inv);
     }
 
     let sub = tokens[0].to_ascii_lowercase();
@@ -203,6 +235,12 @@ fn cmd_mcmmostats(plugin: &McMmoStats, _ctx: &Ctx<'_>, inv: &Invocation<'_>) -> 
                 reply(inv, bundle.message("only-players", "<red>Only players can allocate stat points."));
                 return Ok(0);
             };
+            if !Player::new(uuid).has_permission(PERM_USER).unwrap_or(false)
+                && !Player::new(uuid).has_permission(PERM_ADMIN).unwrap_or(false)
+            {
+                reply(inv, bundle.message("no-permission", "<red>Bạn không có quyền sử dụng lệnh này."));
+                return Ok(0);
+            }
             if tokens.len() < 3 {
                 reply(inv, "<yellow>Usage: /mcmmostats add <stat> <amount>");
                 return Ok(0);
@@ -304,6 +342,16 @@ fn cmd_mcmmostats(plugin: &McMmoStats, _ctx: &Ctx<'_>, inv: &Invocation<'_>) -> 
                     reply(inv, bundle.message("admin.syntax-reset", "<yellow>Usage: /mcmmostats reset <player>"));
                     return Ok(0);
                 };
+                if !Player::new(uuid).has_permission(PERM_RESET).unwrap_or(false)
+                    && !Player::new(uuid).has_permission(PERM_ADMIN).unwrap_or(false)
+                {
+                    reply(inv, bundle.message("no-permission", "<red>Bạn không có quyền tẩy điểm."));
+                    return Ok(0);
+                }
+                if let Err(msg) = charge_reset_cost(&plugin.state.engine, uuid) {
+                    reply(inv, &msg);
+                    return Ok(0);
+                }
                 let player_name = Player::new(uuid).name().ok();
                 match plugin
                     .state
@@ -593,6 +641,12 @@ fn cmd_mcmmostats(plugin: &McMmoStats, _ctx: &Ctx<'_>, inv: &Invocation<'_>) -> 
                 reply(inv, bundle.message("only-players", "<red>Only players can claim milestones."));
                 return Ok(0);
             };
+            if !Player::new(uuid).has_permission(PERM_USER).unwrap_or(false)
+                && !Player::new(uuid).has_permission(PERM_ADMIN).unwrap_or(false)
+            {
+                reply(inv, bundle.message("no-permission", "<red>Bạn không có quyền sử dụng lệnh này."));
+                return Ok(0);
+            }
             let name = Player::new(uuid).name().ok();
             match plugin
                 .state
@@ -640,24 +694,7 @@ fn cmd_mcmmostats(plugin: &McMmoStats, _ctx: &Ctx<'_>, inv: &Invocation<'_>) -> 
             );
             Ok(1)
         }
-        "status" => {
-            let b = plugin.state.engine.bundle();
-            let store = plugin.state.engine.store();
-            let players = store.count_players().unwrap_or(0);
-            let stats_rows = store.count_stats().unwrap_or(0);
-            let ms_rows = store.count_milestones().unwrap_or(0);
-            let rpg_ok = plugin.state.engine.skills().is_available();
-            reply(
-                inv,
-                &format!(
-                    "<gold><bold>McMmoStats Status</bold></gold>\n<gray>▪ dir: <white>{}\n<gray>▪ db: <white>{} ({players} players, {stats_rows} stats, {ms_rows} milestones)\n<gray>▪ rpgskills.v1: <white>{rpg_ok}\n<gray>▪ open GUIs: <white>{}",
-                    b.config_dir.display(),
-                    b.db_path.display(),
-                    plugin.state.menus.len(),
-                ),
-            );
-            Ok(1)
-        }
+        "status" => send_admin_status(plugin, inv),
         "version" => {
             reply(
                 inv,
@@ -676,4 +713,27 @@ fn cmd_mcmmostats(plugin: &McMmoStats, _ctx: &Ctx<'_>, inv: &Invocation<'_>) -> 
             Ok(0)
         }
     }
+}
+
+fn send_admin_status(plugin: &McMmoStats, inv: &Invocation<'_>) -> Result<i32> {
+    let bundle = plugin.state.engine.bundle();
+    if !has_admin_node(inv, PERM_ADMIN) {
+        reply(inv, bundle.message("no-permission", "<red>Bạn không có quyền xem trạng thái."));
+        return Ok(0);
+    }
+    let store = plugin.state.engine.store();
+    let players = store.count_players().unwrap_or(0);
+    let stats_rows = store.count_stats().unwrap_or(0);
+    let ms_rows = store.count_milestones().unwrap_or(0);
+    let rpg_ok = plugin.state.engine.skills().is_available();
+    reply(
+        inv,
+        &format!(
+            "<gold><bold>McMmoStats Status</bold></gold>\n<gray>▪ dir: <white>{}\n<gray>▪ db: <white>{} ({players} players, {stats_rows} stats, {ms_rows} milestones)\n<gray>▪ rpgskills.v1: <white>{rpg_ok}\n<gray>▪ open GUIs: <white>{}",
+            bundle.config_dir.display(),
+            bundle.db_path.display(),
+            plugin.state.menus.len(),
+        ),
+    );
+    Ok(1)
 }

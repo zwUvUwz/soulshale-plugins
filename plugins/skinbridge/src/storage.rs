@@ -225,7 +225,14 @@ impl SkinStorage {
                 "SELECT skin_key, skin_type, display_name, variant, value, signature, fetched_at
                  FROM skins
                  WHERE lower(display_name) LIKE ?1 OR lower(skin_key) LIKE ?1
-                 ORDER BY display_name ASC
+                 ORDER BY CASE skin_type
+                     WHEN 'custom' THEN 0
+                     WHEN 'recommended' THEN 1
+                     WHEN 'legacy' THEN 2
+                     WHEN 'player' THEN 3
+                     WHEN 'url' THEN 4
+                     ELSE 5
+                 END, lower(display_name) ASC
                  LIMIT ?2",
             )
             .map_err(|e| format!("sqlite search_skins prepare failed: {e}"))?;

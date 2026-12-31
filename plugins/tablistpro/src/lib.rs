@@ -277,7 +277,7 @@ impl ConcurrentPlugin for TabListPro {
                     nametag_for_tick.set_active_bubble_id(u, None);
                 }
             }
-            if n % tab_step_ticks == 0 {
+            if n.is_multiple_of(tab_step_ticks) {
                 engine_for_tick.refresh_batch(slices);
             }
             Ok(())

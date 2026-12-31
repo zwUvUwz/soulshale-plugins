@@ -19,6 +19,8 @@ use soulshale_plugin::scheduler::TaskId;
 use soulshale_plugin::services::{self, Action as ProtAction, Economy};
 use uuid::Uuid as StdUuid;
 
+use crate::addons::{AddonEngine, RtpEventData, consume_magic_stick_in_hand};
+use crate::addons::storage::StoredLocation;
 use crate::config::{EffectsConfig, ParticleShape, ResolvedWorldParams, RtpWorldType};
 use crate::locale::{LocaleRegistry, format_duration, substitute};
 use crate::placeholders::format_price;
@@ -30,7 +32,8 @@ use crate::service::RtpServiceState;
 use crate::storage::{CooldownStatus, RtpStorage, append_rtp_log, now_epoch_ms};
 use crate::{RuntimeSnapshot, WildRtp};
 
-const QUEUE_TARGET_PER_WORLD: i64 = 4;
+const QUEUE_BASE_TARGET_PER_WORLD: i64 = 4;
+const QUEUE_MAX_TARGET_PER_WORLD: i64 = 24;
 const QUEUE_REFILL_PERIOD_TICKS: u64 = 20 * 15; // Every 15 seconds.
 
 /// Active warmup task state for a player waiting for their RTP delay timer.
@@ -52,6 +55,10 @@ pub struct PendingWarmup {
     pub bypass_cost: bool,
     /// Optional admin/console initiator to notify on completion.
     pub initiator: Option<StdUuid>,
+    /// Optional hand slot holding a Magic RTP Stick to consume ONLY after teleport succeeds.
+    pub consume_stick_hand: Option<u32>,
+    /// Whether party members should be scattered around the leader's landing spot.
+    pub include_party: bool,
     /// Scheduled task handle so it can be cancelled if player moves/disconnects.
     pub task_id: Option<TaskId>,
 }
@@ -75,6 +82,10 @@ pub struct RtpRequest {
     pub bypass_cost: bool,
     /// Optional admin player who invoked `/rtp player <target>`.
     pub initiator: Option<StdUuid>,
+    /// Optional hand slot holding a Magic RTP Stick to consume ONLY after teleport succeeds.
+    pub consume_stick_hand: Option<u32>,
+    /// Whether to bring party members along with the leader.
+    pub include_party: bool,
 }
 
 /// Concurrent tracker for in-flight warmups, chunk searches, invincibility windows, and player metadata.
@@ -157,6 +168,20 @@ impl ActiveRtpManager {
         self.invincible_until_ms.remove(&uuid);
         self.last_world.remove(&uuid);
         self.last_food.remove(&uuid);
+        self.first_seen_uuids.remove(&uuid);
+    }
+
+    /// Cancels all active warmups and clears all tracked player state (called on plugin disable).
+    pub fn clear_all(&self) {
+        let warmups: Vec<_> = self.warmups.iter().map(|e| *e.key()).collect();
+        for uuid in warmups {
+            self.cancel_warmup(uuid);
+        }
+        self.searching.clear();
+        self.invincible_until_ms.clear();
+        self.last_world.clear();
+        self.last_food.clear();
+        self.first_seen_uuids.clear();
     }
 
     /// Marks whether this UUID has been seen before (for `RtpOnFirstJoin`).
@@ -192,6 +217,8 @@ pub fn world_name(world: World) -> String {
             "minecraft:the_nether" => {
                 if folder.is_empty() {
                     "world_nether".to_owned()
+                } else if folder.ends_with("_nether") {
+                    folder.to_owned()
                 } else {
                     format!("{folder}_nether")
                 }
@@ -199,6 +226,8 @@ pub fn world_name(world: World) -> String {
             "minecraft:the_end" => {
                 if folder.is_empty() {
                     "world_the_end".to_owned()
+                } else if folder.ends_with("_the_end") {
+                    folder.to_owned()
                 } else {
                     format!("{folder}_the_end")
                 }
@@ -247,12 +276,15 @@ pub fn register_handlers(load: &mut Load<WildRtp, soulshale_plugin::Concurrent>)
                     bypass_delay: true,
                     bypass_cost: true,
                     initiator: None,
+                    consume_stick_hand: None,
+                    include_party: false,
                 };
                 start_rtp_detached(
                     plugin.runtime_handle(),
                     Arc::clone(plugin.storage()),
                     Arc::clone(plugin.active()),
                     Arc::clone(plugin.service_state()),
+                    Arc::clone(plugin.addons()),
                     req,
                 );
             }
@@ -262,8 +294,31 @@ pub fn register_handlers(load: &mut Load<WildRtp, soulshale_plugin::Concurrent>)
     load.on::<event::PlayerLeave>()
         .priority(Priority::MONITOR)
         .handle(|plugin, _ctx, ev| {
-            let uuid = StdUuid::from_bytes(uuid_to_bytes(ev.player()));
+            let raw_uuid = ev.player();
+            let uuid = StdUuid::from_bytes(uuid_to_bytes(raw_uuid));
             plugin.active().remove_player(uuid);
+            plugin.gui().remove(raw_uuid);
+            Ok(())
+        })?;
+
+    // `/rtp gui` safe click/drag/close handlers (exact menu_type + skip_own).
+    load.on::<event::InventoryClick>()
+        .priority(Priority::HIGH)
+        .handle(|plugin, _ctx, ev| {
+            plugin.gui().on_click(plugin, ev);
+            Ok(())
+        })?;
+    load.on::<event::InventoryDrag>()
+        .priority(Priority::HIGH)
+        .handle(|plugin, _ctx, ev| {
+            plugin.gui().on_drag(ev);
+            Ok(())
+        })?;
+    load.on::<event::InventoryClose>()
+        .skip_own()
+        .priority(Priority::MONITOR)
+        .handle(|plugin, _ctx, ev| {
+            plugin.gui().on_close(ev);
             Ok(())
         })?;
 
@@ -338,12 +393,15 @@ pub fn register_handlers(load: &mut Load<WildRtp, soulshale_plugin::Concurrent>)
                     bypass_delay: true,
                     bypass_cost: true,
                     initiator: None,
+                    consume_stick_hand: None,
+                    include_party: false,
                 };
                 start_rtp_detached(
                     plugin.runtime_handle(),
                     Arc::clone(plugin.storage()),
                     Arc::clone(plugin.active()),
                     Arc::clone(plugin.service_state()),
+                    Arc::clone(plugin.addons()),
                     req,
                 );
             }
@@ -394,12 +452,15 @@ pub fn register_handlers(load: &mut Load<WildRtp, soulshale_plugin::Concurrent>)
                 bypass_delay,
                 bypass_cost,
                 initiator: None,
+                consume_stick_hand: None,
+                include_party: true,
             };
             start_rtp_detached(
                 plugin.runtime_handle(),
                 Arc::clone(plugin.storage()),
                 Arc::clone(plugin.active()),
                 Arc::clone(plugin.service_state()),
+                Arc::clone(plugin.addons()),
                 req,
             );
             Ok(())
@@ -436,14 +497,22 @@ fn refill_queue_once(rt: &RuntimeSnapshot, storage: &Arc<RtpStorage>) {
     let Ok(worlds) = World::all() else {
         return;
     };
+    let online_players = Player::online().unwrap_or_default();
     let mut rng = StdRng::from_os_rng();
     for world in worlds {
         let wname = world_name(world);
         if !rt.bundle.is_world_enabled(&wname) {
             continue;
         }
-        let current = storage.queue_count(Some(&wname)).unwrap_or(QUEUE_TARGET_PER_WORLD);
-        if current >= QUEUE_TARGET_PER_WORLD {
+        // Dynamic queue target scales with online population in each world (4..=24).
+        let pop = online_players
+            .iter()
+            .filter(|p| p.position().ok().is_some_and(|pos| pos.world == world.0))
+            .count() as i64;
+        let target = (QUEUE_BASE_TARGET_PER_WORLD + pop.saturating_mul(2))
+            .min(QUEUE_MAX_TARGET_PER_WORLD);
+        let current = storage.queue_count(Some(&wname)).unwrap_or(target);
+        if current >= target {
             continue;
         }
         let params = rt.bundle.resolve_world_params(&wname, &[], None);
@@ -473,7 +542,7 @@ fn refill_queue_once(rt: &RuntimeSnapshot, storage: &Arc<RtpStorage>) {
                     .ok()
                     .and_then(|k| k.name().ok())
                     .unwrap_or_default();
-                let _ = storage_cl.enqueue_location(&wname, x, z, now_epoch_ms());
+                let _ = storage_cl.enqueue_location_with_biome(&wname, x, z, &biome, now_epoch_ms());
                 let _ = storage_cl.save_chunk_data(
                     &wname,
                     i64::from(chunk_x),
@@ -487,12 +556,13 @@ fn refill_queue_once(rt: &RuntimeSnapshot, storage: &Arc<RtpStorage>) {
     }
 }
 
-/// Validates and starts an RTP workflow for a player from any thread (command, sign, or C-ABI).
+/// Validates and starts an RTP workflow for a player from any thread (command, sign, GUI, MagicStick, or C-ABI).
 pub fn start_rtp_detached(
     runtime: Arc<RwLock<Arc<RuntimeSnapshot>>>,
     storage: Arc<RtpStorage>,
     active: Arc<ActiveRtpManager>,
     service_state: Arc<RtpServiceState>,
+    addons: Arc<AddonEngine>,
     req: RtpRequest,
 ) -> bool {
     let raw_uuid = uuid_from_bytes(*req.player.as_bytes());
@@ -646,6 +716,7 @@ pub fn start_rtp_detached(
         let st_h = Arc::clone(&storage);
         let act_h = Arc::clone(&active);
         let svc_h = Arc::clone(&service_state);
+        let add_h = Arc::clone(&addons);
         let req_cl = req.clone();
         let params_cl = params.clone();
 
@@ -659,6 +730,7 @@ pub fn start_rtp_detached(
                 st_h,
                 act_h,
                 svc_h,
+                add_h,
                 target_world,
                 origin_world_name,
                 pos.pos,
@@ -683,6 +755,8 @@ pub fn start_rtp_detached(
                 bypass_cooldown: req.bypass_cooldown,
                 bypass_cost: req.bypass_cost,
                 initiator: req.initiator,
+                consume_stick_hand: req.consume_stick_hand,
+                include_party: req.include_party,
                 task_id: Some(task_id),
             },
         );
@@ -702,6 +776,7 @@ pub fn start_rtp_detached(
             storage,
             active,
             service_state,
+            addons,
             target_world,
             origin_world_name,
             pos.pos,
@@ -760,6 +835,7 @@ fn begin_safe_search(
     storage: Arc<RtpStorage>,
     active: Arc<ActiveRtpManager>,
     service_state: Arc<RtpServiceState>,
+    addons: Arc<AddonEngine>,
     target_world: World,
     origin_world_name: String,
     origin_pos: Vec3,
@@ -794,12 +870,12 @@ fn begin_safe_search(
         params.biomes.clone()
     };
 
-    // Fast path: check pre-warmed Queue when no custom biome filter is requested.
-    let queued = if effective_biomes.is_empty()
-        && req.location_name.is_none()
-        && rt.bundle.main.settings.queue_enabled
-    {
-        storage.pop_queued_location(&params.world).ok().flatten()
+    // Fast path: check pre-warmed Queue (biome-aware!) when no named location override is requested.
+    let queued = if req.location_name.is_none() && rt.bundle.main.settings.queue_enabled {
+        storage
+            .pop_queued_location_for_biomes(&params.world, &effective_biomes)
+            .ok()
+            .flatten()
     } else {
         None
     };
@@ -809,6 +885,7 @@ fn begin_safe_search(
         storage,
         active,
         service_state,
+        addons,
         target_world,
         origin_world_name,
         origin_pos,
@@ -832,6 +909,7 @@ struct SearchContext {
     storage: Arc<RtpStorage>,
     active: Arc<ActiveRtpManager>,
     service_state: Arc<RtpServiceState>,
+    addons: Arc<AddonEngine>,
     target_world: World,
     origin_world_name: String,
     origin_pos: Vec3,
@@ -944,7 +1022,7 @@ fn try_candidate(ctx_data: Arc<SearchContext>, attempt: u32, preset_xz: Option<(
                 return Ok(());
             }
 
-            // Respect external protection plugins if any toggle is enabled.
+            // Respect external protection plugins if any toggle is enabled (fail-closed!).
             if ctx_next.rt.bundle.main.settings.respect.any_enabled() {
                 let allowed = services::may(
                     Some(uuid_from_bytes(*ctx_next.req.player.as_bytes())),
@@ -952,7 +1030,7 @@ fn try_candidate(ctx_data: Arc<SearchContext>, attempt: u32, preset_xz: Option<(
                     ctx_next.target_world,
                     BlockPos { x, y, z },
                 )
-                .unwrap_or(true);
+                .unwrap_or(false);
                 if !allowed {
                     try_candidate(ctx_next, attempt + 1, None);
                     return Ok(());
@@ -1024,6 +1102,11 @@ fn complete_teleport(ctx_data: Arc<SearchContext>, x: i32, y: i32, z: i32) {
         }
         soulshale_plugin::warn!("wildrtp: failed to move player {}: {e}", ctx_data.req.player);
         return;
+    }
+
+    // Consume Magic RTP Stick ONLY after teleport succeeds (no lost sticks on cancel/failure!).
+    if let Some(hand) = ctx_data.req.consume_stick_hand {
+        consume_magic_stick_in_hand(raw_uuid, hand);
     }
 
     // Consume hunger and apply post-RTP potion effects on the player's owner.
@@ -1118,7 +1201,24 @@ fn complete_teleport(ctx_data: Arc<SearchContext>, x: i32, y: i32, z: i32) {
         }
     }
 
-    // Fan out completed RTP event to all wildrtp.v1 subscribers (e.g. wildrtp-addons).
+    // 1. Direct in-process integrated addons dispatch (Logger, Flashback, ExtraCommands, ExtraEffects, Parties).
+    let addon_event = RtpEventData {
+        uuid: ctx_data.req.player,
+        name: player_name.clone(),
+        from: StoredLocation::new(
+            ctx_data.origin_world_name.clone(),
+            ctx_data.origin_pos.x,
+            ctx_data.origin_pos.y,
+            ctx_data.origin_pos.z,
+            0.0,
+            0.0,
+        ),
+        to: StoredLocation::new(params.world.clone(), to_x, to_y, to_z, 0.0, 0.0),
+        include_party: ctx_data.req.include_party,
+    };
+    ctx_data.addons.handle_rtp_event(&addon_event, true);
+
+    // 2. Fan out completed RTP event to any external wildrtp.v1 subscribers.
     ctx_data.service_state.notify_listeners(
         ctx_data.req.player,
         &player_name,

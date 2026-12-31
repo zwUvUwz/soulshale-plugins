@@ -856,7 +856,7 @@ impl TabEngine {
             self.update_scoreboard(
                 snap,
                 &env,
-                &computed_teams,
+                computed_teams,
                 team_rev,
                 precomputed_plo.as_deref(),
                 mm,

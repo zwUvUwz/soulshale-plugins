@@ -107,19 +107,23 @@ pub fn register_all(manager: Arc<NameTagManager>) {
     if let Err(err) = service::provide(&NAMETAGDISPLAY_SERVICE_V1) {
         soulshale_plugin::warn!("nametagdisplay: failed to provide {SERVICE_NAMETAGDISPLAY_V1}: {err}");
     }
-    let mgr_ph = Arc::clone(&manager);
-    if let Err(err) = host_services::register_placeholders(
-        PLACEHOLDER_NAMESPACE,
-        ServicePriority::Normal,
-        move |player, params| resolve_placeholder(&mgr_ph, player, params),
-    ) {
-        soulshale_plugin::warn!("nametagdisplay: failed to register %{PLACEHOLDER_NAMESPACE}_*% placeholders: {err}");
+    for ns in ["nametag", PLACEHOLDER_NAMESPACE] {
+        let mgr_ph = Arc::clone(&manager);
+        if let Err(err) = host_services::register_placeholders(
+            ns,
+            ServicePriority::Normal,
+            move |player, params| resolve_placeholder(&mgr_ph, player, params),
+        ) {
+            soulshale_plugin::warn!("tablistpro: failed to register %{ns}_*% placeholders: {err}");
+        }
     }
 }
 
-/// Withdraws `nametagdisplay.v1` and `%unt_*%` placeholders on plugin disable.
+/// Withdraws `nametagdisplay.v1` and `%nametag_*%` / `%unt_*%` placeholders on plugin disable.
 pub fn withdraw_all() {
-    let _ = host_services::unregister_placeholders(PLACEHOLDER_NAMESPACE);
+    for ns in ["nametag", PLACEHOLDER_NAMESPACE] {
+        let _ = host_services::unregister_placeholders(ns);
+    }
     let _ = service::withdraw::<NameTagDisplayServiceV1>();
     bind_on_reload(None);
     bind_manager(None);

@@ -29,21 +29,9 @@ pub fn resolve_config_dir(data_dir: &Path) -> PathBuf {
     data_dir.to_path_buf()
 }
 
-/// Atomically persists UTF-8 text to `path` (creating parent directories if needed).
+/// Atomically persists UTF-8 text to `path` via a unique sibling temp file + rename.
 pub fn atomic_write_string(path: &Path, content: &str) -> std::io::Result<()> {
-    if let Some(parent) = path.parent()
-        && !parent.as_os_str().is_empty()
-    {
-        fs::create_dir_all(parent)?;
-    }
-    let tmp = path.with_extension("tmp");
-    fs::write(&tmp, content)?;
-    if fs::rename(&tmp, path).is_err() {
-        // Windows fallback when destination is momentarily held or exists.
-        fs::write(path, content)?;
-        let _ = fs::remove_file(&tmp);
-    }
-    Ok(())
+    abi_support::write_atomic_str(path, content)
 }
 
 /// Converts a message string supporting both legacy `&` color codes and MiniMessage tags into a
@@ -1231,7 +1219,7 @@ impl Default for MessagesConfig {
                 .collect()
         };
         Self {
-            prefix: "&8[&bMyWorlds&8] &r".to_owned(),
+            prefix: "&8[&bWorldMgr&8] &r".to_owned(),
             general: map(&[
                 ("no-permission", "&cYou do not have permission to do that!"),
                 ("player-only", "&cThis command can only be used by players!"),

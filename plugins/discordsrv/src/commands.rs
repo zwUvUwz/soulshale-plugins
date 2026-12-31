@@ -101,9 +101,15 @@ pub fn register_commands(load: &mut Load<DiscordSrv, soulshale_plugin::Concurren
     for root in ["dsrv", "discordsrv"] {
         load.command(
             Cmd::literal(root)
+                .requires(PERM_ADMIN)
                 .executes(|plugin, _ctx, inv| handle_status(plugin, inv))
                 .then(
                     Cmd::literal("status")
+                        .requires(PERM_ADMIN)
+                        .executes(|plugin, _ctx, inv| handle_status(plugin, inv)),
+                )
+                .then(
+                    Cmd::literal("info")
                         .requires(PERM_ADMIN)
                         .executes(|plugin, _ctx, inv| handle_status(plugin, inv)),
                 )
@@ -253,8 +259,15 @@ fn handle_link(plugin: &DiscordSrv, inv: &Invocation<'_>) -> Result<i32> {
         return Ok(0);
     }
 
-    let ttl = plugin.config().linking.code_ttl_seconds;
-    match plugin.store().create_pending_code(&uuid, &name, ttl) {
+    let linking = plugin.config().linking.clone();
+    let ttl = linking.code_ttl_seconds;
+    match plugin.store().create_pending_code_with_format(
+        &uuid,
+        &name,
+        ttl,
+        linking.code_length,
+        linking.digits_only,
+    ) {
         Ok(pending) => {
             inv.reply(&Text::plain(format!(
                 "DM the Discord bot with code `{}` (expires in {}s) to link your account.",

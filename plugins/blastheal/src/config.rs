@@ -186,13 +186,13 @@ pub fn parse_config_yaml(text: &str) -> Result<BlastHealConfig, String> {
         cfg.restore_particle = v;
     }
     if let Some(v) = raw.sound_volume {
-        cfg.sound_volume = v.max(0.0);
+        cfg.sound_volume = if v.is_finite() { v.max(0.0) } else { 0.6 };
     }
     if let Some(v) = raw.sound_pitch {
-        cfg.sound_pitch = v.clamp(0.5, 2.0);
+        cfg.sound_pitch = if v.is_finite() { v.clamp(0.5, 2.0) } else { 1.0 };
     }
     if let Some(v) = raw.effect_radius {
-        cfg.effect_radius = v.max(0.0);
+        cfg.effect_radius = if v.is_finite() { v.max(0.0) } else { 24.0 };
     }
     if let Some(v) = raw.locale
         && !v.trim().is_empty()

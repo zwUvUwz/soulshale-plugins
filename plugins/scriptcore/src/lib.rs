@@ -411,6 +411,7 @@ fn register_events(load: &mut Load<ScriptCore, Concurrent>) -> Result<()> {
     load.on::<event::EntitySpawn>()
         .priority(Priority::NORMAL)
         .ignore_cancelled()
+        .skip_own()
         .handle(|plugin, _ctx, e| {
             if !plugin.manager.has_event_listeners("entity_spawn") {
                 return Ok(());
@@ -469,8 +470,112 @@ fn register_events(load: &mut Load<ScriptCore, Concurrent>) -> Result<()> {
                         abi_support::menu::defer_close_menu(player);
                     }
                 }
+            } else if plugin.manager.has_event_listeners("inventory_click") {
+                let item_id = e.item().kind().and_then(Key::name).unwrap_or_default();
+                let cursor_id = e.cursor().kind().and_then(Key::name).unwrap_or_default();
+                let payload = event_map([
+                    ("player", Dynamic::from(uuid_str.clone())),
+                    ("uuid", Dynamic::from(uuid_str)),
+                    ("menu_type", Dynamic::from(e.menu_type().to_owned())),
+                    ("slot", Dynamic::from(i64::from(e.slot()))),
+                    ("button", Dynamic::from(i64::from(e.button()))),
+                    ("is_shift", Dynamic::from(e.click() == click_kind::QUICK_MOVE)),
+                    ("item", Dynamic::from(item_id)),
+                    ("cursor", Dynamic::from(cursor_id)),
+                ]);
+                if plugin.manager.dispatch_event("inventory_click", payload) {
+                    e.cancel();
+                }
             }
             refresh_player_cache(&plugin.cache, ctx, player);
+            Ok(())
+        })?;
+
+    load.on::<event::PlayerToggleFlight>()
+        .priority(Priority::NORMAL)
+        .ignore_cancelled()
+        .handle(|plugin, ctx, e| {
+            if !plugin.manager.has_event_listeners("toggle_flight") {
+                return Ok(());
+            }
+            let player = e.player();
+            refresh_player_cache(&plugin.cache, ctx, player);
+            let id = format_uuid(player);
+            let payload = event_map([
+                ("player", Dynamic::from(id.clone())),
+                ("uuid", Dynamic::from(id)),
+                ("on", Dynamic::from(e.on())),
+                ("flying", Dynamic::from(e.on())),
+            ]);
+            if plugin.manager.dispatch_event("toggle_flight", payload) {
+                e.cancel();
+            }
+            Ok(())
+        })?;
+
+    load.on::<event::PlayerFish>()
+        .priority(Priority::NORMAL)
+        .ignore_cancelled()
+        .handle(|plugin, ctx, e| {
+            if !plugin.manager.has_event_listeners("fish") {
+                return Ok(());
+            }
+            let player = e.player();
+            refresh_player_cache(&plugin.cache, ctx, player);
+            let id = format_uuid(player);
+            let payload = event_map([
+                ("player", Dynamic::from(id.clone())),
+                ("uuid", Dynamic::from(id)),
+                ("state", Dynamic::from(i64::from(e.state()))),
+                ("hook", Dynamic::from(format_uuid(e.hook()))),
+                ("caught", Dynamic::from(format_uuid(e.caught()))),
+                ("experience", Dynamic::from(i64::from(e.experience()))),
+            ]);
+            if plugin.manager.dispatch_event("fish", payload) {
+                e.cancel();
+            }
+            Ok(())
+        })?;
+
+    load.on::<event::ProjectileLaunch>()
+        .priority(Priority::NORMAL)
+        .ignore_cancelled()
+        .handle(|plugin, _ctx, e| {
+            if !plugin.manager.has_event_listeners("projectile_launch") {
+                return Ok(());
+            }
+            let kind = Key::from_raw(e.kind()).name().unwrap_or_default();
+            let payload = event_map([
+                ("projectile", Dynamic::from(format_uuid(e.projectile()))),
+                ("kind", Dynamic::from(kind)),
+                ("shooter", Dynamic::from(format_uuid(e.shooter()))),
+            ]);
+            if plugin.manager.dispatch_event("projectile_launch", payload) {
+                e.cancel();
+            }
+            Ok(())
+        })?;
+
+    load.on::<event::ProjectileHit>()
+        .priority(Priority::NORMAL)
+        .ignore_cancelled()
+        .handle(|plugin, _ctx, e| {
+            if !plugin.manager.has_event_listeners("projectile_hit") {
+                return Ok(());
+            }
+            let bp = e.pos();
+            let payload = event_map([
+                ("projectile", Dynamic::from(format_uuid(e.projectile()))),
+                ("shooter", Dynamic::from(format_uuid(e.shooter()))),
+                ("entity", Dynamic::from(format_uuid(e.entity()))),
+                ("x", Dynamic::from(i64::from(bp.x))),
+                ("y", Dynamic::from(i64::from(bp.y))),
+                ("z", Dynamic::from(i64::from(bp.z))),
+                ("face", Dynamic::from(i64::from(e.face()))),
+            ]);
+            if plugin.manager.dispatch_event("projectile_hit", payload) {
+                e.cancel();
+            }
             Ok(())
         })?;
 
@@ -489,6 +594,7 @@ fn register_events(load: &mut Load<ScriptCore, Concurrent>) -> Result<()> {
 
     load.on::<event::InventoryClose>()
         .priority(Priority::NORMAL)
+        .skip_own()
         .handle(|plugin, _ctx, e| {
             let player = e.player();
             if plugin
@@ -1047,6 +1153,7 @@ mod tests {
         fs::write(
             scripts.join("features.rhai"),
             r#"
+            // @allow economy
             register_command("bonus", "server.bonus", "cmd_bonus");
             every_ticks(2, "on_pulse");
             on_event("chat", "on_chat");
@@ -1516,6 +1623,7 @@ mod tests {
         fs::write(
             scripts.join("cfg.rhai"),
             r#"
+            // @allow file_write
             on_event("join", "run_serde");
             fn run_serde(ev) {
                 let obj = #{ name: "Toka", count: 3, tags: ["a", "b"] };
@@ -1589,6 +1697,133 @@ mod tests {
         assert_eq!(host.particles.lock()[3], "player:p1:heart:2:0");
         assert_eq!(*host.fire_ticks.lock(), 0);
         assert_eq!(host.messages.lock()[0].1, "15.5|20.0|12|survival");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn capability_gates_default_deny_and_eco_rejects_bad_amounts() {
+        use crate::host::ScriptCapabilities;
+
+        let default_caps = ScriptCapabilities::from_source("on_event(\"join\", \"f\");");
+        assert!(!default_caps.console);
+        assert!(!default_caps.player_cmd);
+        assert!(!default_caps.file_write);
+        assert!(!default_caps.economy);
+        assert!(!default_caps.world_edit);
+
+        let opt_in = ScriptCapabilities::from_source("// @allow economy, file_write\n");
+        assert!(opt_in.economy);
+        assert!(opt_in.file_write);
+        assert!(!opt_in.console);
+
+        let dir = temp_dir("caps_deny");
+        let scripts = dir.join("scripts");
+        fs::create_dir_all(&scripts).expect("create scripts dir");
+        fs::write(
+            scripts.join("untrusted.rhai"),
+            r#"
+            on_event("join", "run_untrusted");
+            fn run_untrusted(ev) {
+                let ok1 = eco_withdraw(ev.player, 10.0);
+                let ok2 = eco_withdraw(ev.player, -5.0);
+                let ok3 = eco_deposit(ev.player, 10.0);
+                send_msg(ev.player, "" + ok1 + "," + ok2 + "," + ok3);
+            }
+            "#,
+        )
+        .expect("write untrusted.rhai");
+        let host = Arc::new(MockHost::default());
+        let vars = Arc::new(VarStore::open_in_memory().expect("open mem db"));
+        let mgr = ScriptManager::new(dir.clone(), host.clone(), vars).expect("create manager");
+        assert_eq!(mgr.reload_all().active, 1);
+        mgr.dispatch_event("join", event_map([("player", Dynamic::from("p1"))]));
+        assert_eq!(host.messages.lock()[0].1, "false,false,false");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn parses_json_and_snbt_lore_and_custom_name_cleanly() {
+        let json_name = r#"{"text":"§e§lSách Đào 3x3"}"#;
+        assert_eq!(host::parse_text_component_plain(json_name), "§e§lSách Đào 3x3");
+
+        let nested_lore = r#"["\"---\"","\"§f✦ HIỆU ỨNG\"","{\"text\":\"§aOK\",\"extra\":[{\"text\":\"!\"}]}"]"#;
+        assert_eq!(
+            host::parse_lore_component(nested_lore),
+            vec!["---", "§f✦ HIỆU ỨNG", "§aOK!"]
+        );
+
+        let snbt_lore = r#"['"Dòng 1"', '"Dòng 2"']"#;
+        assert_eq!(host::parse_lore_component(snbt_lore), vec!["Dòng 1", "Dòng 2"]);
+    }
+
+    #[test]
+    fn new_host_apis_and_network_capability_gate() {
+        let dir = temp_dir("new_host_apis");
+        let scripts = dir.join("scripts");
+        fs::create_dir_all(&scripts).expect("create scripts dir");
+        fs::write(
+            scripts.join("probe.rhai"),
+            r#"
+            on_event("toggle_flight", "on_fl");
+            on_event("fish", "on_f");
+            on_event("projectile_hit", "on_ph");
+            on_event("inventory_click", "on_ic");
+            fn on_fl(ev) {
+                let g = is_gliding(ev.player);
+                let gr = is_on_ground(ev.player);
+                let fl = is_flying(ev.player);
+                let af = allow_flight(ev.player);
+                set_allow_flight(ev.player, true);
+                set_flying(ev.player, false);
+                set_freeze_ticks(ev.player, 60);
+                set_item_lore(ev.player, "&aLine 1|&eLine 2");
+                let hook = fish_hook(ev.player);
+                let net = http_post_json("https://example.com/hook", "{}");
+                send_msg(ev.player, "" + g + "," + gr + "," + fl + "," + af + "," + hook.len() + "," + net);
+            }
+            fn on_f(ev) { send_msg(ev.player, "fish:" + ev.state); }
+            fn on_ph(ev) { send_msg(ev.shooter, "hit:" + ev.x + "," + ev.y + "," + ev.z); }
+            fn on_ic(ev) { send_msg(ev.player, "inv:" + ev.slot + ":" + ev.cursor); }
+            "#,
+        )
+        .expect("write probe.rhai");
+        let host = Arc::new(MockHost::default());
+        let vars = Arc::new(VarStore::open_in_memory().expect("open mem db"));
+        let mgr = ScriptManager::new(dir.clone(), host.clone(), vars).expect("create manager");
+        let rep = mgr.reload_all();
+        assert_eq!(rep.active, 1);
+        assert!(rep.errors.is_empty());
+
+        mgr.dispatch_event("toggle_flight", event_map([("player", Dynamic::from("p1"))]));
+        assert_eq!(host.messages.lock()[0].1, "false,false,false,false,0,false");
+
+        mgr.dispatch_event(
+            "fish",
+            event_map([("player", Dynamic::from("p1")), ("state", Dynamic::from(2i64))]),
+        );
+        assert_eq!(host.messages.lock()[1].1, "fish:2");
+
+        mgr.dispatch_event(
+            "projectile_hit",
+            event_map([
+                ("shooter", Dynamic::from("p1")),
+                ("x", Dynamic::from(10i64)),
+                ("y", Dynamic::from(64i64)),
+                ("z", Dynamic::from(-5i64)),
+            ]),
+        );
+        assert_eq!(host.messages.lock()[2].1, "hit:10,64,-5");
+
+        mgr.dispatch_event(
+            "inventory_click",
+            event_map([
+                ("player", Dynamic::from("p1")),
+                ("slot", Dynamic::from(5i64)),
+                ("cursor", Dynamic::from("minecraft:enchanted_book")),
+            ]),
+        );
+        assert_eq!(host.messages.lock()[3].1, "inv:5:minecraft:enchanted_book");
 
         let _ = fs::remove_dir_all(&dir);
     }

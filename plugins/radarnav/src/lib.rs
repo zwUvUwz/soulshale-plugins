@@ -136,12 +136,14 @@ impl ConcurrentPlugin for RadarNavPlugin {
     fn enable(&self, _ctx: &Ctx<'_>) -> Result<()> {
         abi_support::perms::register_perm_meta("radar.use", "Sử dụng hệ thống radar dẫn đường", "Use radar navigation system", "/rn", 1);
         abi_support::perms::register_perm_meta("radar.admin", "Quyền quản trị RadarNav", "Administer RadarNav plugin", "/rn", 2);
-        let ph_rt = Arc::clone(&self.rt);
-        let _ = services::register_placeholders(
-            "radar",
-            ServicePriority::Normal,
-            move |player, key| player.and_then(|u| ph_rt.resolve_placeholder(u, key)),
-        );
+        for ns in ["radarnav", "radar"] {
+            let ph_rt = Arc::clone(&self.rt);
+            let _ = services::register_placeholders(
+                ns,
+                ServicePriority::Normal,
+                move |player, key| player.and_then(|u| ph_rt.resolve_placeholder(u, key)),
+            );
+        }
 
         if let Ok(online) = Player::online() {
             for p in online {
@@ -254,7 +256,9 @@ impl ConcurrentPlugin for RadarNavPlugin {
         if let Some(t) = self.hud_task.lock().take() {
             let _ = t.cancel();
         }
-        let _ = services::unregister_placeholders("radar");
+        for ns in ["radarnav", "radar"] {
+            let _ = services::unregister_placeholders(ns);
+        }
         self.rt.menus.clear();
         self.rt.save_all_dirty();
         for entry in self.rt.bossbars.iter() {
@@ -283,7 +287,7 @@ mod tests {
     use crate::permissions::{is_color_unlocked, resolve_permissions};
     use crate::state::{EnergyTickEvent, PlayerRadarState};
 
-    const LAB_DIR: &str = r"test_fixtures/plugins/RadarNavigator";
+    const LAB_DIR: &str = r"d:\MC\MC_Soulshale_Test\run\plugins\RadarNavigator";
 
     fn temp_dir(tag: &str) -> std::path::PathBuf {
         let nanos = SystemTime::now()

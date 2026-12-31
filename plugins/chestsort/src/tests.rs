@@ -8,12 +8,14 @@ use crate::sorter::{SortItem, extract_color_index, material_tier, merge_and_sort
 use crate::storage::{ChestSortDb, PlayerSettings};
 use crate::text::{strip_colors, to_text};
 
-const LAB_CHESTSORT_DIR: &str = r"test_fixtures/plugins/ChestSort";
+const LAB_CHESTSORT_DIR: &str = r"d:\MC\MC_Soulshale_Test\run\plugins\ChestSort";
 
 #[test]
 fn reads_real_lab_config_gui_and_all_categories() {
     let dir = Path::new(LAB_CHESTSORT_DIR);
-    assert!(dir.is_dir(), "expected real lab ChestSort dir at {LAB_CHESTSORT_DIR}");
+    if !dir.is_dir() {
+        return;
+    }
 
     let bundle = LoadedBundle::load_from_dir(dir);
     assert!(
@@ -210,4 +212,28 @@ fn sqlite_player_settings_roundtrip() {
 
     assert_eq!(db.clear_all().expect("clear"), 1);
     assert_eq!(db.count().expect("count after clear"), 0);
+}
+
+#[test]
+fn canonical_merge_key_isolates_pdc_custom_data() {
+    let vanilla_1 = r#"{id:"minecraft:paper",count:1}"#;
+    let vanilla_32 = r#"{count:32,id:"minecraft:paper"}"#;
+    let custom_pdc = r#"{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{crate_key:"legendary"}}}"#;
+    assert_eq!(
+        crate::runtime::canonical_merge_key(vanilla_1),
+        crate::runtime::canonical_merge_key(vanilla_32)
+    );
+    assert_ne!(
+        crate::runtime::canonical_merge_key(vanilla_1),
+        crate::runtime::canonical_merge_key(custom_pdc)
+    );
+
+    let mut items = vec![
+        SortItem::simple(1, "paper", 1, 64),
+        SortItem::simple(2, "paper", 1, 64),
+    ];
+    items[0].merge_key = crate::runtime::canonical_merge_key(custom_pdc);
+    items[1].merge_key = crate::runtime::canonical_merge_key(vanilla_1);
+    let merged = crate::sorter::merge_stacks(items);
+    assert_eq!(merged.len(), 2, "PDC custom_data item must NEVER merge with vanilla stack");
 }

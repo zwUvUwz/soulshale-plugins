@@ -71,8 +71,9 @@ impl MotdPing {
 
     /// Applies MOTD, player-count settings, hover visibility, and favicon to a live ping event.
     fn handle_ping(&self, e: &mut event::ServerListPingEvent<'_>) {
-        let guard = self.state.read();
-        let st: &MotdState = &guard;
+        // Clone the Arc snapshot before calling external placeholder services so no
+        // RwLockReadGuard is held across cross-plugin IPC.
+        let st = self.state();
 
         let hostname = e.hostname();
         if st.plugin_settings.proxy_settings.virtual_host_test_mode {

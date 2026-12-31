@@ -238,7 +238,8 @@ unsafe extern "C" fn svc_apply_skin(player: Uuid) -> Status {
     })
 }
 
-/// Registers `skinbridge.v1` C-ABI service and the `skinsrestorer` placeholder namespace.
+/// Registers `skinbridge.v1` C-ABI service and `%skinbridge_*%` placeholders
+/// (plus optional legacy alias when `enable_sr_placeholder_alias` is enabled).
 pub fn register_all(engine: Arc<SkinEngine>) {
     bind_engine_for_ffi(Some(Arc::clone(&engine)));
 
@@ -246,24 +247,32 @@ pub fn register_all(engine: Arc<SkinEngine>) {
         soulshale_plugin::warn!("skinbridge: failed to provide skinbridge.v1: {e}");
     }
 
-    let ph_engine = Arc::clone(&engine);
-    if let Err(e) = services::register_placeholders(
-        "skinsrestorer",
-        ServicePriority::Highest,
-        move |player, params| resolve_placeholder(&ph_engine, player, params),
-    ) {
-        soulshale_plugin::warn!("skinbridge: failed to register skinsrestorer placeholders: {e}");
+    let mut namespaces = vec!["skinbridge"];
+    if engine.config().enable_sr_placeholder_alias {
+        namespaces.push("skinsrestorer");
+    }
+    for ns in namespaces {
+        let ph_engine = Arc::clone(&engine);
+        if let Err(e) = services::register_placeholders(
+            ns,
+            ServicePriority::Highest,
+            move |player, params| resolve_placeholder(&ph_engine, player, params),
+        ) {
+            soulshale_plugin::warn!("skinbridge: failed to register {ns} placeholders: {e}");
+        }
     }
 }
 
-/// Withdraws `skinbridge.v1` and unregisters `skinsrestorer` placeholders on disable.
+/// Withdraws `skinbridge.v1` and unregisters placeholder namespaces on disable.
 pub fn withdraw_all() {
     let _ = abi_support::service::withdraw::<SkinBridgeServiceV1>();
-    let _ = services::unregister_placeholders("skinsrestorer");
+    for ns in ["skinbridge", "skinsrestorer"] {
+        let _ = services::unregister_placeholders(ns);
+    }
     bind_engine_for_ffi(None);
 }
 
-/// Evaluates `%skinsrestorer_*%` placeholders (1:1 parity with SkinsRestorer 15.12.7).
+/// Evaluates `%skinbridge_*%` placeholders for a player.
 pub fn resolve_placeholder(
     engine: &SkinEngine,
     player: Option<Uuid>,

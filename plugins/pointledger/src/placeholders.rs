@@ -23,8 +23,8 @@ use uuid::Uuid;
 use crate::locale::LocaleRegistry;
 use crate::storage::PointsStorage;
 
-/// Placeholder namespaces registered by `pointledger`.
-pub const NAMESPACES: [&str; 2] = ["playerpoints", "pointsapi"];
+/// Placeholder namespaces registered by `pointledger` (`pointledger` canonical + legacy aliases).
+pub const NAMESPACES: [&str; 3] = ["pointledger", "playerpoints", "pointsapi"];
 
 /// Shared runtime snapshot for placeholder resolution.
 #[derive(Debug)]

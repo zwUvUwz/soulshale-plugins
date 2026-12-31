@@ -24,9 +24,9 @@ pub fn register_permissions(load: &mut Load<XpClumps, Concurrent>) -> Result<()>
     Ok(())
 }
 
-/// Registers `/xpc`, `/xpclumps`, and `/clumps` with subcommands `reload`, `status`, `version`, and Clumps 6.0 `showconfig` / `set-*` / `toggle-*`.
+/// Registers `/xpc` and `/xpclumps` with subcommands `reload`, `status`, `version`, and config commands.
 pub fn register_commands(load: &mut Load<XpClumps, Concurrent>) -> Result<()> {
-    for root in ["xpc", "xpclumps", "clumps"] {
+    for root in ["xpc", "xpclumps"] {
         let cmd = Command::<XpClumps, Concurrent>::literal(root)
             .executes(|plugin, _ctx, inv| {
                 let reply = format_status(&plugin.state, inv);

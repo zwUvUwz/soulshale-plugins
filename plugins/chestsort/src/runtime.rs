@@ -403,17 +403,11 @@ fn stack_to_sort_item(stack: &ItemStack) -> Option<SortItem<String>> {
         .ok()
         .and_then(|s| s.trim().parse::<i32>().ok())
         .unwrap_or(0);
-    // Items with distinct components beyond count (custom name, lore, enchantments, container, etc.)
-    // must not merge blindly across different component payloads.
+    // Items with distinct components beyond count (custom name, lore, enchantments,
+    // custom_data/PDC, custom_model_data, etc.) must NEVER merge blindly.
+    // Canonical merge key = full SNBT with the top-level `count` field stripped.
     let merge_key = if max_stack > 1 {
-        let ench = stack.component("minecraft:enchantments").unwrap_or_default();
-        let stored = stack
-            .component("minecraft:stored_enchantments")
-            .unwrap_or_default();
-        let potion = stack
-            .component("minecraft:potion_contents")
-            .unwrap_or_default();
-        format!("{ench}|{stored}|{potion}")
+        canonical_merge_key(&snbt)
     } else {
         snbt.clone()
     };
@@ -431,7 +425,65 @@ fn stack_to_sort_item(stack: &ItemStack) -> Option<SortItem<String>> {
     })
 }
 
+/// Strips top-level `count:<num>[bBsSlL]` from an SNBT item compound so two stacks
+/// with identical components (including `minecraft:custom_data`/PDC, `custom_model_data`,
+/// `attribute_modifiers`, `written_book_content`, `bundle_contents`, etc.) share the exact
+/// same merge key, while ANY difference in any component prevents merging/duping.
+#[must_use]
+pub fn canonical_merge_key(snbt: &str) -> String {
+    let trimmed = snbt.trim();
+    let Some(inner) = trimmed.strip_prefix('{').and_then(|s| s.strip_suffix('}')) else {
+        return trimmed.to_owned();
+    };
+    let mut parts = Vec::new();
+    let mut depth: i32 = 0;
+    let mut in_quote: Option<char> = None;
+    let mut escaped = false;
+    let mut start = 0usize;
+    for (idx, ch) in inner.char_indices() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        if let Some(q) = in_quote {
+            if ch == '\\' {
+                escaped = true;
+            } else if ch == q {
+                in_quote = None;
+            }
+            continue;
+        }
+        match ch {
+            '"' | '\'' => in_quote = Some(ch),
+            '{' | '[' => depth += 1,
+            '}' | ']' => depth = (depth - 1).max(0),
+            ',' if depth == 0 => {
+                let seg = inner[start..idx].trim();
+                if !is_count_field(seg) {
+                    parts.push(seg);
+                }
+                start = idx + 1;
+            }
+            _ => {}
+        }
+    }
+    let tail = inner[start..].trim();
+    if !tail.is_empty() && !is_count_field(tail) {
+        parts.push(tail);
+    }
+    parts.sort_unstable();
+    parts.join(",")
+}
+
+fn is_count_field(seg: &str) -> bool {
+    let Some((k, _)) = seg.split_once(':') else {
+        return false;
+    };
+    matches!(k.trim().trim_matches('"').trim_matches('\''), "count" | "Count")
+}
+
 /// Writes a sorted list of [`SortItem`]s back into a range of slots inside an [`ENTITY`] holder.
+/// Aborts with zero mutation if any slot read, `to_snbt`, `from_snbt`, or count conservation fails.
 fn sort_entity_slot_range(
     state: &RuntimeState,
     ctx: &Ctx<'_>,
@@ -448,24 +500,52 @@ fn sort_entity_slot_range(
         return false;
     }
     let mut items = Vec::new();
+    let mut total_in: u64 = 0;
     for handle in handles {
         let stack = ItemStack::from_handle(handle);
-        if let Some(si) = stack_to_sort_item(&stack) {
-            items.push(si);
+        if stack.is_empty() {
+            continue;
         }
+        let Some(si) = stack_to_sort_item(&stack) else {
+            // Abort entire sort rather than silently deleting unreadable item.
+            soulshale_plugin::warn!("chestsort: aborting inventory sort (unreadable slot item)");
+            return false;
+        };
+        total_in = total_in.saturating_add(u64::from(si.count));
+        items.push(si);
     }
     if items.is_empty() {
         return false;
     }
     let bundle = state.bundle();
     let sorted = merge_and_sort(items, &bundle.categories, &bundle.config.sorting_method);
+    if sorted.len() > slot_count {
+        soulshale_plugin::warn!("chestsort: aborting inventory sort (overflow)");
+        return false;
+    }
+    let total_out: u64 = sorted.iter().map(|si| u64::from(si.count)).sum();
+    if total_out != total_in {
+        soulshale_plugin::warn!("chestsort: aborting inventory sort (count mismatch {total_out} != {total_in})");
+        return false;
+    }
+
+    // Materialize ALL replacement stacks before touching any slot so a `from_snbt` error cannot wipe items.
+    let mut out_stacks: Vec<ItemStack> = Vec::with_capacity(sorted.len());
+    for si in sorted {
+        let Ok(stack) = ItemStack::from_snbt(&si.payload) else {
+            soulshale_plugin::warn!("chestsort: aborting inventory sort (from_snbt failed)");
+            return false;
+        };
+        if stack.set_count(si.count).is_err() {
+            soulshale_plugin::warn!("chestsort: aborting inventory sort (set_count failed)");
+            return false;
+        }
+        out_stacks.push(stack);
+    }
 
     let mut out_handles = vec![soulshale_plugin::abi::item_stack::EMPTY; slot_count];
-    for (idx, si) in sorted.into_iter().take(slot_count).enumerate() {
-        if let Ok(stack) = ItemStack::from_snbt(&si.payload) {
-            let _ = stack.set_count(si.count);
-            out_handles[idx] = stack.handle();
-        }
+    for (idx, stack) in out_stacks.iter().enumerate() {
+        out_handles[idx] = stack.handle();
     }
     raw::inventories::set_slots(ctx, &h, slot_start, &out_handles).is_ok()
 }
@@ -489,6 +569,7 @@ pub fn sort_player_inventory(
 }
 
 /// Sorts the top container slots of the player's currently open menu.
+/// Aborts with zero mutation if any slot read, `to_snbt`, `from_snbt`, or count conservation fails.
 pub fn sort_open_container_menu(
     state: &RuntimeState,
     ctx: &Ctx<'_>,
@@ -500,28 +581,61 @@ pub fn sort_open_container_menu(
     };
     let menu = ctx.player(player).menu();
     let mut items = Vec::new();
+    let mut total_in: u64 = 0;
     for slot in 0..top_slots as u32 {
         let Ok(stack) = menu.slot(slot) else {
-            continue;
+            soulshale_plugin::warn!("chestsort: aborting container sort (slot {slot} read failed)");
+            return false;
         };
-        if let Some(si) = stack_to_sort_item(&stack) {
-            items.push(si);
+        if stack.is_empty() {
+            continue;
         }
+        let Some(si) = stack_to_sort_item(&stack) else {
+            soulshale_plugin::warn!("chestsort: aborting container sort (slot {slot} unreadable)");
+            return false;
+        };
+        total_in = total_in.saturating_add(u64::from(si.count));
+        items.push(si);
     }
     if items.is_empty() {
         return false;
     }
     let bundle = state.bundle();
     let sorted = merge_and_sort(items, &bundle.categories, &bundle.config.sorting_method);
+    if sorted.len() > top_slots {
+        soulshale_plugin::warn!("chestsort: aborting container sort (overflow)");
+        return false;
+    }
+    let total_out: u64 = sorted.iter().map(|si| u64::from(si.count)).sum();
+    if total_out != total_in {
+        soulshale_plugin::warn!("chestsort: aborting container sort (count mismatch {total_out} != {total_in})");
+        return false;
+    }
 
+    let mut out_stacks: Vec<ItemStack> = Vec::with_capacity(sorted.len());
+    for si in sorted {
+        let Ok(stack) = ItemStack::from_snbt(&si.payload) else {
+            soulshale_plugin::warn!("chestsort: aborting container sort (from_snbt failed)");
+            return false;
+        };
+        if stack.set_count(si.count).is_err() {
+            soulshale_plugin::warn!("chestsort: aborting container sort (set_count failed)");
+            return false;
+        }
+        out_stacks.push(stack);
+    }
+
+    let air = match ItemStack::of("minecraft:air", 1) {
+        Ok(a) => a,
+        Err(_) => return false,
+    };
     for slot in 0..top_slots {
-        if let Some(si) = sorted.get(slot) {
-            if let Ok(stack) = ItemStack::from_snbt(&si.payload) {
-                let _ = stack.set_count(si.count);
-                let _ = menu.set_slot(slot as u32, &stack);
+        if let Some(stack) = out_stacks.get(slot) {
+            if let Err(err) = menu.set_slot(slot as u32, stack) {
+                soulshale_plugin::warn!("chestsort: container set_slot({slot}) failed: {err}");
             }
-        } else if let Ok(air) = ItemStack::of("minecraft:air", 1) {
-            let _ = menu.set_slot(slot as u32, &air);
+        } else if let Err(err) = menu.set_slot(slot as u32, &air) {
+            soulshale_plugin::warn!("chestsort: container clear slot({slot}) failed: {err}");
         }
     }
     true
@@ -590,6 +704,10 @@ fn default_max_stack(item_id: &str) -> u32 {
             | "recovery_compass"
             | "mace"
             | "brush"
+            | "bundle"
+            | "goat_horn"
+            | "filled_map"
+            | "ominous_bottle"
             | "cake"
             | "mushroom_stew"
             | "rabbit_stew"
@@ -682,11 +800,27 @@ pub fn register_events(load: &mut Load<crate::ChestSort, Concurrent>) -> Result<
     })?;
 
     // 2. Settings GUI click handling + in-inventory sorting hotkeys.
+    load.on::<event::InventoryDrag>().handle(|plugin, _ctx, e| {
+        if e.flags() & menu_flag::PLUGIN == 0 {
+            return Ok(());
+        }
+        if plugin
+            .state
+            .sessions
+            .matches_menu_type(e.player(), e.menu_type())
+        {
+            e.cancel();
+        }
+        Ok(())
+    })?;
+
     load.on::<event::InventoryClick>().handle(|plugin, ctx, e| {
         let player = e.player();
 
         // Plugin settings GUI.
-        if e.flags() & menu_flag::PLUGIN != 0 && plugin.state.sessions.is_open(player) {
+        if e.flags() & menu_flag::PLUGIN != 0
+            && plugin.state.sessions.matches_menu_type(player, e.menu_type())
+        {
             e.cancel();
             let slot = e.slot();
             if slot < 0 {
@@ -751,11 +885,12 @@ pub fn register_events(load: &mut Load<crate::ChestSort, Concurrent>) -> Result<
 
         let menu_type = e.menu_type();
         if menu_type == "minecraft:inventory" {
-            if has_perm(&bundle, player, PERM_USE_INV)
-                && sort_player_inventory(&plugin.state, ctx, player, true, false)
-            {
-                let _ = Player::new(player)
-                    .send(to_text(&bundle.config.messages.player_inventory_sorted));
+            if has_perm(&bundle, player, PERM_USE_INV) {
+                e.cancel();
+                if sort_player_inventory(&plugin.state, ctx, player, true, false) {
+                    let _ = Player::new(player)
+                        .send(to_text(&bundle.config.messages.player_inventory_sorted));
+                }
             }
         } else if is_sortable_container_type(menu_type) && has_perm(&bundle, player, PERM_USE) {
             e.cancel();
@@ -800,6 +935,7 @@ pub fn register_events(load: &mut Load<crate::ChestSort, Concurrent>) -> Result<
         let player = e.player();
         plugin.state.sessions.close(player);
         let key = PlayerKey::from(player);
+        plugin.state.settings_cache.write().remove(&key);
         plugin.state.last_hotkey.lock().remove(&key);
         if plugin.state.bundle().config.show_message_again_after_logout {
             plugin.state.hinted_players.lock().remove(&key);

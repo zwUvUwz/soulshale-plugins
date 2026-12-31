@@ -19,10 +19,16 @@ pub const FLAG_BRACKETS: u32 = 1 << 0;
 /// Disables recursive evaluation of resolved values.
 pub const FLAG_NO_RECURSION: u32 = 1 << 1;
 
-/// Tracks active keys and depth to prevent infinite loops or stack overflow.
+/// Hard cap on total placeholder evaluations per top-level resolve call (prevents exponential DoS).
+const MAX_EVAL_BUDGET: usize = 512;
+/// Hard cap on total emitted output bytes per top-level resolve call.
+const MAX_OUTPUT_BYTES: usize = 64 * 1024;
+
+/// Tracks active keys, depth, and total budget to prevent infinite loops or exponential amplification.
 struct Guard<'a> {
     depth: usize,
     max_depth: usize,
+    remaining_evals: usize,
     active: HashSet<String>,
     no_recursion: bool,
     cfg: &'a HubConfig,
@@ -32,11 +38,20 @@ impl<'a> Guard<'a> {
     fn new(cfg: &'a HubConfig, no_recursion: bool) -> Self {
         Self {
             depth: 0,
-            max_depth: cfg.max_depth.max(1),
+            max_depth: cfg.max_depth.clamp(1, 32),
+            remaining_evals: MAX_EVAL_BUDGET,
             active: HashSet::new(),
             no_recursion,
             cfg,
         }
+    }
+
+    fn consume_eval(&mut self) -> bool {
+        if self.remaining_evals == 0 {
+            return false;
+        }
+        self.remaining_evals -= 1;
+        true
     }
 }
 
@@ -203,7 +218,14 @@ fn resolve_percent_inner(
 
         // Resolve nested `{...}` inside token before splitting/evaluating.
         let resolved_token = if raw_token.contains('{') && !guard.no_recursion {
-            resolve_brackets_inner(registry, env, player, target, raw_token, guard)
+            if guard.depth + 1 >= guard.max_depth {
+                raw_token.to_owned()
+            } else {
+                guard.depth += 1;
+                let inner = resolve_brackets_inner(registry, env, player, target, raw_token, guard);
+                guard.depth -= 1;
+                inner
+            }
         } else {
             raw_token.to_owned()
         };
@@ -211,7 +233,17 @@ fn resolve_percent_inner(
         let resolved = eval_token(registry, env, player, target, &resolved_token, guard);
         match resolved {
             Some(value) => {
-                out.push_str(&value);
+                if out.len().saturating_add(value.len()) <= MAX_OUTPUT_BYTES {
+                    out.push_str(&value);
+                } else {
+                    let avail = MAX_OUTPUT_BYTES.saturating_sub(out.len());
+                    let mut cut = avail;
+                    while cut > 0 && !value.is_char_boundary(cut) {
+                        cut -= 1;
+                    }
+                    out.push_str(&value[..cut]);
+                    return out;
+                }
                 i = end + 1;
             }
             None => {
@@ -287,6 +319,15 @@ fn resolve_brackets_inner(
                 if let Some(end) = close {
                     let token = &current[i + 1..end];
                     if let Some(val) = eval_token(registry, env, player, target, token, guard) {
+                        if out.len().saturating_add(val.len()) > MAX_OUTPUT_BYTES {
+                            let avail = MAX_OUTPUT_BYTES.saturating_sub(out.len());
+                            let mut cut = avail;
+                            while cut > 0 && !val.is_char_boundary(cut) {
+                                cut -= 1;
+                            }
+                            out.push_str(&val[..cut]);
+                            return out;
+                        }
                         out.push_str(&val);
                         i = end + 1;
                         changed = true;
@@ -322,7 +363,7 @@ fn eval_token(
     token: &str,
     guard: &mut Guard<'_>,
 ) -> Option<String> {
-    if guard.depth >= guard.max_depth || token.is_empty() {
+    if guard.depth >= guard.max_depth || token.is_empty() || !guard.consume_eval() {
         return None;
     }
 

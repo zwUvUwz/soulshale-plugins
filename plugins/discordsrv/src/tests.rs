@@ -74,7 +74,7 @@ Alerts:
     assert_eq!(mask_token(""), "<unset>");
     assert!(is_placeholder_token("BOTTOKEN"));
     assert_eq!(mask_token("BOTTOKEN"), "<placeholder>");
-    assert_eq!(mask_token("abcd1234wxyz"), "abcd...wxyz");
+    assert_eq!(mask_token("abcd1234wxyz"), "<configured>");
 }
 
 #[test]
@@ -108,16 +108,24 @@ fn sqlite_link_unlink_and_ttl_code_round_trip() {
     let mc_uuid = "11111111-2222-3333-4444-555555555555";
     let discord_id = "999888777666555444";
 
-    // Expired code must fail redemption.
+    // Expired code must fail redemption (default is 4-digit numeric code).
     let expired = store
         .create_pending_code_at(mc_uuid, "Steve", 1000, 60)
         .expect("create expired code");
     assert_eq!(expired.code.len(), 4);
+    assert!(expired.code.bytes().all(|b| b.is_ascii_digit()));
     let res = store
         .redeem_pending_code_at(&expired.code, discord_id, 1061)
         .expect("redeem expired");
     assert!(res.is_none());
     assert!(store.find_by_mc(mc_uuid).expect("find").is_none());
+
+    // Custom 8-char alphanumeric format still supported when configured.
+    let alpha8 = store
+        .create_pending_code_at_with_format(mc_uuid, "Steve", 1500, 60, 8, false)
+        .expect("create 8-char code");
+    assert_eq!(alpha8.code.len(), 8);
+    assert!(alpha8.code.bytes().all(|b| b.is_ascii_alphanumeric()));
 
     // Valid code links both sides.
     let valid = store
@@ -165,8 +173,8 @@ fn message_formatting_and_embed_rendering() {
     );
 
     let dc_msg = cfg.format_discord_to_mc(
-        "Alex",
-        "alex_dev",
+        "Toka",
+        "toka_dev",
         "42",
         "global",
         Some("Admin"),
@@ -174,13 +182,10 @@ fn message_formatting_and_embed_rendering() {
         "hello",
     );
     assert!(dc_msg.contains("Admin"));
-    assert!(dc_msg.contains("Alex"));
+    assert!(dc_msg.contains("Toka"));
     assert!(dc_msg.contains("reply Alex"));
     assert!(dc_msg.contains("hello"));
-    let rendered_dc = soulshale_plugin::Text::mini(&corelib_api::color::to_minimessage(
-        &dc_msg,
-        &corelib_api::color::ColorOptions::default(),
-    ));
+    let rendered_dc = soulshale_plugin::Text::mini(&dc_msg);
     let rendered_json = rendered_dc.as_str();
     assert!(!rendered_json.contains("<aqua>"), "raw <aqua> leaked: {rendered_json}");
     assert!(!rendered_json.contains("</aqua>"), "raw </aqua> leaked: {rendered_json}");
@@ -188,19 +193,19 @@ fn message_formatting_and_embed_rendering() {
     assert!(rendered_json.contains("Discord"), "missing Discord label: {rendered_json}");
 
     // Ensure raw advancement/death translation JSON never leaks into Discord embeds.
-    let adv_json = r#"{"translate":"chat.type.advancement.task","with":[{"text":"Alex","click_event":{"command":"/tell Alex ","action":"suggest_command"},"hover_event":{"id":"minecraft:player","uuid":[-1191357111,631910586,-2120345349,-686081]}},{"translate":"chat.square_brackets","with":[{"translate":"advancements.story.mine_diamond.title"}]}]}"#;
+    let adv_json = r#"{"translate":"chat.type.advancement.task","with":[{"text":"FDxMinh","click_event":{"command":"/tell FDxMinh ","action":"suggest_command"},"hover_event":{"id":"minecraft:player","uuid":[-1191357111,631910586,-2120345349,-686081]}},{"translate":"chat.square_brackets","with":[{"translate":"advancements.story.mine_diamond.title"}]}]}"#;
     let adv_title = crate::config::extract_advancement_title(adv_json, "minecraft:story/mine_diamond");
     assert_eq!(adv_title, "Mine Diamond");
     let death_json = r#"{"translate":"death.attack.mob","with":[{"text":"Alex"},{"text":"Zombie"}]}"#;
     assert_eq!(crate::config::extract_plain_text(death_json), "Alex was slain by Zombie");
 
-    // Verify ExampleServer Vietnamese defaults & lifecycle embeds (no HTTP 400 empty/invalid fields).
+    // Verify Toka BEOS Vietnamese defaults & lifecycle embeds (no HTTP 400 empty/invalid fields).
     assert!(cfg.messages.server_startup_message.contains("Máy chủ đã khởi động"));
     assert!(cfg.messages.server_shutdown_message.contains("Máy chủ đã dừng"));
     assert!(cfg.messages.join_message.author_name.contains("đã tham gia máy chủ"));
     assert!(cfg.messages.leave_message.author_name.contains("đã rời máy chủ"));
-    let avatar = cfg.player_avatar_url("alex", "00000000-0000-3000-8000-000000000001");
-    assert!(avatar.starts_with("https://mc-heads.net/avatar/alex/"));
+    let avatar = cfg.player_avatar_url("ngaonghiep", "00000000-0000-3000-8000-000000000001");
+    assert!(avatar.starts_with("https://mc-heads.net/avatar/ngaonghiep/"));
     let start_embed = crate::discord::build_lifecycle_embed(&cfg.messages.server_startup_message, 0x00FF00);
     assert!(start_embed["description"].as_str().unwrap_or("").contains("✅"));
     let stop_embed = crate::discord::build_lifecycle_embed(&cfg.messages.server_shutdown_message, 0xFF0000);
@@ -240,12 +245,12 @@ fn gateway_payload_parsing() {
             "content": "hello server",
             "author": {
                 "id": "333333333333333333",
-                "username": "alex",
-                "global_name": "Alex",
+                "username": "toka",
+                "global_name": "Toka",
                 "bot": false
             },
             "member": {
-                "nick": "DemoMC"
+                "nick": "TokaMC"
             },
             "referenced_message": {
                 "author": {
@@ -262,9 +267,85 @@ fn gateway_payload_parsing() {
 
     let msg = parse_message_create(&payload.d).expect("valid message create");
     assert_eq!(msg.channel_id, "111111111111111111");
-    assert_eq!(msg.author_display_name, "DemoMC");
-    assert_eq!(msg.author_username, "alex");
+    assert_eq!(msg.author_display_name, "TokaMC");
+    assert_eq!(msg.author_username, "toka");
     assert!(!msg.author_is_bot);
     assert_eq!(msg.content, "hello server");
     assert_eq!(msg.reply_to_name.as_deref(), Some("alex"));
+}
+
+#[test]
+fn console_auth_is_default_deny_and_strips_command_namespaces() {
+    use crate::discord::{escape_minimessage, is_console_sender_authorized, normalize_console_base_command};
+
+    let mut cfg = DiscordSrvConfig::default();
+    assert!(!is_console_sender_authorized(&cfg, "123", &[]));
+    assert!(!is_console_sender_authorized(&cfg, "123", &["role_admin".to_owned()]));
+
+    cfg.console_allowed_users.push("999".to_owned());
+    cfg.chat_console_roles_allowed.push("role_op".to_owned());
+    assert!(is_console_sender_authorized(&cfg, "999", &[]));
+    assert!(is_console_sender_authorized(&cfg, "123", &["role_op".to_owned()]));
+    assert!(!is_console_sender_authorized(&cfg, "123", &["role_member".to_owned()]));
+
+    assert_eq!(normalize_console_base_command("minecraft:op Steve"), "op");
+    assert_eq!(normalize_console_base_command("BUKKIT:STOP"), "stop");
+    assert_eq!(normalize_console_base_command("say hi"), "say");
+    assert_eq!(escape_minimessage("<click:run_command:'/op me'>hi"), "\\<click:run_command:'/op me'>hi");
+}
+
+#[test]
+fn dm_link_code_filter_and_config_overrides() {
+    use crate::discord::is_link_code_dm;
+
+    // Default 4-digit numeric mode ignores regular DM chat completely.
+    assert!(is_link_code_dm("1234", 4, true));
+    assert!(is_link_code_dm("0042", 4, true));
+    assert!(!is_link_code_dm("123", 4, true));
+    assert!(!is_link_code_dm("12345", 4, true));
+    assert!(!is_link_code_dm("hello", 4, true));
+    assert!(!is_link_code_dm("help", 4, true));
+    assert!(!is_link_code_dm("menu", 4, true));
+    assert!(!is_link_code_dm("12ab", 4, true));
+    assert!(!is_link_code_dm("ABCD", 4, true));
+
+    // Alphanumeric mode accepts exact length only.
+    assert!(is_link_code_dm("AB12CD34", 8, false));
+    assert!(!is_link_code_dm("AB12", 8, false));
+    assert!(!is_link_code_dm("hello world", 8, false));
+
+    let mut cfg = DiscordSrvConfig::default();
+    assert!(cfg.linking.dm_linking_enabled);
+    assert_eq!(cfg.linking.code_length, 4);
+    assert!(cfg.linking.digits_only);
+    assert!(cfg.linking.ignore_non_code_dms);
+
+    let yml: serde_yaml::Value = serde_yaml::from_str(
+        r#"
+DiscordLinkDmEnabled: true
+DiscordLinkCodeLength: 6
+DiscordLinkDigitsOnly: false
+DiscordLinkIgnoreNonCodeDms: true
+"#,
+    )
+    .expect("yaml");
+    cfg.apply_config_yaml(&yml);
+    assert_eq!(cfg.linking.code_length, 6);
+    assert!(!cfg.linking.digits_only);
+    assert!(cfg.linking.ignore_non_code_dms);
+
+    let linking_yml: serde_yaml::Value = serde_yaml::from_str(
+        r#"
+DM linking enabled: false
+Code length: 4
+Digits only: true
+Ignore non-code DMs: true
+"#,
+    )
+    .expect("linking yaml");
+    cfg.apply_linking_yaml(&linking_yml);
+    assert!(!cfg.linking.dm_linking_enabled);
+    assert_eq!(cfg.linking.code_length, 4);
+    assert!(cfg.linking.digits_only);
+    assert!(cfg.linking.ignore_non_code_dms);
 }

@@ -181,7 +181,7 @@ pub fn parse_brush_args(args: &str, max_radius: i32) -> RegionResult<Option<Brus
             Ok(Some(BrushKind::Smooth { radius, iterations }))
         }
         "clipboard" | "copy" => {
-            let skip_air = tokens[1..].iter().any(|&t| t == "-a");
+            let skip_air = tokens[1..].contains(&"-a");
             Ok(Some(BrushKind::Clipboard { skip_air }))
         }
         other => Err(RegionEditError::InvalidInput(format!(

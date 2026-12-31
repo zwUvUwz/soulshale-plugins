@@ -10,12 +10,85 @@ use parking_lot::RwLock;
 use serde::Serialize;
 use soulshale_plugin::abi::Uuid;
 
-use crate::config::{RpgConfig, load_from_dir, resolve_config_dir};
+use crate::config::{RpgConfig, XpCurve, load_from_dir, resolve_config_dir};
 use crate::skills::SkillType;
 use crate::storage::{
     PartyData, PlayerProfile, load_parties_file, load_users_file, save_parties_file,
     save_users_file, uuid_to_dashed,
 };
+
+/// Advances `(level, xp)` using exact O(log N) integer binary search for integral linear
+/// curves and a bounded loop for fractional/exponential curves.
+fn advance_level_and_xp(cfg: &RpgConfig, start_level: i32, start_xp: i64, cap: Option<i32>) -> (i32, i64) {
+    let mut level = start_level;
+    let mut xp = start_xp.max(0);
+    let max_level = cap.unwrap_or(i32::MAX);
+
+    if level >= max_level {
+        return (level, 0);
+    }
+
+    // Fast exact O(log N) path for integral non-negative Linear XP curves when level >= 0.
+    if level >= 0
+        && cfg.xp_curve == XpCurve::Linear
+        && cfg.linear_base.is_finite()
+        && cfg.linear_multiplier.is_finite()
+        && cfg.linear_base >= 1.0
+        && cfg.linear_multiplier >= 0.0
+        && cfg.linear_base <= 1e12
+        && cfg.linear_multiplier <= 1e12
+        && cfg.linear_base.fract() == 0.0
+        && cfg.linear_multiplier.fract() == 0.0
+    {
+        let base = cfg.linear_base as i128;
+        let mult = cfg.linear_multiplier as i128;
+        let l0 = i128::from(level);
+        let budget = i128::from(xp);
+        let max_k = i128::from(max_level) - l0;
+
+        let total_for = |k: i128| -> Option<i128> {
+            let term1 = k.checked_mul(base.checked_add(l0.checked_mul(mult)?)?)?;
+            let term2 = mult.checked_mul(k.checked_mul(k - 1)? / 2)?;
+            term1.checked_add(term2)
+        };
+
+        let mut lo: i128 = 0;
+        let mut hi: i128 = max_k;
+        while lo < hi {
+            let mid = lo + (hi - lo + 1) / 2;
+            match total_for(mid) {
+                Some(cost) if cost <= budget => lo = mid,
+                _ => hi = mid - 1,
+            }
+        }
+
+        let new_level = level.saturating_add(lo as i32);
+        if new_level >= max_level {
+            return (max_level, 0);
+        }
+        let spent = total_for(lo).unwrap_or(0);
+        let rem = (budget - spent).max(0) as i64;
+        return (new_level, rem);
+    }
+
+    const MAX_LEVEL_STEPS_PER_CALL: u32 = 100_000;
+    let mut steps = 0u32;
+    loop {
+        if level >= max_level {
+            return (level, 0);
+        }
+        let needed = cfg.xp_to_next_level(level).max(1);
+        if xp < needed {
+            return (level, xp);
+        }
+        if steps >= MAX_LEVEL_STEPS_PER_CALL {
+            return (level, 0);
+        }
+        xp -= needed;
+        level = level.saturating_add(1);
+        steps += 1;
+    }
+}
 
 /// Current Unix timestamp in milliseconds.
 #[must_use]
@@ -125,8 +198,14 @@ pub struct RpgEngine {
     readied_abilities: DashMap<String, (SkillType, i64)>,
     /// Players with `/party chat` mode toggled on.
     party_chat_toggled: DashMap<String, ()>,
-    /// Whether in-memory state has unsaved changes.
-    dirty: parking_lot::Mutex<bool>,
+    /// Whether in-memory state has unsaved changes (generation counter).
+    dirty_gen: parking_lot::Mutex<u64>,
+    /// Last generation successfully flushed to disk.
+    saved_gen: parking_lot::Mutex<u64>,
+    /// Serializes flatfile write+rename.
+    save_lock: parking_lot::Mutex<()>,
+    /// Whether existing flatfile(s) failed to load cleanly (disables destructive overwrites).
+    load_failed: std::sync::atomic::AtomicBool,
 }
 
 impl RpgEngine {
@@ -139,10 +218,41 @@ impl RpgEngine {
         let users_path = flatfile_dir.join("mcmmo.users");
         let parties_path = flatfile_dir.join("parties.yml");
 
-        let loaded_users = load_users_file(&users_path).unwrap_or_default();
-        let loaded_parties = load_parties_file(&parties_path).unwrap_or_default();
+        let mut load_failed = false;
+        let loaded_users = match load_users_file(&users_path) {
+            Ok(u) => u,
+            Err(err) => {
+                soulshale_plugin::warn!(
+                    "rpgskills: failed to load {}: {err}; persistence paused to avoid wiping data",
+                    users_path.display()
+                );
+                load_failed = true;
+                Default::default()
+            }
+        };
+        let loaded_parties = match load_parties_file(&parties_path) {
+            Ok(p) => p,
+            Err(err) => {
+                soulshale_plugin::warn!(
+                    "rpgskills: failed to load {}: {err}; persistence paused to avoid wiping data",
+                    parties_path.display()
+                );
+                load_failed = true;
+                Default::default()
+            }
+        };
 
-        Self::from_parts(config_dir, cfg, loaded_users.comments, loaded_users.profiles, loaded_parties)
+        let engine = Self::from_parts(
+            config_dir,
+            cfg,
+            loaded_users.comments,
+            loaded_users.profiles,
+            loaded_parties,
+        );
+        engine
+            .load_failed
+            .store(load_failed, std::sync::atomic::Ordering::Release);
+        engine
     }
 
     /// Constructs an engine directly from in-memory parts (used by unit tests).
@@ -183,7 +293,10 @@ impl RpgEngine {
             abilities: DashMap::new(),
             readied_abilities: DashMap::new(),
             party_chat_toggled: DashMap::new(),
-            dirty: parking_lot::Mutex::new(false),
+            dirty_gen: parking_lot::Mutex::new(0),
+            saved_gen: parking_lot::Mutex::new(0),
+            save_lock: parking_lot::Mutex::new(()),
+            load_failed: std::sync::atomic::AtomicBool::new(false),
         }
     }
 
@@ -220,6 +333,11 @@ impl RpgEngine {
 
     /// Persists `mcmmo.users` and `parties.yml` to `flatfile/`.
     pub fn save_all(&self) -> Result<(), String> {
+        if self.load_failed.load(std::sync::atomic::Ordering::Acquire) {
+            return Err("refusing to overwrite flatfile after initial load failure".to_owned());
+        }
+        let _io = self.save_lock.lock();
+        let snap_gen = *self.dirty_gen.lock();
         let flatfile_dir = self.config_dir.join("flatfile");
         let users_path = flatfile_dir.join("mcmmo.users");
         let parties_path = flatfile_dir.join("parties.yml");
@@ -231,21 +349,36 @@ impl RpgEngine {
         let parties = self.parties.read().clone();
         save_parties_file(&parties_path, &parties)?;
 
-        *self.dirty.lock() = false;
+        let mut saved = self.saved_gen.lock();
+        if *saved < snap_gen {
+            *saved = snap_gen;
+        }
         Ok(())
     }
 
     /// Saves only if state has been mutated since last save.
     pub fn save_if_dirty(&self) -> Result<bool, String> {
-        if !*self.dirty.lock() {
+        if *self.dirty_gen.lock() == *self.saved_gen.lock() {
             return Ok(false);
         }
         self.save_all()?;
         Ok(true)
     }
 
+    /// Cleans up transient per-player state when a player disconnects.
+    pub fn on_player_leave(&self, uuid: Uuid) {
+        let uid_str = uuid_to_dashed(uuid);
+        self.readied_abilities.remove(&uid_str);
+        self.invites.remove(&uid_str);
+        self.party_chat_toggled.remove(&uid_str);
+        let now = now_ms();
+        self.abilities
+            .retain(|(u, _), st| u != &uid_str || st.cooldown_until_ms > now || st.expires_at_ms > now);
+    }
+
     fn mark_dirty(&self) {
-        *self.dirty.lock() = true;
+        let mut g = self.dirty_gen.lock();
+        *g = g.wrapping_add(1);
     }
 
     /// Ensures a profile exists for a joining player and updates username / last_login_ms.
@@ -333,24 +466,8 @@ impl RpgEngine {
 
         let idx = skill.index();
         let old_level = entry.levels[idx];
-        let mut level = old_level;
-        let mut xp = entry.xp[idx].saturating_add(xp_added);
         let cap = cfg.level_cap_for(skill);
-
-        loop {
-            if let Some(max_lvl) = cap
-                && level >= max_lvl
-            {
-                xp = 0;
-                break;
-            }
-            let needed = cfg.xp_to_next_level(level);
-            if xp < needed {
-                break;
-            }
-            xp -= needed;
-            level = level.saturating_add(1);
-        }
+        let (level, xp) = advance_level_and_xp(&cfg, old_level, entry.xp[idx].saturating_add(xp_added), cap);
 
         entry.levels[idx] = level;
         entry.xp[idx] = xp;
@@ -824,6 +941,13 @@ impl RpgEngine {
             + (member_count.saturating_sub(2) as f64) * cfg.party_exp_share_bonus_increase)
             .min(cfg.party_exp_share_bonus_cap);
         let shared = ((base_xp as f64) * bonus) / (member_count as f64);
-        shared.round().max(1.0) as i64
+        // Never duplicate tiny XP grants (e.g. 1 XP block across 10 members).
+        let max_per_member = base_xp;
+        let val = shared.round().max(0.0) as i64;
+        if val == 0 && base_xp >= member_count as i64 {
+            1
+        } else {
+            val.min(max_per_member)
+        }
     }
 }

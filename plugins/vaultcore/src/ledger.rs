@@ -352,15 +352,16 @@ impl Ledger {
             name.to_owned()
         };
         self.storage
-            .set_balance_tx(uuid, &w, &known_name, new_balance, note)
+            .set_balance_tx_cb(uuid, &w, &known_name, new_balance, note, || {
+                self.balances.insert(key, new_balance);
+                if !known_name.is_empty() {
+                    self.names.insert(uuid.to_u128(), known_name.clone());
+                    self.name_to_uuid
+                        .insert(known_name.to_ascii_lowercase(), uuid.to_u128());
+                }
+                self.top_dirty.store(true, Ordering::Release);
+            })
             .map_err(LedgerError::Storage)?;
-        self.balances.insert(key, new_balance);
-        if !known_name.is_empty() {
-            self.names.insert(uuid.to_u128(), known_name.clone());
-            self.name_to_uuid
-                .insert(known_name.to_ascii_lowercase(), uuid.to_u128());
-        }
-        self.top_dirty.store(true, Ordering::Release);
         Ok(new_balance)
     }
 
@@ -379,14 +380,15 @@ impl Ledger {
         let name = self.name_of(uuid).unwrap_or_default();
         let new_bal = self
             .storage
-            .deposit_tx(uuid, &w, &name, amount_micros, note)
+            .deposit_tx_cb(uuid, &w, &name, amount_micros, note, |bal| {
+                self.balances.insert(AccountKey::new(uuid, &w), bal);
+                self.top_dirty.store(true, Ordering::Release);
+            })
             .map_err(|e| match e {
                 StorageTxError::Limit => LedgerError::LimitExceeded,
                 StorageTxError::Insufficient => LedgerError::InsufficientFunds,
                 StorageTxError::Db(msg) => LedgerError::Storage(msg),
             })?;
-        self.balances.insert(AccountKey::new(uuid, &w), new_bal);
-        self.top_dirty.store(true, Ordering::Release);
         Ok(new_bal)
     }
 
@@ -408,14 +410,15 @@ impl Ledger {
         }
         let new_bal = self
             .storage
-            .withdraw_tx(uuid, &w, amount_micros, note)
+            .withdraw_tx_cb(uuid, &w, amount_micros, note, |bal| {
+                self.balances.insert(key, bal);
+                self.top_dirty.store(true, Ordering::Release);
+            })
             .map_err(|e| match e {
                 StorageTxError::Insufficient => LedgerError::InsufficientFunds,
                 StorageTxError::Limit => LedgerError::LimitExceeded,
                 StorageTxError::Db(msg) => LedgerError::Storage(msg),
             })?;
-        self.balances.insert(key, new_bal);
-        self.top_dirty.store(true, Ordering::Release);
         Ok(new_bal)
     }
 
@@ -449,15 +452,16 @@ impl Ledger {
         let to_name = self.name_of(to).unwrap_or_default();
         let (from_bal, to_bal) = self
             .storage
-            .transfer_tx(from, to, &w, &to_name, amount_micros, note)
+            .transfer_tx_cb(from, to, &w, &to_name, amount_micros, note, |fb, tb| {
+                self.balances.insert(from_key, fb);
+                self.balances.insert(AccountKey::new(to, &w), tb);
+                self.top_dirty.store(true, Ordering::Release);
+            })
             .map_err(|e| match e {
                 StorageTxError::Insufficient => LedgerError::InsufficientFunds,
                 StorageTxError::Limit => LedgerError::LimitExceeded,
                 StorageTxError::Db(msg) => LedgerError::Storage(msg),
             })?;
-        self.balances.insert(from_key, from_bal);
-        self.balances.insert(AccountKey::new(to, &w), to_bal);
-        self.top_dirty.store(true, Ordering::Release);
         Ok((from_bal, to_bal))
     }
 
@@ -486,25 +490,43 @@ impl Ledger {
             return Ok((f, t, 0));
         }
         let w = self.resolve_world(world);
-        let from_bal = self.withdraw_micros(from, &w, gross_micros, &format!("{note}:gross"))?;
-        let to_bal = match self.deposit_micros(to, &w, net_micros, &format!("{note}:net")) {
-            Ok(bal) => bal,
-            Err(err) => {
-                // Roll back sender's full withdrawal cleanly.
-                let _ = self.deposit_micros(from, &w, gross_micros, &format!("{note}:rollback"));
-                return Err(err);
-            }
-        };
-        let sink = tax_cfg.sink_account.trim();
-        if !sink.is_empty() {
-            let sink_uuid = self.find_uuid_by_name(sink);
-            if let Some(su) = sink_uuid
-                && su.to_u128() != from.to_u128()
-            {
-                let _ = self.create_account(su, sink, &w);
-                let _ = self.deposit_micros(su, &w, fee_micros, &format!("{note}:tax"));
-            }
+        let from_key = AccountKey::new(from, &w);
+        if !self.balances.contains_key(&from_key) {
+            return Err(LedgerError::NoAccount);
         }
+        let to_name = self.name_of(to).unwrap_or_default();
+        let sink = tax_cfg.sink_account.trim();
+        let (from_bal, to_bal, _) = self
+            .storage
+            .transfer_with_tax_tx_cb(
+                from,
+                to,
+                &w,
+                &to_name,
+                gross_micros,
+                net_micros,
+                fee_micros,
+                sink,
+                note,
+                |fb, tb, sink_upd| {
+                    self.balances.insert(from_key, fb);
+                    self.balances.insert(AccountKey::new(to, &w), tb);
+                    if let Some((su, sb)) = sink_upd {
+                        self.balances.insert(AccountKey::new(su, &w), sb);
+                        if !sink.is_empty() {
+                            self.names.insert(su.to_u128(), sink.to_owned());
+                            self.name_to_uuid
+                                .insert(sink.to_ascii_lowercase(), su.to_u128());
+                        }
+                    }
+                    self.top_dirty.store(true, Ordering::Release);
+                },
+            )
+            .map_err(|e| match e {
+                StorageTxError::Insufficient => LedgerError::InsufficientFunds,
+                StorageTxError::Limit => LedgerError::LimitExceeded,
+                StorageTxError::Db(msg) => LedgerError::Storage(msg),
+            })?;
         Ok((from_bal, to_bal, fee_micros))
     }
 

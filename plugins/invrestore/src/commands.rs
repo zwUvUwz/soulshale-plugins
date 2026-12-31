@@ -114,14 +114,22 @@ fn build_root_command(name: &str) -> Cmd {
                 .requires("axinventoryrestore.reload")
                 .executes(|plugin, _ctx, inv| handle_reload(plugin, inv)),
         )
-        .then(Cmd::literal("status").executes(|plugin, _ctx, inv| handle_status(plugin, inv)))
-        .then(Cmd::literal("version").executes(|_plugin, _ctx, inv| {
-            inv.reply(&Text::plain(format!(
-                "InvRestore v{} (native Rust Soulshale plugin)",
-                env!("CARGO_PKG_VERSION")
-            )))?;
-            Ok(1)
-        }))
+        .then(
+            Cmd::literal("status")
+                .requires("axinventoryrestore.view")
+                .executes(|plugin, _ctx, inv| handle_status(plugin, inv)),
+        )
+        .then(
+            Cmd::literal("version")
+                .requires("axinventoryrestore.view")
+                .executes(|_plugin, _ctx, inv| {
+                    inv.reply(&Text::plain(format!(
+                        "InvRestore v{} (native Rust Soulshale plugin)",
+                        env!("CARGO_PKG_VERSION")
+                    )))?;
+                    Ok(1)
+                }),
+        )
 }
 
 fn handle_view(
@@ -246,7 +254,7 @@ fn handle_save_all(plugin: &InvRestore, ctx: &Ctx<'_>, inv: &Invocation<'_>) -> 
     Ok(saved as i32)
 }
 
-fn handle_restore(plugin: &InvRestore, ctx: &Ctx<'_>, inv: &Invocation<'_>) -> Result<i32> {
+fn handle_restore(plugin: &InvRestore, _ctx: &Ctx<'_>, inv: &Invocation<'_>) -> Result<i32> {
     let Some(id) = inv.int("id") else {
         inv.reply(&Text::plain("Missing <id> argument."))?;
         return Ok(0);
@@ -270,18 +278,45 @@ fn handle_restore(plugin: &InvRestore, ctx: &Ctx<'_>, inv: &Invocation<'_>) -> R
         return Ok(0);
     };
 
-    if restore_to_player(ctx, target_id, &snap, true) {
+    let reply_player = match inv.sender() {
+        soulshale_plugin::Sender::Player(u) => Some(u),
+        _ => None,
+    };
+    let storage = std::sync::Arc::clone(plugin.storage());
+    let cfg = plugin.runtime().config.clone();
+    let player_name_copy = snap.player_name.clone();
+    if scheduler::run_on(Owner::of_entity(target_id), 0, move |tctx| {
+        let _ = capture_and_store(tctx, &storage, &cfg, target_id, "MANUAL");
+        let ok = restore_to_player(tctx, target_id, &snap, true);
+        let msg = if ok {
+            format!(
+                "Restored backup #{id} for {} ({} items, level {}; safety snapshot saved).",
+                snap.player_name,
+                snap.item_count(),
+                snap.level
+            )
+        } else {
+            format!(
+                "Could not restore backup #{id}: player '{}' must be online.",
+                snap.player_name
+            )
+        };
+        if let Some(rp) = reply_player {
+            let _ = Player::new(rp).send(Text::plain(msg));
+        } else {
+            soulshale_plugin::info!("invrestore: {msg}");
+        }
+        Ok(())
+    })
+    .is_ok()
+    {
         inv.reply(&Text::plain(format!(
-            "Restored backup #{id} for {} ({} items, level {}).",
-            snap.player_name,
-            snap.item_count(),
-            snap.level
+            "Queued restore of backup #{id} for {player_name_copy}."
         )))?;
         Ok(1)
     } else {
         inv.reply(&Text::plain(format!(
-            "Could not restore backup #{id}: player '{}' must be online in the current world owner.",
-            snap.player_name
+            "Could not schedule restore for '{player_name_copy}'."
         )))?;
         Ok(0)
     }

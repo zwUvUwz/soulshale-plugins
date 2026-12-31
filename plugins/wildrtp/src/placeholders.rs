@@ -58,23 +58,34 @@ impl PlaceholderEnv for LivePlaceholderEnv {
     }
 }
 
-/// Registers `%betterrtp_*%` placeholders with Soulshale's service registry.
+/// Canonical and legacy placeholder namespaces registered by `wildrtp`.
+pub const NAMESPACES: [&str; 2] = ["wildrtp", "betterrtp"];
+
+/// Registers `%wildrtp_*%` (canonical) and `%betterrtp_*%` (legacy alias) placeholders.
 pub fn register(
     runtime: Arc<RwLock<Arc<RuntimeSnapshot>>>,
     storage: Arc<RtpStorage>,
     active: Arc<ActiveRtpManager>,
 ) -> Result<()> {
-    let env = LivePlaceholderEnv { active };
-    services::register_placeholders("betterrtp", ServicePriority::Normal, move |player, params| {
-        let uuid = player.map(|raw: AbiUuid| Uuid::from_bytes(uuid_to_bytes(raw)));
-        let rt = runtime.read().clone();
-        resolve_placeholder(&rt, &storage, &env, uuid, params, now_epoch_ms())
-    })
+    let env = Arc::new(LivePlaceholderEnv { active });
+    for ns in NAMESPACES {
+        let rt_h = Arc::clone(&runtime);
+        let st_h = Arc::clone(&storage);
+        let env_h = Arc::clone(&env);
+        services::register_placeholders(ns, ServicePriority::Normal, move |player, params| {
+            let uuid = player.map(|raw: AbiUuid| Uuid::from_bytes(uuid_to_bytes(raw)));
+            let rt = rt_h.read().clone();
+            resolve_placeholder(&rt, &st_h, env_h.as_ref(), uuid, params, now_epoch_ms())
+        })?;
+    }
+    Ok(())
 }
 
-/// Unregisters the `betterrtp` placeholder namespace.
+/// Unregisters all placeholder namespaces owned by `wildrtp`.
 pub fn unregister() {
-    let _ = services::unregister_placeholders("betterrtp");
+    for ns in NAMESPACES {
+        let _ = services::unregister_placeholders(ns);
+    }
 }
 
 /// Resolves a single `betterrtp` placeholder parameter (the text after `betterrtp_`).

@@ -1228,6 +1228,12 @@ fn cmd_move(
 
     let rt = plugin.runtime();
     let bypass = has_admin_bypass(inv);
+    let est_edits = (cuboid.volume() as usize).saturating_mul(2);
+    if let Err(e) = check_block_limit(&rt.config, est_edits, bypass) {
+        let err_s = e.to_string();
+        reply(inv, &plugin.i18n.get("errors.generic", &[("err", &err_s)]))?;
+        return Ok(0);
+    }
     if let Err(e) = check_disallowed_blocks(&rt.config, &leave_pat.explicit_blocks(), bypass) {
         let err_s = e.to_string();
         reply(inv, &plugin.i18n.get("errors.generic", &[("err", &err_s)]))?;

@@ -68,10 +68,34 @@ pub fn build_tree(
     let mut root = Cmd::literal(label).executes(|plugin, _ctx, inv| {
         let redirect = plugin.runtime().config.base_command_redirect.to_ascii_lowercase();
         match redirect.as_str() {
-            "help" => cmd_help(plugin, inv),
-            "lead" => cmd_lead(plugin, inv, 1),
-            "version" => cmd_version(plugin, inv),
-            _ => cmd_me(plugin, inv),
+            "help" => {
+                if !sender_has_perm(inv, PERM_HELP) {
+                    reply_locale(inv, &plugin.runtime().locale, "no-permission", &[])?;
+                    return Ok(0);
+                }
+                cmd_help(plugin, inv)
+            }
+            "lead" => {
+                if !sender_has_perm(inv, PERM_LEAD) {
+                    reply_locale(inv, &plugin.runtime().locale, "no-permission", &[])?;
+                    return Ok(0);
+                }
+                cmd_lead(plugin, inv, 1)
+            }
+            "version" => {
+                if !sender_has_perm(inv, PERM_VERSION) {
+                    reply_locale(inv, &plugin.runtime().locale, "no-permission", &[])?;
+                    return Ok(0);
+                }
+                cmd_version(plugin, inv)
+            }
+            _ => {
+                if !sender_has_perm(inv, PERM_ME) {
+                    reply_locale(inv, &plugin.runtime().locale, "no-permission", &[])?;
+                    return Ok(0);
+                }
+                cmd_me(plugin, inv)
+            }
         }
     });
 
@@ -497,6 +521,10 @@ fn cmd_giveall(
     if include_offline {
         if let Ok(all) = plugin.storage().all_accounts() {
             for (uuid, name, _) in all {
+                // Exclude synthetic non-player/bank accounts from `giveall *`.
+                if crate::storage::is_non_player_account(uuid) {
+                    continue;
+                }
                 targets.push((uuid, name));
             }
         }
@@ -1047,6 +1075,14 @@ fn parse_non_negative_amount(raw: &str) -> Option<i64> {
 
 fn std_uuid(raw: soulshale_plugin::abi::Uuid) -> StdUuid {
     StdUuid::from_bytes(uuid_to_bytes(raw))
+}
+
+fn sender_has_perm(inv: &Invocation<'_>, perm: &str) -> bool {
+    match inv.sender() {
+        Sender::Player(u) => soulshale_plugin::raw::commands::has_permission(u, perm).unwrap_or(false),
+        Sender::Console => true,
+        _ => false,
+    }
 }
 
 fn sender_uuid(inv: &Invocation<'_>) -> Option<StdUuid> {

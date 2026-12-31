@@ -12,7 +12,7 @@
 
 ### Overview
 
-`soulshale-plugins` is an open-source workspace of **55** native Rust plugins and **2** shared crates targeting **[Soulshale](https://github.com/hthoene/soulshale) `v0.1.0-beta.39+mc26.4.1`**. Every plugin compiles directly to a native shared library (`.dll` / `.so` / `.dylib`) loaded by Soulshale's versioned C ABI (`soulshale-abi`, ABI 1.3), with **zero JVM overhead**.
+`soulshale-plugins` is an open-source workspace of **55** native Rust plugins and **2** shared crates targeting **[Soulshale](https://github.com/hthoene/soulshale) `v0.1.0-beta.44+mc26.4.1`**. Every plugin compiles directly to a native shared library (`.dll` / `.so` / `.dylib`) loaded by Soulshale's versioned C ABI (`soulshale-abi`, ABI 1.3), with **zero JVM overhead**.
 
 Key highlights:
 - **Zero-JVM Architecture:** All gameplay logic, YAML/SQLite storage, chest GUIs, web editors (`permcore`), interactive web maps (`bluemap`), Discord bridge (`discordsrv`), and Rhai scripting (`scriptcore`) run in native Rust.
@@ -22,10 +22,10 @@ Key highlights:
 
 ### Companion Engine Fork (`zwUvUwz/soulshale`)
 
-This workspace pins SDK dependencies directly to upstream tag `hthoene/soulshale` `v0.1.0-beta.39+mc26.4.1`.
+This workspace pins SDK dependencies directly to upstream tag `hthoene/soulshale` `v0.1.0-beta.44+mc26.4.1` (Rust SDK `2.3.0`, C ABI 1.x).
 
 For servers generating heavy terrain, we also publish a public performance fork of Soulshale:
-- **Repo & Branch:** [`zwUvUwz/soulshale`](https://github.com/zwUvUwz/soulshale) (`fork/worldgen-opt`, HEAD `d79ca85a178f3a3a59b37317fe8e6678b5ae3e15`)
+- **Repo & Branch:** [`zwUvUwz/soulshale`](https://github.com/zwUvUwz/soulshale) (`fork/worldgen-opt`, HEAD `2c2d25bc509d1d90b74122f928cb0ddf172d1aba` based on `beta.41`)
 - **Verified Worldgen Benchmarks (bit-exact vs upstream `v0.1.0-beta.39+mc26.4.1`):**
   - **`-41.8%`** `terrain_noise_surface` CPU time
   - **`+11–22%`** multithreaded (16 threads) median chunk generation throughput
@@ -33,8 +33,8 @@ For servers generating heavy terrain, we also publish a public performance fork 
 
 ### Requirements
 
-- **Rust toolchain** supporting `edition = "2024"` / `rust-version = "1.99"` (as required by upstream Soulshale `v0.1.0-beta.39+mc26.4.1`)
-- **Soulshale server** `v0.1.0-beta.39+mc26.4.1` (ABI 1.3) — upstream [`hthoene/soulshale`](https://github.com/hthoene/soulshale) or optimized fork [`zwUvUwz/soulshale`](https://github.com/zwUvUwz/soulshale)
+- **Rust toolchain** supporting `edition = "2024"` / `rust-version = "1.99"` (as required by upstream Soulshale `v0.1.0-beta.44+mc26.4.1`)
+- **Soulshale server** `v0.1.0-beta.44+mc26.4.1` (ABI 1.3) — upstream [`hthoene/soulshale`](https://github.com/hthoene/soulshale) or optimized fork [`zwUvUwz/soulshale`](https://github.com/zwUvUwz/soulshale)
 - **Git** (Cargo fetches `soulshale-abi`, `soulshale-keys`, and `soulshale-plugin` from GitHub automatically)
 
 ### Build & Install
@@ -81,13 +81,13 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the workspace layout and C-
 
 ### Giới thiệu
 
-`soulshale-plugins` là workspace mã nguồn mở gồm **55** plugin Rust native và **2** crate dùng chung dành cho máy chủ **[Soulshale](https://github.com/hthoene/soulshale) `v0.1.0-beta.39+mc26.4.1`**. Mỗi plugin biên dịch trực tiếp thành thư viện động native (`.dll` / `.so` / `.dylib`) nạp qua C ABI 1.3 (`soulshale-abi`), **không cần JVM**.
+`soulshale-plugins` là workspace mã nguồn mở gồm **55** plugin Rust native và **2** crate dùng chung dành cho máy chủ **[Soulshale](https://github.com/hthoene/soulshale) `v0.1.0-beta.44+mc26.4.1`**. Mỗi plugin biên dịch trực tiếp thành thư viện động native (`.dll` / `.so` / `.dylib`) nạp qua C ABI 1.3 (`soulshale-abi`), **không cần JVM**.
 
 Điểm nổi bật:
 - **Thuần Rust — 0 JVM:** Từ kinh tế, phân quyền kèm web editor (`permcore`), bản đồ web (`bluemap`), cầu nối Discord (`discordsrv`), hệ thống kỹ năng RPG (`rpgskills`, `mcmmo-stats`), đến engine script Rhai hot-reload (`scriptcore`) đều chạy native Rust.
 - **Kết nối liên plugin qua C-ABI:** Các service versioned `#[repr(C)]` qua `crates/abi-support` giúp tách rời phụ thuộc và an toàn bộ nhớ.
 - **Đa ngôn ngữ (i18n):** 25/55 plugin đã tích hợp sẵn `lang/en.yml` + `lang/vi.yml` dùng `abi_support::i18n::I18n` (hot-reload không cần build lại). Xem [docs/PLUGIN_I18N_GUIDE.md](docs/PLUGIN_I18N_GUIDE.md).
-- **Engine Fork đồng hành:** [`zwUvUwz/soulshale`](https://github.com/zwUvUwz/soulshale) nhánh `fork/worldgen-opt` (HEAD `d79ca85a178f3a3a59b37317fe8e6678b5ae3e15`) tối ưu bit-exact `soulshale-worldgen`: **`-41.8%`** `terrain_noise_surface`, **`+11–22%`** tốc độ trung vị đa luồng 16 thread, **`~19.2×`** nhanh hơn Vanilla Java 26.4.1.
+- **Engine Fork đồng hành:** [`zwUvUwz/soulshale`](https://github.com/zwUvUwz/soulshale) nhánh `fork/worldgen-opt` (HEAD `2c2d25bc509d1d90b74122f928cb0ddf172d1aba` trên nền `beta.41`) tối ưu bit-exact `soulshale-worldgen`: **`-41.8%`** `terrain_noise_surface`, **`+11–22%`** tốc độ trung vị đa luồng 16 thread, **`~19.2×`** nhanh hơn Vanilla Java 26.4.1.
 
 ### Cài đặt & Build
 
@@ -150,7 +150,7 @@ Hoặc dùng script đi kèm (`scripts/build_all.ps1` trên Windows, `scripts/bu
 | 40 | `shopgui` | Dynamic-pricing shop GUI, stock & sell limits / Cửa hàng GUI giá động & giới hạn | `/shop`, `/market`, `/sellgui`, `/sellall`, `/sg` | — |
 | 41 | `shulkerview` | Open shulker boxes from hand with anti-dupe guards / Mở Shulker trên tay chống dupe | `/sv`, `/shulkerview`, `/shulker` | — |
 | 42 | `sitpose` | Sit, lay, bellyflop, spin & crawl / Ngồi, nằm, bò, xoay người | `/sit`, `/lay`, `/bellyflop`, `/spin`, `/crawl` | — |
-| 43 | `skinbridge` | Skin fetching, caching & application / Tải, cache và áp dụng skin | `/skin` | — |
+| 43 | `skinbridge` | Skin fetching, caching, `/skins` GUI & `/skull` / Tải, cache, GUI `/skins` & `/skull` | `/skin`, `/skins`, `/skull`, `/skinbridge` | — |
 | 44 | `statboard` | Player statistics, detail views, GUI & leaderboards / Thống kê người chơi & BXH | `/stb`, `/statboard`, `/stats` | EN+VI |
 | 45 | `stealthfilter` | Asymmetric player stealth & packet filtering (`stealthfilter.v1`) / Ẩn người chơi bất đối xứng | `/hide`, `/show`, `/blind`, `/unblind`, `/hidelist` | EN+VI |
 | 46 | `stopdroproll` | Extinguish fire by sneaking/rolling / Dập lửa khi đang cháy bằng ngồi/lăn | `/sdr`, `/stopdroproll` | EN+VI |

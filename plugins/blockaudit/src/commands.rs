@@ -663,7 +663,8 @@ fn handle_undo(plugin: &BlockAudit, inv: &Invocation<'_>) -> Result<i32> {
     };
 
     let inv_mode = prev.mode.inverse();
-    let mut entries = prev.entries;
+    let mut entries = std::sync::Arc::try_unwrap(prev.entries)
+        .unwrap_or_else(|arc| (*arc).clone());
     // Reverse order when inverting rollback <-> restore.
     entries.reverse();
     let blocks_per_tick = plugin.runtime().plugin_cfg.blocks_per_tick;
@@ -914,7 +915,11 @@ fn handle_teleport(plugin: &BlockAudit, inv: &Invocation<'_>, args: &[&str]) -> 
         yaw: 0.0,
         pitch: 0.0,
     };
-    let _ = Player::new(raw).move_to(&loc);
+    if let Err(e) = Player::new(raw).move_to(&loc) {
+        let err_s = e.to_string();
+        reply_legacy(inv, &plugin.i18n().get("errors.generic", &[("err", &err_s)]))?;
+        return Ok(0);
+    }
     let xs = format!("{x:.1}");
     let ys = format!("{y:.1}");
     let zs = format!("{z:.1}");

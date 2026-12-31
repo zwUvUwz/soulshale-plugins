@@ -52,6 +52,7 @@ impl ConcurrentPlugin for ChunkForge {
     }
 
     fn disable(&self, _ctx: &Ctx<'_>) -> Result<()> {
+        let _ = soulshale_plugin::services::unregister_placeholders("chunkforge");
         self.state.stop_worker();
         soulshale_plugin::info!("[ChunkForge] disabled cleanly (checkpoints persisted)");
         Ok(())

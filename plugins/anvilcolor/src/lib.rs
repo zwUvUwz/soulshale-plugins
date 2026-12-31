@@ -280,6 +280,10 @@ fn register_events(load: &mut Load<AnvilColor, soulshale_plugin::Concurrent>) ->
                         formatted.codes_used
                     );
                 }
+            } else {
+                soulshale_plugin::debug!(
+                    "{PLUGIN_ID}: failed to apply formatted custom_name component for '{raw_name}'"
+                );
             }
             Ok(())
         })?;
@@ -313,7 +317,7 @@ mod tests {
 
     #[test]
     fn parse_real_lab_anvilcolors_config_readonly() {
-        let lab_dir = Path::new(r"test_fixtures/plugins/AnvilColors");
+        let lab_dir = Path::new(r"d:\MC\MC_Soulshale_Test\run\plugins\AnvilColors");
         if !lab_dir.join("config.yml").is_file() {
             return;
         }
@@ -403,5 +407,17 @@ mod tests {
         assert_eq!(compute_extra_cost(5, true, 3), 15);
         assert_eq!(compute_extra_cost(0, true, 3), 0);
         assert_eq!(compute_extra_cost(5, true, 0), 0);
+    }
+
+    #[test]
+    fn closing_tag_mismatch_and_length_cap() {
+        let res = format_anvil_name("<red><bold>Hi</red>Still</bold>", ItalicsMode::Remove, false, &AllowAll);
+        let json = res.component.to_json();
+        assert!(json.contains("Hi"), "json={json}");
+        assert!(json.contains("Still"), "json={json}");
+
+        let long_input = format!("<red>{}</red>", "a".repeat(2000));
+        let capped = format_anvil_name(&long_input, ItalicsMode::Remove, false, &AllowAll);
+        assert!(capped.component.to_json().len() < 1000);
     }
 }

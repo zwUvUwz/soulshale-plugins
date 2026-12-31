@@ -10,7 +10,10 @@ use soulshale_plugin::prelude::*;
 use soulshale_plugin::{Concurrent, Invocation, ItemStack, Load, Menu, Player, raw};
 
 use crate::AdminSuite;
-use crate::commands::{has_perm, register_alias, reply_msg, require_player, resolve_online_player};
+use crate::commands::{
+    has_perm, register_alias, register_alias_with_suggest, reply_msg, require_player,
+    resolve_online_player,
+};
 use crate::model::{format_duration_ms, format_uuid, now_ms};
 
 /// Registers all player admin commands.
@@ -20,7 +23,18 @@ pub fn register(load: &mut Load<AdminSuite, Concurrent>) -> Result<()> {
     register_alias(load, "heal", cmd_heal);
     register_alias(load, "feed", cmd_feed);
     register_alias(load, "speed", cmd_speed);
-    register_alias(load, "gm", cmd_gamemode);
+    register_alias_with_suggest(load, "gm", cmd_gamemode, |_p, _c, _req| {
+        Ok(vec![
+            "0".into(),
+            "1".into(),
+            "2".into(),
+            "3".into(),
+            "survival".into(),
+            "creative".into(),
+            "adventure".into(),
+            "spectator".into(),
+        ])
+    });
     register_alias(load, "gamemode", cmd_gamemode);
     register_alias(load, "nick", cmd_nick);
     register_alias(load, "invsee", cmd_invsee);
@@ -193,6 +207,10 @@ pub fn cmd_speed(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args:
         reply_msg(inv, &tr(plugin, "cmd.speed.invalid", &[]));
         return;
     };
+    if !level.is_finite() {
+        reply_msg(inv, &tr(plugin, "cmd.speed.invalid", &[]));
+        return;
+    }
     let clamped = level.clamp(0.0, 10.0);
     let speed_str = format!("{clamped:.1}");
     let target = if let Some(tname) = parts.next() {
@@ -341,8 +359,17 @@ pub fn cmd_invsee(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, args
             menu = menu.set(idx as u32, ItemStack::from_handle(*h));
         }
     }
+    let st = std::sync::Arc::clone(&plugin.state);
     let _ = scheduler::run_on(Owner::of_entity(viewer), 0, move |pctx| {
-        let _ = pctx.player(viewer).open(&menu);
+        if let Ok(cid) = pctx.player(viewer).open(&menu) {
+            st.admin_menus.open(
+                viewer,
+                cid,
+                "invsee",
+                "minecraft:generic_9x5",
+                crate::state::AdminMenuKind::InvSee,
+            );
+        }
         Ok(())
     });
 }
@@ -364,8 +391,17 @@ pub fn cmd_ender(plugin: &AdminSuite, ctx: &Ctx<'_>, inv: &Invocation<'_>, _args
             menu = menu.set(i, stack);
         }
     }
+    let st = std::sync::Arc::clone(&plugin.state);
     let _ = scheduler::run_on(Owner::of_entity(uuid), 0, move |pctx| {
-        let _ = pctx.player(uuid).open(&menu);
+        if let Ok(cid) = pctx.player(uuid).open(&menu) {
+            st.admin_menus.open(
+                uuid,
+                cid,
+                "ender",
+                "minecraft:generic_9x3",
+                crate::state::AdminMenuKind::EnderChest,
+            );
+        }
         Ok(())
     });
 }

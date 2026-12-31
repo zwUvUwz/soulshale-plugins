@@ -210,10 +210,11 @@ pub fn sanitize_item_text(input: &str, block_check_item: bool) -> SanitizeResult
 
     let mut out = String::with_capacity(input.len());
     let mut chars = input.char_indices().peekable();
+    let mut no_more_pct = false;
+    let mut no_more_brace = false;
     while let Some((idx, ch)) = chars.next() {
-        if (ch == '%' || ch == '{')
-            && let Some(end_delim) = if ch == '%' { Some('%') } else { Some('}') }
-        {
+        if (ch == '%' && !no_more_pct) || (ch == '{' && !no_more_brace) {
+            let end_delim = if ch == '%' { '%' } else { '}' };
             let rest = &input[idx + ch.len_utf8()..];
             if let Some(rel_end) = rest.find(end_delim) {
                 let candidate = &rest[..rel_end];
@@ -233,6 +234,10 @@ pub fn sanitize_item_text(input: &str, block_check_item: bool) -> SanitizeResult
                     }
                     continue;
                 }
+            } else if ch == '%' {
+                no_more_pct = true;
+            } else {
+                no_more_brace = true;
             }
         }
         out.push(ch);
@@ -258,10 +263,24 @@ pub fn sanitize_item_text(input: &str, block_check_item: bool) -> SanitizeResult
 
 fn strip_invisible_and_lower(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
-    for ch in s.chars() {
+    let mut chars = s.chars();
+    while let Some(ch) = chars.next() {
+        if ch == '§' || ch == '&' {
+            // Skip legacy formatting code pair if followed by a valid code character.
+            if let Some(next) = chars.clone().next()
+                && matches!(
+                    next.to_ascii_lowercase(),
+                    '0'..='9' | 'a'..='f' | 'k'..='o' | 'r' | 'x'
+                )
+            {
+                let _ = chars.next();
+                continue;
+            }
+        }
         if matches!(
             ch,
-            '\u{200B}' | '\u{200C}' | '\u{200D}' | '\u{2060}' | '\u{FEFF}' | '\u{00AD}'
+            '\u{200B}' | '\u{200C}' | '\u{200D}' | '\u{200E}' | '\u{200F}'
+                | '\u{202A}'..='\u{202E}' | '\u{2060}' | '\u{FEFF}' | '\u{00AD}'
         ) {
             continue;
         }
@@ -312,6 +331,7 @@ mod tests {
         assert!(contains_blocked_placeholder("%checkitem_mat:diamond%", true));
         assert!(contains_blocked_placeholder("{CheckItem_amount_mat:TNT}", true));
         assert!(contains_blocked_placeholder("%c\u{200B}heckitem_name:foo%", true));
+        assert!(contains_blocked_placeholder("%c&7heckitem_name:foo%", true));
         assert!(!contains_blocked_placeholder("%checkitem_mat:diamond%", false));
 
         let sanitized = sanitize_item_text("Sword %checkitem_mat:diamond% OK", true);

@@ -565,61 +565,84 @@ impl CoinsConfig {
     pub fn validate_and_clamp(&mut self) -> Vec<String> {
         let mut warnings = Vec::new();
 
-        if self.money_amount.from < 0.0 {
-            warnings.push("money-amount.from < 0; clamped to 0".to_owned());
+        if !self.money_amount.from.is_finite() || self.money_amount.from < 0.0 {
+            warnings.push("money-amount.from invalid or < 0; clamped to 0".to_owned());
             self.money_amount.from = 0.0;
         }
-        if self.money_amount.to < self.money_amount.from {
-            warnings.push("money-amount.to < from; swapped range".to_owned());
-            self.money_amount = RangeF64::new(self.money_amount.from, self.money_amount.to);
+        if !self.money_amount.to.is_finite() || self.money_amount.to < self.money_amount.from {
+            warnings.push("money-amount.to invalid or < from; normalized range".to_owned());
+            let hi = if self.money_amount.to.is_finite() {
+                self.money_amount.to
+            } else {
+                self.money_amount.from
+            };
+            self.money_amount = RangeF64::new(self.money_amount.from, hi);
         }
 
-        if !(0.0..=1.0).contains(&self.drop_chance) {
+        if !self.drop_chance.is_finite() || !(0.0..=1.0).contains(&self.drop_chance) {
             warnings.push(format!(
                 "drop-chance {} out of [0, 1]; clamped",
                 self.drop_chance
             ));
-            self.drop_chance = self.drop_chance.clamp(0.0, 1.0);
+            self.drop_chance = if self.drop_chance.is_finite() {
+                self.drop_chance.clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
         }
-        if !(0.0..=1.0).contains(&self.mine_percentage) {
+        if !self.mine_percentage.is_finite() || !(0.0..=1.0).contains(&self.mine_percentage) {
             warnings.push(format!(
                 "mine-percentage {} out of [0, 1]; clamped",
                 self.mine_percentage
             ));
-            self.mine_percentage = self.mine_percentage.clamp(0.0, 1.0);
+            self.mine_percentage = if self.mine_percentage.is_finite() {
+                self.mine_percentage.clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
         }
-        if !(0.0..=1.0).contains(&self.percentage_player_hit) {
+        if !self.percentage_player_hit.is_finite()
+            || !(0.0..=1.0).contains(&self.percentage_player_hit)
+        {
             warnings.push(format!(
                 "percentage-player-hit {} out of [0, 1]; clamped",
                 self.percentage_player_hit
             ));
-            self.percentage_player_hit = self.percentage_player_hit.clamp(0.0, 1.0);
+            self.percentage_player_hit = if self.percentage_player_hit.is_finite() {
+                self.percentage_player_hit.clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
         }
-        if self.enchant_increment < 0.0 {
-            warnings.push("enchant-increment < 0; clamped to 0".to_owned());
+        if !self.enchant_increment.is_finite() || self.enchant_increment < 0.0 {
+            warnings.push("enchant-increment invalid or < 0; clamped to 0".to_owned());
             self.enchant_increment = 0.0;
         }
-        if self.location_limit_hours < 0.0 {
-            warnings.push("location-limit-hours < 0; clamped to 0".to_owned());
+        if !self.location_limit_hours.is_finite() || self.location_limit_hours < 0.0 {
+            warnings.push("location-limit-hours invalid or < 0; clamped to 0".to_owned());
             self.location_limit_hours = 0.0;
         }
-        if self.max_withdraw_amount < 0.0 {
-            warnings.push("max-withdraw-amount < 0; clamped to 0".to_owned());
+        if !self.max_withdraw_amount.is_finite() || self.max_withdraw_amount < 0.0 {
+            warnings.push("max-withdraw-amount invalid or < 0; clamped to 0".to_owned());
             self.max_withdraw_amount = 0.0;
         }
-        if self.money_taken.from < 0.0 {
-            warnings.push("money-taken.from < 0; clamped to 0".to_owned());
+        if !self.money_taken.from.is_finite() || self.money_taken.from < 0.0 {
+            warnings.push("money-taken.from invalid or < 0; clamped to 0".to_owned());
             self.money_taken.from = 0.0;
+        }
+        if !self.money_taken.to.is_finite() || self.money_taken.to < 0.0 {
+            warnings.push("money-taken.to invalid or < 0; reset to from".to_owned());
+            self.money_taken.to = self.money_taken.from;
         }
         if self.take_percentage && self.money_taken.to > 100.0 {
             warnings.push("money-taken.to > 100% with take-percentage=true; clamped".to_owned());
             self.money_taken.to = 100.0;
         }
-        if self.sound_pitch.is_nan() || self.sound_pitch <= 0.0 {
+        if !self.sound_pitch.is_finite() || self.sound_pitch <= 0.0 {
             warnings.push("sound-pitch invalid; reset to 0.30".to_owned());
             self.sound_pitch = 0.30;
         }
-        if self.sound_volume.is_nan() || self.sound_volume < 0.0 {
+        if !self.sound_volume.is_finite() || self.sound_volume < 0.0 {
             warnings.push("sound-volume invalid; reset to 0.50".to_owned());
             self.sound_volume = 0.50;
         }

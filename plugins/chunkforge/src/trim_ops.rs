@@ -194,6 +194,13 @@ pub fn spawn_trim_job(state: Arc<SharedState>, req: TrimRequest) -> Result<(), S
         state.trim_active.store(false, Ordering::SeqCst);
         return Err(format!("Failed to spawn trim thread: {e}"));
     }
+    if let Ok(handle) = spawn_res {
+        state
+            .trim_thread
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .replace(handle);
+    }
     state.sync_keep_awake();
     Ok(())
 }
@@ -236,9 +243,10 @@ fn run_trim_blocking(state: &Arc<SharedState>, req: &TrimRequest) -> Result<Trim
     }
 
     let mut protected: Vec<TrimArea> = Vec::new();
-    let _ = raw::trim::places(world.0, req.protect_radius, req.spawn_radius, &mut |area| {
+    raw::trim::places(world.0, req.protect_radius, req.spawn_radius, &mut |area| {
         protected.push(*area);
-    });
+    })
+    .map_err(|e| format!("Aborting trim: failed to scan spawn/protected places: {e}"))?;
 
     let mut regions = Vec::new();
     raw::trim::regions(world.0, trim_folder::REGION, &mut |r| {
@@ -262,9 +270,10 @@ fn run_trim_blocking(state: &Arc<SharedState>, req: &TrimRequest) -> Result<Trim
         }
 
         let mut region_protected = protected.clone();
-        let _ = raw::trim::poi_places(world.0, rx, rz, req.protect_radius, &mut |area| {
+        raw::trim::poi_places(world.0, rx, rz, req.protect_radius, &mut |area| {
             region_protected.push(*area);
-        });
+        })
+        .map_err(|e| format!("Aborting trim in region ({rx}, {rz}): failed to scan POI protection: {e}"))?;
 
         let mut candidates_pos: Vec<i64> = Vec::new();
         let mut candidates_stamps: Vec<u64> = Vec::new();
@@ -309,6 +318,11 @@ fn run_trim_blocking(state: &Arc<SharedState>, req: &TrimRequest) -> Result<Trim
         }
     }
 
+    if state.shutdown.load(Ordering::Relaxed) {
+        return Err(format!(
+            "Trim interrupted by shutdown after removing {total_removed} chunks ({total_freed} bytes freed); undo run '{run_id}'"
+        ));
+    }
     Ok(TrimSummaryJson {
         world: world_name.clone(),
         run_id,
@@ -354,6 +368,13 @@ pub fn spawn_restore_job(state: Arc<SharedState>, world_name: String, run_id: St
     if let Err(e) = spawn_res {
         state.trim_active.store(false, Ordering::SeqCst);
         return Err(format!("Failed to spawn restore thread: {e}"));
+    }
+    if let Ok(handle) = spawn_res {
+        state
+            .trim_thread
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .replace(handle);
     }
     state.sync_keep_awake();
     Ok(())

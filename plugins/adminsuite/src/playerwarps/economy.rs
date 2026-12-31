@@ -54,7 +54,10 @@ pub fn has_balance(
     currency: &str,
     amount: f64,
 ) -> bool {
-    if amount <= 0.0 || !amount.is_finite() {
+    if !amount.is_finite() || amount < 0.0 {
+        return false;
+    }
+    if amount == 0.0 {
         return true;
     }
     let resolved_name = resolve_currency_name(currencies, currency);
@@ -109,7 +112,10 @@ pub fn withdraw(
     currency: &str,
     amount: f64,
 ) -> ChargeOutcome {
-    if amount <= 0.0 || !amount.is_finite() {
+    if !amount.is_finite() || amount < 0.0 {
+        return ChargeOutcome::InsufficientFunds;
+    }
+    if amount == 0.0 {
         return ChargeOutcome::Ok;
     }
     let resolved_name = resolve_currency_name(currencies, currency);
@@ -199,7 +205,10 @@ pub fn deposit(
     currency: &str,
     amount: f64,
 ) -> ChargeOutcome {
-    if amount <= 0.0 || !amount.is_finite() {
+    if !amount.is_finite() || amount < 0.0 {
+        return ChargeOutcome::InsufficientFunds;
+    }
+    if amount == 0.0 {
         return ChargeOutcome::Ok;
     }
     let resolved_name = resolve_currency_name(currencies, currency);

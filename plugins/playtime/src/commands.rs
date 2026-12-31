@@ -473,6 +473,10 @@ fn handle_reload(state: &Arc<RuntimeState>, inv: &Invocation<'_>) {
 
 fn handle_status(state: &Arc<RuntimeState>, inv: &Invocation<'_>) {
     let b = state.bundle();
+    if !has_perm(inv, "playtime.admin") {
+        let _ = inv.reply(&to_text(&b.messages.render(&b.messages.no_permission, &[])));
+        return;
+    }
     let total_rewards: usize = b.rewards.values().map(|c| c.rewards.len()).sum();
     let msg = format!(
         "{}&fPlayTime v{} &7| Players: &b{} &7| Daily Buckets: &b{} &7| Rewards: &a{} &7| Exclusions: &e{}",

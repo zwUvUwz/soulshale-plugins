@@ -15,7 +15,7 @@ use crate::service::{
 use crate::storage::{BackpackStorage, StoredSlot};
 use crate::text::{normalize_for_legacy, resolve_conditionals, sha1_hex};
 
-const LAB_DIR: &str = "test_fixtures/plugins/BackpackPlus";
+const LAB_DIR: &str = "d:/MC/MC_Soulshale_Test/run/plugins/BackpackPlus";
 
 #[test]
 fn real_lab_config_and_localization_load() {
@@ -35,7 +35,7 @@ fn real_lab_config_and_localization_load() {
         "expected tier 1 size >= 9, got {}",
         bundle.tiers[&1].size
     );
-    assert_eq!(bundle.tiers[&1].chest_page_size(), bundle.tiers[&1].size.min(54).max(9));
+    assert_eq!(bundle.tiers[&1].chest_page_size(), bundle.tiers[&1].size.clamp(9, 54));
     assert!(bundle.tiers[&2].size >= 9);
     assert!(bundle.tiers[&3].size >= 9);
     assert!(
@@ -70,9 +70,9 @@ fn real_lab_sqlite_db_preserves_21_players_read_only() {
     assert!(tables.contains(&"players".to_owned()));
     assert!(storage.player_count() >= 1, "expected >= 1 player row in lab db");
     let sample = storage
-        .find_player_by_name("Alex")
-        .expect("query Alex")
-        .expect("Alex must exist");
+        .find_player_by_name("FDxMinh")
+        .expect("query FDxMinh")
+        .expect("FDxMinh must exist");
     assert_eq!(sample.player_uuid, "b8fd5549-25aa-30ba-819e-18fbd71b3b72");
 }
 

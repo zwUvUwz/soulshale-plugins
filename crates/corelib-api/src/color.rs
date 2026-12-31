@@ -505,6 +505,7 @@ fn parse_spans(input: &str, opts: &ColorOptions) -> Vec<Span> {
     let mut style = Style::default();
     let mut pos = 0usize;
     let bytes = expanded.as_bytes();
+    let mut no_more_close_brace = false;
 
     // Active gradient segment buffer: when we hit GradStart(c), collect segments until GradEnd(c).
     let mut grad_stops: Vec<(Rgb, Vec<Span>)> = Vec::new();
@@ -545,8 +546,15 @@ fn parse_spans(input: &str, opts: &ColorOptions) -> Vec<Span> {
         let rest = &expanded[pos..];
 
         // 1. Brace token: {#rrggbb}, {#red}, {#c1>}, {#c2<>}, {#c3<}
-        if rest.starts_with('{')
-            && let Some(close) = rest.find('}')
+        if !no_more_close_brace
+            && rest.starts_with('{')
+            && let Some(close) = match rest.find('}') {
+                Some(idx) => Some(idx),
+                None => {
+                    no_more_close_brace = true;
+                    None
+                }
+            }
             && close > 1
             && let Some(tok) = parse_brace_token(&rest[1..close])
         {
@@ -782,7 +790,13 @@ pub fn to_legacy_section(input: &str, opts: &ColorOptions) -> String {
         } else {
             sp.style.push_decorations_section(&mut out);
         }
-        out.push_str(&sp.text);
+        for ch in sp.text.chars() {
+            if ch == '<' {
+                out.push_str("\\<");
+            } else {
+                out.push(ch);
+            }
+        }
     }
     out
 }
@@ -836,7 +850,13 @@ pub fn to_minimessage(input: &str, opts: &ColorOptions) -> String {
             }
             prev = sp.style;
         }
-        out.push_str(&sp.text);
+        for ch in sp.text.chars() {
+            if ch == '<' {
+                out.push_str("\\<");
+            } else {
+                out.push(ch);
+            }
+        }
     }
     out
 }
@@ -963,13 +983,17 @@ fn parse_raw_tag_parts(input: &str, opts: &ColorOptions) -> Vec<serde_json::Valu
         }
 
         if let Some(url) = extract_tag(segment, "<URL>", "</URL>") {
-            obj.insert(
-                "click_event".to_owned(),
-                serde_json::json!({
-                    "action": "open_url",
-                    "url": url,
-                }),
-            );
+            let trimmed_url = url.trim();
+            let lower_url = trimmed_url.to_ascii_lowercase();
+            if lower_url.starts_with("https://") || lower_url.starts_with("http://") {
+                obj.insert(
+                    "click_event".to_owned(),
+                    serde_json::json!({
+                        "action": "open_url",
+                        "url": trimmed_url,
+                    }),
+                );
+            }
         } else if let Some(cmd) = extract_tag(segment, "<C>", "</C>") {
             obj.insert(
                 "click_event".to_owned(),
@@ -1038,8 +1062,9 @@ pub fn strip_color(input: &str) -> String {
 
     // Strip any MiniMessage-style `<tag>` remnants (but keep escaped `\<` or non-tag text).
     let mut chars = joined.char_indices().peekable();
+    let mut no_more_gt = false;
     while let Some((i, ch)) = chars.next() {
-        if ch == '<' {
+        if ch == '<' && !no_more_gt {
             let rest = &joined[i + 1..];
             if let Some(close) = rest.find('>') {
                 let inner = &rest[..close];
@@ -1054,6 +1079,8 @@ pub fn strip_color(input: &str) -> String {
                     }
                     continue;
                 }
+            } else {
+                no_more_gt = true;
             }
         }
         out.push(ch);

@@ -379,8 +379,10 @@ impl GlowEngine {
         } else {
             leave_glowfx_team_if_member(player_name);
         }
-        if !cfg.persistent_mode {
-            let _ = self.store.delete(player);
+        if !cfg.persistent_mode
+            && let Err(err) = self.store.delete(player)
+        {
+            soulshale_plugin::warn!("glowfx: failed to delete glow state for {player_name}: {err}");
         }
     }
 
@@ -405,7 +407,9 @@ impl GlowEngine {
                 .get(&player.to_u128())
                 .is_some_and(|s| s.mode.is_active());
             if !was_active {
-                let _ = self.store.delete(player);
+                if let Err(err) = self.store.delete(player) {
+                    soulshale_plugin::warn!("glowfx: failed to delete glow state for {player_name}: {err}");
+                }
                 return SetGlowOutcome::NotGlowing;
             }
             if let Some(mut st) = self.states.get_mut(&player.to_u128()) {
@@ -413,7 +417,9 @@ impl GlowEngine {
                 st.speed = SpeedModifier::Normal;
                 st.flash_visible = false;
             }
-            let _ = self.store.delete(player);
+            if let Err(err) = self.store.delete(player) {
+                soulshale_plugin::warn!("glowfx: failed to delete glow state for {player_name}: {err}");
+            }
             return SetGlowOutcome::Disabled;
         }
 
@@ -449,8 +455,10 @@ impl GlowEngine {
                 previous_team: prev_team,
             },
         );
-        if cfg.persistent_mode {
-            let _ = self.store.set(player, requested, speed);
+        if cfg.persistent_mode
+            && let Err(err) = self.store.set(player, requested, speed)
+        {
+            soulshale_plugin::warn!("glowfx: failed to persist glow state for {player_name}: {err}");
         }
         SetGlowOutcome::Updated(requested)
     }
@@ -622,6 +630,10 @@ impl GlowEngine {
     /// deltas natively via Soulshale scoreboard teams and `EntityMut::set_glowing`.
     pub fn on_server_tick(&self) {
         let tick = self.tick_counter.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
+        // Fast-path exit when no players exist so idle servers avoid config clones & map scans.
+        if self.states.is_empty() {
+            return;
+        }
         let updates = self.advance_tick(tick);
         for upd in updates {
             if let Some(color) = upd.new_color {
@@ -786,7 +798,12 @@ fn restore_team_for_player(player_name: &str, backup: Option<&PreviousTeamBackup
     }
     if let Some(prev) = backup {
         if prev.patched_in_place {
-            let _ = Team::of(&prev.team_name).set_color(prev.original_color);
+            let team = Team::of(&prev.team_name);
+            // Guard against corrupting a team if other players joined it after we patched it.
+            let still_exclusive = team.members().ok().is_some_and(|m| m.len() <= 1);
+            if still_exclusive {
+                let _ = team.set_color(prev.original_color);
+            }
             return;
         }
         leave_glowfx_team_if_member(player_name);

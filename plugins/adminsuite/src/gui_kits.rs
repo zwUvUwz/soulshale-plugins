@@ -425,11 +425,16 @@ pub fn claim_kit_for_player(
             );
         }
     }
-    if kit.money_cost > 0.0
-        && let Ok(outcome) = Economy::withdraw(uuid, "", kit.money_cost)
-        && !outcome.is_done()
-    {
-        return format!("&cInsufficient funds (need &6{:.2}&c).", kit.money_cost);
+    if kit.money_cost > 0.0 {
+        if !kit.money_cost.is_finite() {
+            return "&cInvalid kit cost configured.".to_owned();
+        }
+        match Economy::withdraw(uuid, "", kit.money_cost) {
+            Ok(outcome) if outcome.is_done() => {}
+            _ => {
+                return format!("&cInsufficient funds or economy unavailable (need &6{:.2}&c).", kit.money_cost);
+            }
+        }
     }
     if kit.exp_cost > 0 {
         let cur_lvl = pm.xp_level().unwrap_or(0);

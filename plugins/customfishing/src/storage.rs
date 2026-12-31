@@ -79,14 +79,19 @@ impl FishStorage {
             .unwrap_or(0.0);
         let is_record = size_cm > prev_best;
         let next_best = prev_best.max(size_cm);
-        let _ = guard.execute(
+        if let Err(err) = guard.execute(
             "INSERT INTO fish_journal (player_uuid, species_id, catch_count, best_size)
              VALUES (?1, ?2, 1, ?3)
              ON CONFLICT(player_uuid, species_id) DO UPDATE SET
                catch_count = catch_count + 1,
                best_size = MAX(best_size, ?3)",
             params![key, species_id, next_best],
-        );
+        ) {
+            soulshale_plugin::warn!(
+                "customfishing: failed to record catch {species_id} for {key}: {err}"
+            );
+            return false;
+        }
         is_record
     }
 

@@ -12,20 +12,28 @@ use soulshale_plugin::services::{self, ServicePriority};
 
 use crate::config::ShopBundle;
 
-/// Registered placeholder namespace.
-pub const NAMESPACE: &str = "esgui";
+/// Canonical registered placeholder namespace.
+pub const NAMESPACE: &str = "shopgui";
+/// All placeholder namespaces (`shopgui` canonical + `esgui` legacy alias).
+pub const NAMESPACES: [&str; 2] = ["shopgui", "esgui"];
 
-/// Registers `%esgui_*%` placeholders.
+/// Registers `%shopgui_*%` and `%esgui_*%` placeholders.
 pub fn register(bundle: Arc<RwLock<Arc<ShopBundle>>>) -> Result<()> {
-    services::register_placeholders(NAMESPACE, ServicePriority::Highest, move |_player, params| {
-        let snap = Arc::clone(&bundle.read());
-        resolve_placeholder(&snap, params)
-    })
+    for ns in NAMESPACES {
+        let b = Arc::clone(&bundle);
+        services::register_placeholders(ns, ServicePriority::Highest, move |_player, params| {
+            let snap = Arc::clone(&b.read());
+            resolve_placeholder(&snap, params)
+        })?;
+    }
+    Ok(())
 }
 
-/// Unregisters `%esgui_*%` placeholders cleanly on disable.
+/// Unregisters all `shopgui` placeholder namespaces cleanly on disable.
 pub fn unregister() {
-    let _ = services::unregister_placeholders(NAMESPACE);
+    for ns in NAMESPACES {
+        let _ = services::unregister_placeholders(ns);
+    }
 }
 
 /// Pure placeholder resolution helper for unit testing.

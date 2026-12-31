@@ -1,7 +1,15 @@
 //! Recursive `songs/**/*.nbs` scanner and lightweight Note Block Studio header parser.
 
-use std::fs;
+use std::fs::{self, File};
+use std::io::Read;
 use std::path::{Path, PathBuf};
+
+/// Maximum bytes read from a single `.nbs` file header during scanning.
+const MAX_HEADER_BYTES: u64 = 128 * 1024;
+/// Maximum byte length allowed for any single header string field.
+const MAX_HEADER_STRING_BYTES: usize = 64 * 1024;
+/// Maximum directory recursion depth when scanning `songs/`.
+const MAX_SCAN_DEPTH: usize = 8;
 
 /// Metadata for a discovered `.nbs` song file.
 #[derive(Clone, Debug, PartialEq)]
@@ -50,8 +58,11 @@ pub fn scan_songs(songs_dir: &Path) -> Vec<SongEntry> {
     if !songs_dir.is_dir() {
         return Vec::new();
     }
+    let Ok(canon_root) = fs::canonicalize(songs_dir) else {
+        return Vec::new();
+    };
     let mut paths = Vec::new();
-    collect_nbs_files(songs_dir, &mut paths);
+    collect_nbs_files(songs_dir, &canon_root, 0, &mut paths);
     paths.sort_by(|a, b| {
         let ka = song_key(songs_dir, a).to_ascii_lowercase();
         let kb = song_key(songs_dir, b).to_ascii_lowercase();
@@ -68,8 +79,7 @@ pub fn scan_songs(songs_dir: &Path) -> Vec<SongEntry> {
                 .and_then(|s| s.to_str())
                 .unwrap_or("Unknown")
                 .to_owned();
-            let header = fs::read(&path)
-                .ok()
+            let header = read_nbs_header_bounded(&path)
                 .and_then(|bytes| parse_nbs_header(&bytes));
             match header {
                 Some(h) => SongEntry {
@@ -188,18 +198,37 @@ pub fn parse_nbs_header(bytes: &[u8]) -> Option<NbsHeader> {
     })
 }
 
-fn collect_nbs_files(dir: &Path, out: &mut Vec<PathBuf>) {
+fn read_nbs_header_bounded(path: &Path) -> Option<Vec<u8>> {
+    let file = File::open(path).ok()?;
+    let mut buf = Vec::with_capacity(1024);
+    file.take(MAX_HEADER_BYTES).read_to_end(&mut buf).ok()?;
+    Some(buf)
+}
+
+fn collect_nbs_files(dir: &Path, canon_root: &Path, depth: usize, out: &mut Vec<PathBuf>) {
+    if depth > MAX_SCAN_DEPTH {
+        return;
+    }
     let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
     for entry in entries.flatten() {
         let path = entry.path();
-        if path.is_dir() {
-            collect_nbs_files(&path, out);
-        } else if path
-            .extension()
-            .and_then(|e| e.to_str())
-            .is_some_and(|e| e.eq_ignore_ascii_case("nbs"))
+        let Ok(meta) = fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if meta.file_type().is_symlink() {
+            continue;
+        }
+        if meta.is_dir() {
+            collect_nbs_files(&path, canon_root, depth + 1, out);
+        } else if meta.is_file()
+            && path
+                .extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|e| e.eq_ignore_ascii_case("nbs"))
+            && let Ok(canon) = fs::canonicalize(&path)
+            && canon.starts_with(canon_root)
         {
             out.push(path);
         }
@@ -257,6 +286,9 @@ impl<'a> Cursor<'a> {
 
     fn read_nbs_string(&mut self) -> Option<String> {
         let len = usize::try_from(self.read_u32_le()?).ok()?;
+        if len > MAX_HEADER_STRING_BYTES {
+            return None;
+        }
         let end = self.pos.checked_add(len)?;
         let slice = self.bytes.get(self.pos..end)?;
         self.pos = end;

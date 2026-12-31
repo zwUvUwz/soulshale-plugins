@@ -26,7 +26,7 @@ pub struct MorphServiceState {
     /// Active disguise registry.
     pub registry: Arc<DisguiseRegistry>,
     /// Shared configuration handle.
-    pub config: Arc<RwLock<MorphConfig>>,
+    pub config: Arc<RwLock<Arc<MorphConfig>>>,
     /// Optional callback invoked when `set_disguise` or `undisguise` mutates state.
     pub on_mutate: Option<Arc<dyn Fn(Uuid) + Send + Sync>>,
 }

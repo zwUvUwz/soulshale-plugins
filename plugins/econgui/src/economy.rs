@@ -138,7 +138,20 @@ pub fn apply_balance_action(
     }
 
     let target_std = to_std_uuid(target);
-    let current = get_balance(target).unwrap_or(0.0);
+    let current = match action {
+        BalanceAction::Set => match get_balance(target) {
+            Some(b) if b.is_finite() => b,
+            _ => {
+                return OpOutcome::Failed(
+                    bundle
+                        .messages
+                        .get("error.action-failed", "Could not read target balance.")
+                        .to_owned(),
+                );
+            }
+        },
+        _ => get_balance(target).unwrap_or(0.0),
+    };
 
     let (result, delta, default_desc) = match action {
         BalanceAction::Give => (
@@ -165,7 +178,9 @@ pub fn apply_balance_action(
                         let desc = description
                             .filter(|s| !s.trim().is_empty())
                             .unwrap_or(&fallback_desc);
-                        let _ = storage.log_transaction(target_std, 0.0, Some(desc), Some(executor));
+                        if let Err(err) = storage.log_transaction(target_std, 0.0, Some(desc), Some(executor)) {
+                            soulshale_plugin::warn!("econgui: failed to log no-op set tx: {err}");
+                        }
                         return OpOutcome::Ok {
                             new_balance: current,
                             delta: 0.0,
@@ -189,7 +204,9 @@ pub fn apply_balance_action(
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
                 .unwrap_or(&default_desc);
-            let _ = storage.log_transaction(target_std, delta, Some(final_desc), Some(executor));
+            if let Err(err) = storage.log_transaction(target_std, delta, Some(final_desc), Some(executor)) {
+                soulshale_plugin::warn!("econgui: failed to log tx (delta={delta}): {err}");
+            }
             OpOutcome::Ok { new_balance, delta }
         }
         Ok(_) => {

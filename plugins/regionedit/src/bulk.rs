@@ -223,11 +223,17 @@ pub fn encode_diff_payload(payload: &SectionDiffPayload) -> Vec<u8> {
     enc.finish().unwrap_or_default()
 }
 
+/// Maximum decompressed undo/redo payload size (64 MiB).
+const MAX_DIFF_BYTES: u64 = 64 * 1024 * 1024;
+
 /// Decodes a gzipped binary payload produced by [`encode_diff_payload`].
 pub fn decode_diff_payload(gzip_bytes: &[u8]) -> Option<SectionDiffPayload> {
-    let mut dec = GzDecoder::new(gzip_bytes);
+    let dec = GzDecoder::new(gzip_bytes);
     let mut buf = Vec::new();
-    dec.read_to_end(&mut buf).ok()?;
+    dec.take(MAX_DIFF_BYTES + 1).read_to_end(&mut buf).ok()?;
+    if buf.len() as u64 > MAX_DIFF_BYTES {
+        return None;
+    }
 
     let mut pos = 0usize;
     let read_u16 = |b: &[u8], p: &mut usize| -> Option<u16> {
@@ -284,11 +290,14 @@ pub fn decode_diff_payload(gzip_bytes: &[u8]) -> Option<SectionDiffPayload> {
     Some(SectionDiffPayload { palette, sections })
 }
 
+type SectionEdits = BTreeMap<i32, Vec<(u16, String)>>;
+type ChunkEditsMap = BTreeMap<(i32, i32), SectionEdits>;
+type ChunkEditItem = ((i32, i32), SectionEdits);
+type ChunkDiffItem = ((i32, i32), Vec<SectionDiffChunk>);
+
 /// Groups a flat list of [`PlannedEdit`]s into `(chunk_x, chunk_z) -> section_y -> Vec<(local_idx, state)>`.
-pub fn group_edits_by_chunk(
-    edits: Vec<PlannedEdit>,
-) -> BTreeMap<(i32, i32), BTreeMap<i32, Vec<(u16, String)>>> {
-    let mut grouped: BTreeMap<(i32, i32), BTreeMap<i32, Vec<(u16, String)>>> = BTreeMap::new();
+pub fn group_edits_by_chunk(edits: Vec<PlannedEdit>) -> ChunkEditsMap {
+    let mut grouped: ChunkEditsMap = BTreeMap::new();
     for edit in edits {
         let (key, idx) = SectionKey::from_pos(edit.pos);
         grouped
@@ -332,11 +341,10 @@ pub fn dispatch_bulk_edits(
     }
 
     let grouped = group_edits_by_chunk(edits);
-    let chunk_list: Vec<((i32, i32), BTreeMap<i32, Vec<(u16, String)>>)> =
-        grouped.into_iter().collect();
+    let chunk_list: Vec<ChunkEditItem> = grouped.into_iter().collect();
     let total_chunks = chunk_list.len();
     let per_tick = chunks_per_tick.max(1);
-    let batches: Vec<Vec<((i32, i32), BTreeMap<i32, Vec<(u16, String)>>)>> = chunk_list
+    let batches: Vec<Vec<ChunkEditItem>> = chunk_list
         .chunks(per_tick)
         .map(<[_]>::to_vec)
         .collect();
@@ -420,7 +428,7 @@ pub fn dispatch_bulk_edits(
                     }
                     if w.write_chunk(*cx, *cz, &mut buf, write_opts).is_ok() {
                         local_changed += chunk_changed;
-                        if chunk_changed >= 64 {
+                        if chunk_changed > 0 {
                             let _ = raw::chunks::refresh(ctx, world.0, *cx, *cz);
                         }
                     }
@@ -481,33 +489,39 @@ fn apply_ops_to_section(
     text_cache: &mut HashMap<u32, String>,
     mut diff: Option<&mut DiffBuilder>,
 ) -> usize {
-    if section.indices().is_none() {
+    if section.indices().is_none() || ops.is_empty() {
         return 0;
     }
 
-    // Deduplicate ops inside the section (last write wins for same coordinate).
-    let mut unique_ops: HashMap<u16, &str> = HashMap::with_capacity(ops.len());
-    for (idx, state) in ops {
-        if usize::from(*idx) < SECTION_BLOCKS {
-            unique_ops.insert(*idx, state.as_str());
-        }
-    }
-
+    // Stack-allocated 4096-bit seen set (512 bytes, zero heap allocation).
+    // Iterating in reverse gives exact last-write-wins semantics per block coordinate.
+    let mut seen = [0u64; SECTION_BLOCKS / 64];
     let mut local_pal_cache: HashMap<u32, u16> = HashMap::new();
     let mut changed = 0usize;
 
-    for (local_idx, new_state_str) in unique_ops {
-        let new_state = if let Some(&st) = parse_cache.get(new_state_str) {
+    for (local_idx, new_state_str) in ops.iter().rev() {
+        let idx = usize::from(*local_idx);
+        if idx >= SECTION_BLOCKS {
+            continue;
+        }
+        let word = idx >> 6;
+        let bit = 1u64 << (idx & 63);
+        if (seen[word] & bit) != 0 {
+            continue;
+        }
+        seen[word] |= bit;
+
+        let new_state = if let Some(&st) = parse_cache.get(new_state_str.as_str()) {
             st
         } else {
             let Ok(st) = BlockState::parse(new_state_str) else {
                 continue;
             };
-            parse_cache.insert(new_state_str.to_owned(), st);
+            parse_cache.insert(new_state_str.clone(), st);
             st
         };
 
-        let Some(old_state) = section.block(usize::from(local_idx)) else {
+        let Some(old_state) = section.block(idx) else {
             continue;
         };
         if old_state == new_state {
@@ -534,11 +548,11 @@ fn apply_ops_to_section(
                 text_cache.insert(old_state.0, t.clone());
                 t
             };
-            d.record(key, local_idx, &old_text, new_state_str);
+            d.record(key, *local_idx, &old_text, new_state_str);
         }
 
         if let Some(indices) = section.indices_mut() {
-            indices[usize::from(local_idx)] = new_pal_idx;
+            indices[idx] = new_pal_idx;
             changed += 1;
         }
     }
@@ -574,9 +588,9 @@ pub fn dispatch_diff_replay(
     for sec in payload.sections {
         by_chunk.entry((sec.cx, sec.cz)).or_default().push(sec);
     }
-    let chunk_list: Vec<((i32, i32), Vec<SectionDiffChunk>)> = by_chunk.into_iter().collect();
+    let chunk_list: Vec<ChunkDiffItem> = by_chunk.into_iter().collect();
     let per_tick = chunks_per_tick.max(1);
-    let batches: Vec<Vec<((i32, i32), Vec<SectionDiffChunk>)>> = chunk_list
+    let batches: Vec<Vec<ChunkDiffItem>> = chunk_list
         .chunks(per_tick)
         .map(<[_]>::to_vec)
         .collect();
@@ -671,7 +685,7 @@ pub fn dispatch_diff_replay(
                     }
                     if w.write_chunk(*cx, *cz, &mut buf, write_opts).is_ok() {
                         local_changed += chunk_changed;
-                        if chunk_changed >= 64 {
+                        if chunk_changed > 0 {
                             let _ = raw::chunks::refresh(ctx, world.0, *cx, *cz);
                         }
                     }

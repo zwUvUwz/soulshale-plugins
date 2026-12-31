@@ -45,6 +45,166 @@ pub struct ItemSnapshot {
     pub snbt: String,
 }
 
+/// Flattens a JSON/SNBT text component string into clean text (preserving legacy `§` codes).
+#[must_use]
+pub fn parse_text_component_plain(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    if let Ok(val) = serde_json::from_str::<serde_json::Value>(trimmed) {
+        let mut out = String::new();
+        flatten_json_text(&val, &mut out);
+        return out;
+    }
+    unquote_snbt_string(trimmed)
+}
+
+/// Parses a `minecraft:lore` JSON or SNBT array string into clean per-line strings.
+#[must_use]
+pub fn parse_lore_component(raw: &str) -> Vec<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Vec::new();
+    }
+    if let Ok(serde_json::Value::Array(items)) = serde_json::from_str::<serde_json::Value>(trimmed)
+    {
+        return items
+            .into_iter()
+            .map(|v| {
+                let mut s = String::new();
+                flatten_json_text(&v, &mut s);
+                s
+            })
+            .collect();
+    }
+    if let Some(inner) = trimmed.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
+        let mut lines = Vec::new();
+        let mut cur = String::new();
+        let mut quote: Option<char> = None;
+        let mut escape = false;
+        let mut depth = 0usize;
+        for ch in inner.chars() {
+            if escape {
+                cur.push(ch);
+                escape = false;
+                continue;
+            }
+            if let Some(q) = quote {
+                if ch == '\\' {
+                    cur.push(ch);
+                    escape = true;
+                } else if ch == q {
+                    cur.push(ch);
+                    quote = None;
+                } else {
+                    cur.push(ch);
+                }
+                continue;
+            }
+            match ch {
+                '"' | '\'' => {
+                    quote = Some(ch);
+                    cur.push(ch);
+                }
+                '{' | '[' => {
+                    depth += 1;
+                    cur.push(ch);
+                }
+                '}' | ']' => {
+                    depth = depth.saturating_sub(1);
+                    cur.push(ch);
+                }
+                ',' if depth == 0 => {
+                    let elem = cur.trim();
+                    if !elem.is_empty() {
+                        lines.push(parse_text_component_plain(elem));
+                    }
+                    cur.clear();
+                }
+                _ => cur.push(ch),
+            }
+        }
+        let elem = cur.trim();
+        if !elem.is_empty() {
+            lines.push(parse_text_component_plain(elem));
+        }
+        return lines;
+    }
+    vec![parse_text_component_plain(trimmed)]
+}
+
+fn flatten_json_text(val: &serde_json::Value, out: &mut String) {
+    match val {
+        serde_json::Value::String(s) => {
+            let trimmed = s.trim();
+            if (trimmed.starts_with('{') || trimmed.starts_with('"'))
+                && let Ok(nested) = serde_json::from_str::<serde_json::Value>(trimmed)
+                && nested != *val
+            {
+                flatten_json_text(&nested, out);
+                return;
+            }
+            out.push_str(s);
+        }
+        serde_json::Value::Object(map) => {
+            if let Some(t) = map.get("text") {
+                flatten_json_text(t, out);
+            }
+            if let Some(serde_json::Value::Array(extra)) = map.get("extra") {
+                for item in extra {
+                    flatten_json_text(item, out);
+                }
+            }
+        }
+        serde_json::Value::Array(arr) => {
+            for item in arr {
+                flatten_json_text(item, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn unquote_snbt_string(s: &str) -> String {
+    let trimmed = s.trim();
+    if trimmed.len() >= 2
+        && ((trimmed.starts_with('"') && trimmed.ends_with('"'))
+            || (trimmed.starts_with('\'') && trimmed.ends_with('\'')))
+    {
+        let inner = &trimmed[1..trimmed.len() - 1];
+        let mut out = String::with_capacity(inner.len());
+        let mut chars = inner.chars();
+        while let Some(c) = chars.next() {
+            if c == '\\' {
+                if let Some(next) = chars.next() {
+                    match next {
+                        'n' => out.push('\n'),
+                        't' => out.push('\t'),
+                        '"' => out.push('"'),
+                        '\'' => out.push('\''),
+                        '\\' => out.push('\\'),
+                        other => out.push(other),
+                    }
+                }
+            } else {
+                out.push(c);
+            }
+        }
+        let inner_trimmed = out.trim();
+        if ((inner_trimmed.starts_with('"') && inner_trimmed.ends_with('"'))
+            || (inner_trimmed.starts_with('{') && inner_trimmed.ends_with('}')))
+            && let Ok(nested) = serde_json::from_str::<serde_json::Value>(inner_trimmed)
+        {
+            let mut flat = String::new();
+            flatten_json_text(&nested, &mut flat);
+            return flat;
+        }
+        return out;
+    }
+    trimmed.to_owned()
+}
+
 impl ItemSnapshot {
     /// Converts into a Rhai `Map` preserving `id`, `name`, `lore`, `amount`
     /// plus `custom_model_data`, `unbreakable`, `pdc`.
@@ -78,12 +238,15 @@ impl ItemSnapshot {
             return None;
         }
         let amount = i64::from(stack.count().unwrap_or(1));
-        let name = stack.component("minecraft:custom_name").unwrap_or_default();
+        let name = stack
+            .component("minecraft:custom_name")
+            .ok()
+            .map(|s| parse_text_component_plain(&s))
+            .unwrap_or_default();
         let lore = stack
             .component("minecraft:lore")
             .ok()
-            .filter(|s| !s.is_empty())
-            .map(|s| vec![s])
+            .map(|s| parse_lore_component(&s))
             .unwrap_or_default();
         let custom_model_data = stack
             .component("minecraft:custom_model_data")
@@ -374,6 +537,28 @@ pub trait HostBridge: Send + Sync + std::fmt::Debug {
     fn player_has_perm(&self, uuid: &str, perm: &str) -> bool;
     fn player_is_sneaking(&self, uuid: &str) -> bool;
     fn player_is_op(&self, uuid: &str) -> bool;
+    fn player_is_gliding(&self, _uuid: &str) -> bool {
+        false
+    }
+    fn player_is_on_ground(&self, _uuid: &str) -> bool {
+        false
+    }
+    fn player_is_flying(&self, _uuid: &str) -> bool {
+        false
+    }
+    fn player_allow_flight(&self, _uuid: &str) -> bool {
+        false
+    }
+    fn set_allow_flight(&self, _uuid: &str, _allow: bool) {}
+    fn set_flying(&self, _uuid: &str, _flying: bool) {}
+    fn set_freeze_ticks(&self, _uuid: &str, _ticks: i64) {}
+    fn fish_hook(&self, _uuid: &str) -> String {
+        String::new()
+    }
+    fn set_item_lore(&self, _uuid: &str, _lore: &str) {}
+    fn http_post_json(&self, _url: &str, _json_body: &str) -> bool {
+        false
+    }
     fn held_item(&self, uuid: &str) -> Option<ItemSnapshot>;
     fn offhand_item(&self, uuid: &str) -> Option<ItemSnapshot>;
     fn player_armor(&self, uuid: &str) -> ArmorSnapshot;
@@ -524,10 +709,31 @@ pub fn refresh_player_cache(cache: &ScriptRuntimeCache, ctx: &Ctx<'_>, uuid: Uui
         .info()
         .map(|i| game_mode_name(i.game_mode).to_owned())
         .unwrap_or_else(|_| "survival".to_owned());
+    let read_bool = |prop_id: u32| -> bool {
+        matches!(
+            ent.get(prop_id),
+            Ok(soulshale_plugin::Value::Bool(true)) | Ok(soulshale_plugin::Value::Int(1))
+        )
+    };
+    let is_gliding = read_bool(soulshale_abi::entities::prop::GLIDING);
+    let is_on_ground = read_bool(soulshale_abi::entities::prop::ON_GROUND);
+    let is_flying = read_bool(soulshale_abi::entities::prop::PLAYER_FLYING);
+    let allow_flight = read_bool(soulshale_abi::entities::prop::PLAYER_MAY_FLY);
+    let fishing_hook = match ent.get(soulshale_abi::entities::prop::PLAYER_FISHING) {
+        Ok(soulshale_plugin::Value::Uuid(u)) if u != soulshale_abi::Uuid::NIL => {
+            Some(format_uuid(u))
+        }
+        _ => None,
+    };
     let mut entry = cache.players.entry(uuid_str).or_default();
     entry.held_item = held;
     entry.offhand_item = offhand;
     entry.armor = armor;
+    entry.is_gliding = is_gliding;
+    entry.is_on_ground = is_on_ground;
+    entry.is_flying = is_flying;
+    entry.allow_flight = allow_flight;
+    entry.fishing_hook = fishing_hook;
     entry.health = health;
     entry.max_health = max_health;
     entry.food = food;
@@ -1012,6 +1218,9 @@ impl HostBridge for SoulshaleHostBridge {
 
     fn set_block(&self, world: &str, x: i64, y: i64, z: i64, block: &str) {
         let block_text = block.to_owned();
+        if self.cache.block_cache.len() >= MAX_BLOCK_CACHE_ENTRIES {
+            self.cache.block_cache.clear();
+        }
         self.cache
             .block_cache
             .insert((world.to_owned(), x, y, z), block_text.clone());
@@ -1056,8 +1265,149 @@ impl HostBridge for SoulshaleHostBridge {
     }
 
     fn run_console(&self, cmd: &str) {
-        let line = cmd.trim_start_matches('/');
-        let _ = soulshale_plugin::run_console(line);
+        // Defer onto the global scheduler so calling `run_console` inside an event or
+        // player-command handler never triggers Soulshale's `Refused::Reentered` guard.
+        let line = cmd.trim_start_matches('/').to_owned();
+        let _ = scheduler::run_on(Owner::Global, 0, move |_ctx| {
+            let _ = soulshale_plugin::run_console(&line);
+            Ok(())
+        });
+    }
+
+    fn player_is_gliding(&self, uuid: &str) -> bool {
+        self.cache.players.get(uuid).is_some_and(|e| e.is_gliding)
+    }
+
+    fn player_is_on_ground(&self, uuid: &str) -> bool {
+        self.cache.players.get(uuid).is_some_and(|e| e.is_on_ground)
+    }
+
+    fn player_is_flying(&self, uuid: &str) -> bool {
+        self.cache.players.get(uuid).is_some_and(|e| e.is_flying)
+    }
+
+    fn player_allow_flight(&self, uuid: &str) -> bool {
+        self.cache.players.get(uuid).is_some_and(|e| e.allow_flight)
+    }
+
+    fn set_allow_flight(&self, uuid: &str, allow: bool) {
+        if let Some(u) = parse_uuid(uuid) {
+            let cache = Arc::clone(&self.cache);
+            let key = uuid.to_owned();
+            with_entity_ctx(u, move |ctx, id| {
+                let _ = ctx.entity(id).set(
+                    soulshale_abi::entities::prop::PLAYER_MAY_FLY,
+                    &soulshale_plugin::Value::Bool(allow),
+                );
+                if let Some(mut e) = cache.players.get_mut(&key) {
+                    e.allow_flight = allow;
+                }
+            });
+        }
+    }
+
+    fn set_flying(&self, uuid: &str, flying: bool) {
+        if let Some(u) = parse_uuid(uuid) {
+            let cache = Arc::clone(&self.cache);
+            let key = uuid.to_owned();
+            with_entity_ctx(u, move |ctx, id| {
+                let _ = ctx.entity(id).set(
+                    soulshale_abi::entities::prop::PLAYER_FLYING,
+                    &soulshale_plugin::Value::Bool(flying),
+                );
+                if let Some(mut e) = cache.players.get_mut(&key) {
+                    e.is_flying = flying;
+                }
+            });
+        }
+    }
+
+    fn set_freeze_ticks(&self, uuid: &str, ticks: i64) {
+        if let Some(u) = parse_uuid(uuid) {
+            let clamped = ticks.max(0);
+            with_entity_ctx(u, move |ctx, id| {
+                let _ = ctx.entity(id).set(
+                    soulshale_abi::entities::prop::FREEZE_TICKS,
+                    &soulshale_plugin::Value::Int(clamped),
+                );
+            });
+        }
+    }
+
+    fn fish_hook(&self, uuid: &str) -> String {
+        self.cache
+            .players
+            .get(uuid)
+            .and_then(|e| e.fishing_hook.clone())
+            .unwrap_or_default()
+    }
+
+    fn set_item_lore(&self, uuid: &str, lore: &str) {
+        let Some(u) = parse_uuid(uuid) else {
+            return;
+        };
+        let lore_lines: Vec<Text> = lore
+            .split('|')
+            .filter(|l| !l.is_empty())
+            .map(text_from_legacy)
+            .collect();
+        let meta = ItemMeta::new().lore(lore_lines);
+        let lore_comp = meta
+            .components()
+            .into_iter()
+            .find(|(k, _)| k == "minecraft:lore")
+            .map(|(_, v)| v);
+        let cache = Arc::clone(&self.cache);
+        with_entity_ctx(u, move |ctx, player_id| {
+            let ent = ctx.entity(player_id);
+            let Ok(stack) = ent.slot("weapon.mainhand") else {
+                return;
+            };
+            if stack.is_empty() {
+                return;
+            }
+            if let Some(ref snbt) = lore_comp {
+                let _ = stack.set_component("minecraft:lore", snbt);
+            }
+            let _ = ent.change_slot("weapon.mainhand", &stack);
+            refresh_player_cache(&cache, ctx, player_id);
+        });
+    }
+
+    fn http_post_json(&self, url: &str, json_body: &str) -> bool {
+        let target = url.trim();
+        if !(target.starts_with("https://") || target.starts_with("http://")) {
+            soulshale_plugin::warn!("scriptcore: http_post_json rejected non-HTTP(S) URL");
+            return false;
+        }
+        let url_owned = target.to_owned();
+        let body_owned = json_body.to_owned();
+        std::thread::spawn(move || {
+            let Ok(rt) = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+            else {
+                return;
+            };
+            rt.block_on(async move {
+                let Ok(client) = reqwest::Client::builder()
+                    .timeout(std::time::Duration::from_secs(5))
+                    .build()
+                else {
+                    return;
+                };
+                if let Err(err) = client
+                    .post(&url_owned)
+                    .header("Content-Type", "application/json")
+                    .body(body_owned)
+                    .send()
+                    .await
+                {
+                    soulshale_plugin::warn!("scriptcore: http_post_json failed: {err}");
+                }
+            });
+        });
+        true
     }
 
     fn run_player(&self, uuid: &str, cmd: &str) {
@@ -1165,22 +1515,16 @@ impl HostBridge for SoulshaleHostBridge {
         let name = name.to_owned();
         let target_hp = health;
         let world_handle = w.0;
-        let (tx, rx) = std::sync::mpsc::channel();
+        // Avoid blocking for 50ms when already running on an event/world callback thread.
         let scheduled = scheduler::run_on(Owner::World(world_handle), 0, move |ctx| {
             let pos = Vec3 { x, y, z };
-            match ctx.world(world_handle).spawn(kind, pos, 0.0, 0.0, "") {
-                Ok(uuid) => {
-                    let ent = ctx.entity(uuid);
-                    if !name.is_empty() {
-                        let _ = ent.set_name(&text_from_legacy(&name));
-                    }
-                    if target_hp > 0.0 {
-                        let _ = ent.set_health(target_hp);
-                    }
-                    let _ = tx.send(format_uuid(uuid));
+            if let Ok(uuid) = ctx.world(world_handle).spawn(kind, pos, 0.0, 0.0, "") {
+                let ent = ctx.entity(uuid);
+                if !name.is_empty() {
+                    let _ = ent.set_name(&text_from_legacy(&name));
                 }
-                Err(_) => {
-                    let _ = tx.send(String::new());
+                if target_hp > 0.0 && target_hp.is_finite() {
+                    let _ = ent.set_health(target_hp);
                 }
             }
             Ok(())
@@ -1188,8 +1532,7 @@ impl HostBridge for SoulshaleHostBridge {
         if scheduled.is_err() {
             return String::new();
         }
-        rx.recv_timeout(std::time::Duration::from_millis(50))
-            .unwrap_or_default()
+        String::new()
     }
 
     fn launch_projectile(&self, uuid: &str, entity_type: &str, speed: f64) -> String {
@@ -1222,24 +1565,13 @@ impl HostBridge for SoulshaleHostBridge {
         let yaw = pos.yaw;
         let pitch = pos.pitch;
         let world_handle = pos.world;
-        let (tx, rx) = std::sync::mpsc::channel();
-        let scheduled = scheduler::run_on(Owner::World(world_handle), 0, move |ctx| {
-            match ctx.world(world_handle).spawn(kind, spawn_pos, yaw, pitch, "") {
-                Ok(ent_uuid) => {
-                    let _ = ctx.entity(ent_uuid).set_velocity(vel);
-                    let _ = tx.send(format_uuid(ent_uuid));
-                }
-                Err(_) => {
-                    let _ = tx.send(String::new());
-                }
+        let _ = scheduler::run_on(Owner::World(world_handle), 0, move |ctx| {
+            if let Ok(ent_uuid) = ctx.world(world_handle).spawn(kind, spawn_pos, yaw, pitch, "") {
+                let _ = ctx.entity(ent_uuid).set_velocity(vel);
             }
             Ok(())
         });
-        if scheduled.is_err() {
-            return String::new();
-        }
-        rx.recv_timeout(std::time::Duration::from_millis(50))
-            .unwrap_or_default()
+        String::new()
     }
 
     fn entity_set_velocity(&self, entity_uuid: &str, vx: f64, vy: f64, vz: f64) {
@@ -1311,7 +1643,7 @@ impl HostBridge for SoulshaleHostBridge {
 
     fn eco_withdraw(&self, uuid: &str, amount: f64) -> bool {
         if amount <= 0.0 || !amount.is_finite() {
-            return true;
+            return false;
         }
         parse_uuid(uuid)
             .and_then(|u| Economy::withdraw(u, "", amount).ok())
@@ -1320,7 +1652,7 @@ impl HostBridge for SoulshaleHostBridge {
 
     fn eco_deposit(&self, uuid: &str, amount: f64) -> bool {
         if amount <= 0.0 || !amount.is_finite() {
-            return true;
+            return false;
         }
         parse_uuid(uuid)
             .and_then(|u| Economy::deposit(u, "", amount).ok())
@@ -1333,6 +1665,67 @@ impl HostBridge for SoulshaleHostBridge {
 
     fn log_warn(&self, msg: &str) {
         soulshale_plugin::warn!("scriptcore: {msg}");
+    }
+}
+
+const MAX_BLOCK_CACHE_ENTRIES: usize = 8192;
+
+/// Explicit per-script capability flags loaded from header directives
+/// (`// @allow console`, `// @allow player_cmd`, `// @allow file_write`, `// @allow economy`,
+/// `// @allow world_edit`, or `// @allow all`). Default-deny for high-privilege APIs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ScriptCapabilities {
+    /// Allows `run_console`.
+    pub console: bool,
+    /// Allows `run_player`.
+    pub player_cmd: bool,
+    /// Allows `write_text_file` and `save_yaml_file`.
+    pub file_write: bool,
+    /// Allows `eco_withdraw` and `eco_deposit`.
+    pub economy: bool,
+    /// Allows `set_block`.
+    pub world_edit: bool,
+    /// Allows outbound `http_post_json` webhooks.
+    pub network: bool,
+}
+
+impl ScriptCapabilities {
+    /// Parses `// @allow <cap>` directives from the script source header (lines starting with `//`).
+    pub fn from_source(source: &str) -> Self {
+        let mut caps = Self::default();
+        for line in source.lines().take(64) {
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let Some(comment) = trimmed.strip_prefix("//") else {
+                break;
+            };
+            if let Some(rest) = comment.trim().strip_prefix("@allow") {
+                for tok in rest.split(|c: char| c.is_whitespace() || c == ',') {
+                    match tok.trim().to_ascii_lowercase().as_str() {
+                        "all" => {
+                            caps = Self {
+                                console: true,
+                                player_cmd: true,
+                                file_write: true,
+                                economy: true,
+                                world_edit: true,
+                                network: true,
+                            };
+                        }
+                        "console" => caps.console = true,
+                        "player_cmd" | "player" => caps.player_cmd = true,
+                        "file_write" | "files" => caps.file_write = true,
+                        "economy" | "eco" => caps.economy = true,
+                        "world_edit" | "blocks" => caps.world_edit = true,
+                        "network" | "http" | "webhook" => caps.network = true,
+                        _ => {}
+                    }
+                }
+            }
+        }
+        caps
     }
 }
 
@@ -1354,10 +1747,24 @@ pub fn build_engine(
     data_dir: PathBuf,
     regs: Arc<Mutex<ScriptRegistrations>>,
 ) -> Engine {
+    build_engine_with_caps(host, vars, data_dir, regs, ScriptCapabilities::default())
+}
+
+/// Builds a sandboxed [`rhai::Engine`] with explicit per-script capability gates.
+pub fn build_engine_with_caps(
+    host: Arc<dyn HostBridge>,
+    vars: Arc<VarStore>,
+    data_dir: PathBuf,
+    regs: Arc<Mutex<ScriptRegistrations>>,
+    caps: ScriptCapabilities,
+) -> Engine {
     let mut engine = Engine::new();
     engine.set_max_operations(250_000);
     engine.set_max_expr_depths(64, 32);
     engine.set_max_call_levels(32);
+    engine.set_max_string_size(64 * 1024);
+    engine.set_max_array_size(4096);
+    engine.set_max_map_size(2048);
 
     // --- Registration API ---
     {
@@ -1531,6 +1938,71 @@ pub fn build_engine(
         let h = Arc::clone(&host);
         engine.register_fn("player_is_op", move |uuid: &str| -> bool {
             h.player_is_op(uuid)
+        });
+    }
+    {
+        let h = Arc::clone(&host);
+        engine.register_fn("is_gliding", move |uuid: &str| -> bool {
+            h.player_is_gliding(uuid)
+        });
+    }
+    {
+        let h = Arc::clone(&host);
+        engine.register_fn("is_on_ground", move |uuid: &str| -> bool {
+            h.player_is_on_ground(uuid)
+        });
+    }
+    {
+        let h = Arc::clone(&host);
+        engine.register_fn("is_flying", move |uuid: &str| -> bool {
+            h.player_is_flying(uuid)
+        });
+    }
+    {
+        let h = Arc::clone(&host);
+        engine.register_fn("allow_flight", move |uuid: &str| -> bool {
+            h.player_allow_flight(uuid)
+        });
+    }
+    {
+        let h = Arc::clone(&host);
+        engine.register_fn("set_allow_flight", move |uuid: &str, allow: bool| {
+            h.set_allow_flight(uuid, allow);
+        });
+    }
+    {
+        let h = Arc::clone(&host);
+        engine.register_fn("set_flying", move |uuid: &str, flying: bool| {
+            h.set_flying(uuid, flying);
+        });
+    }
+    {
+        let h = Arc::clone(&host);
+        engine.register_fn("set_freeze_ticks", move |uuid: &str, ticks: i64| {
+            h.set_freeze_ticks(uuid, ticks);
+        });
+    }
+    {
+        let h = Arc::clone(&host);
+        engine.register_fn("fish_hook", move |uuid: &str| -> String {
+            h.fish_hook(uuid)
+        });
+    }
+    {
+        let h = Arc::clone(&host);
+        engine.register_fn("set_item_lore", move |uuid: &str, lore: &str| {
+            h.set_item_lore(uuid, lore);
+        });
+    }
+    {
+        let h = Arc::clone(&host);
+        let allowed = caps.network;
+        engine.register_fn("http_post_json", move |url: &str, body: &str| -> bool {
+            if !allowed {
+                h.log_warn("scriptcore denied http_post_json (add '// @allow network' header to opt in)");
+                return false;
+            }
+            h.http_post_json(url, body)
         });
     }
     {
@@ -1860,13 +2332,31 @@ pub fn build_engine(
     }
     {
         let h = Arc::clone(&host);
+        let allowed = caps.console;
         engine.register_fn("run_console", move |cmd: &str| {
+            if !allowed {
+                h.log_warn("scriptcore denied run_console (add '// @allow console' header to opt in)");
+                return;
+            }
+            if cmd.chars().any(|c| c.is_control() || c == '\0') {
+                h.log_warn("scriptcore rejected run_console command containing control chars");
+                return;
+            }
             h.run_console(cmd);
         });
     }
     {
         let h = Arc::clone(&host);
+        let allowed = caps.player_cmd;
         engine.register_fn("run_player", move |uuid: &str, cmd: &str| {
+            if !allowed {
+                h.log_warn("scriptcore denied run_player (add '// @allow player_cmd' header to opt in)");
+                return;
+            }
+            if cmd.chars().any(|c| c.is_control() || c == '\0') {
+                h.log_warn("scriptcore rejected run_player command containing control chars");
+                return;
+            }
             h.run_player(uuid, cmd);
         });
     }
@@ -1880,13 +2370,29 @@ pub fn build_engine(
     }
     {
         let h = Arc::clone(&host);
+        let allowed = caps.economy;
         engine.register_fn("eco_withdraw", move |uuid: &str, amount: f64| -> bool {
+            if !allowed {
+                h.log_warn("scriptcore denied eco_withdraw (add '// @allow economy' header to opt in)");
+                return false;
+            }
+            if amount <= 0.0 || !amount.is_finite() {
+                return false;
+            }
             h.eco_withdraw(uuid, amount)
         });
     }
     {
         let h = Arc::clone(&host);
+        let allowed = caps.economy;
         engine.register_fn("eco_deposit", move |uuid: &str, amount: f64| -> bool {
+            if !allowed {
+                h.log_warn("scriptcore denied eco_deposit (add '// @allow economy' header to opt in)");
+                return false;
+            }
+            if amount <= 0.0 || !amount.is_finite() {
+                return false;
+            }
             h.eco_deposit(uuid, amount)
         });
     }
@@ -1900,8 +2406,11 @@ pub fn build_engine(
     }
     {
         let v = Arc::clone(&vars);
+        let h = Arc::clone(&host);
         engine.register_fn("var_set", move |key: &str, val: Dynamic| {
-            let _ = v.set(key, &val.to_string());
+            if let Err(e) = v.set(key, &val.to_string()) {
+                h.log_warn(&format!("var_set error: {e}"));
+            }
         });
     }
     {
@@ -1934,9 +2443,13 @@ pub fn build_engine(
     }
     {
         let dir = data_dir.clone();
+        let allowed = caps.file_write;
         engine.register_fn(
             "write_text_file",
             move |rel_path: &str, content: &str| -> Result<(), Box<rhai::EvalAltResult>> {
+                if !allowed {
+                    return Err("write_text_file denied (add '// @allow file_write' header to opt in)".into());
+                }
                 write_sandboxed_file(&dir, rel_path, content).map_err(|e| e.into())
             },
         );
@@ -1987,9 +2500,13 @@ pub fn build_engine(
     }
     {
         let dir = data_dir;
+        let allowed = caps.file_write;
         engine.register_fn(
             "save_yaml_file",
             move |rel_path: &str, val: Dynamic| -> Result<(), Box<rhai::EvalAltResult>> {
+                if !allowed {
+                    return Err("save_yaml_file denied (add '// @allow file_write' header to opt in)".into());
+                }
                 let yaml = dynamic_to_yaml(&val)?;
                 let text = serde_yaml::to_string(&yaml)
                     .map_err(|e| format!("yaml_stringify error: {e}"))?;

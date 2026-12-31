@@ -197,9 +197,10 @@ impl RpgSkillsProvider for TableRpgSkillsProvider {
     }
 
     fn get_top_json(&self, skill: &str, limit: i32) -> Option<String> {
+        const MAX_JSON_BYTES: usize = 1024 * 1024;
         let skill_bytes = skill.as_bytes();
         let mut buf = vec![0u8; 8192];
-        let n = (self.table.get_top_json)(
+        let mut n = (self.table.get_top_json)(
             self.table.ctx,
             skill_bytes.as_ptr(),
             skill_bytes.len(),
@@ -210,7 +211,24 @@ impl RpgSkillsProvider for TableRpgSkillsProvider {
         if n == 0 {
             return None;
         }
-        String::from_utf8(buf[..n.min(buf.len())].to_vec()).ok()
+        if n > buf.len() {
+            if n > MAX_JSON_BYTES {
+                return None;
+            }
+            buf.resize(n, 0);
+            n = (self.table.get_top_json)(
+                self.table.ctx,
+                skill_bytes.as_ptr(),
+                skill_bytes.len(),
+                limit.max(0) as u32,
+                buf.as_mut_ptr(),
+                buf.len(),
+            );
+            if n == 0 || n > buf.len() {
+                return None;
+            }
+        }
+        String::from_utf8(buf[..n].to_vec()).ok()
     }
 
     fn get_party_name(&self, player: Uuid) -> Option<String> {

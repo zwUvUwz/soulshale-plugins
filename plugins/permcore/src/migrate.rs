@@ -289,6 +289,28 @@ pub fn export_json_file(
     }
 }
 
+const MAX_DECOMPRESSED_IMPORT_BYTES: u64 = 64 * 1024 * 1024;
+
+/// Sanitizes a group/user/track filename segment to block path traversal in YAML exports.
+fn sanitize_yaml_filename(name: &str) -> String {
+    let cleaned: String = name
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let no_dots = cleaned.trim_matches('.').replace("..", "_");
+    if no_dots.is_empty() {
+        "unnamed".to_owned()
+    } else {
+        no_dots
+    }
+}
+
 /// Reads a snapshot from `.json.gz`, `.json`, `.db` (SQLite), or a LuckPerms YAML directory.
 pub fn load_from_path(path: &Path) -> Result<(String, SnapshotData), String> {
     if !path.exists() {
@@ -305,11 +327,18 @@ pub fn load_from_path(path: &Path) -> Result<(String, SnapshotData), String> {
     if name.ends_with(".json.gz") || name.ends_with(".gz") {
         let file =
             File::open(path).map_err(|e| format!("failed to open {}: {e}", path.display()))?;
-        let mut decoder = GzDecoder::new(file);
+        let decoder = GzDecoder::new(file);
         let mut raw = String::new();
         decoder
+            .take(MAX_DECOMPRESSED_IMPORT_BYTES + 1)
             .read_to_string(&mut raw)
             .map_err(|e| format!("failed to decompress {}: {e}", path.display()))?;
+        if raw.len() as u64 > MAX_DECOMPRESSED_IMPORT_BYTES {
+            return Err(format!(
+                "decompressed import exceeds {} MiB limit",
+                MAX_DECOMPRESSED_IMPORT_BYTES / (1024 * 1024)
+            ));
+        }
         Ok(("json.gz".to_owned(), parse_lp_json(&raw)?))
     } else if name.ends_with(".db") || name.ends_with(".sqlite") || name.ends_with(".sqlite3") {
         let snap = Storage::read_external_sqlite(path)?;
@@ -344,7 +373,8 @@ pub fn export_yaml_dir(snap: &SnapshotData, dir: &Path) -> Result<ParityReport, 
             parents: Vec::new(),
         };
         let yaml = serde_yaml::to_string(&doc).map_err(|e| format!("yaml error: {e}"))?;
-        fs::write(groups_dir.join(format!("{name}.yml")), yaml)
+        let fname = format!("{}.yml", sanitize_yaml_filename(name));
+        abi_support::write_atomic_str(&groups_dir.join(fname), &yaml)
             .map_err(|e| format!("write group yaml failed: {e}"))?;
     }
     for (uuid, u) in &snap.users {
@@ -356,7 +386,8 @@ pub fn export_yaml_dir(snap: &SnapshotData, dir: &Path) -> Result<ParityReport, 
             parents: Vec::new(),
         };
         let yaml = serde_yaml::to_string(&doc).map_err(|e| format!("yaml error: {e}"))?;
-        fs::write(users_dir.join(format!("{uuid}.yml")), yaml)
+        let fname = format!("{}.yml", sanitize_yaml_filename(uuid));
+        abi_support::write_atomic_str(&users_dir.join(fname), &yaml)
             .map_err(|e| format!("write user yaml failed: {e}"))?;
     }
     for (name, t) in &snap.tracks {
@@ -365,7 +396,8 @@ pub fn export_yaml_dir(snap: &SnapshotData, dir: &Path) -> Result<ParityReport, 
             groups: t.groups.clone(),
         };
         let yaml = serde_yaml::to_string(&doc).map_err(|e| format!("yaml error: {e}"))?;
-        fs::write(tracks_dir.join(format!("{name}.yml")), yaml)
+        let fname = format!("{}.yml", sanitize_yaml_filename(name));
+        abi_support::write_atomic_str(&tracks_dir.join(fname), &yaml)
             .map_err(|e| format!("write track yaml failed: {e}"))?;
     }
     Ok(ParityReport::from_snapshot("yaml", false, snap))

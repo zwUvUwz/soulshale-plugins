@@ -254,8 +254,9 @@ impl ConcurrentPlugin for BlastHeal {
         Ok(())
     }
 
-    fn disable(&self, _ctx: &Ctx<'_>) -> Result<()> {
-        // Flush all remaining blocks immediately per world so no blast holes are left behind.
+    fn disable(&self, ctx: &Ctx<'_>) -> Result<()> {
+        // Flush all remaining blocks synchronously per world first so no blast holes are left
+        // behind on shutdown/reload (falls back to run_on if direct world write fails).
         let pending = self.state.drain_all();
         if !pending.is_empty() {
             let mut by_world: std::collections::HashMap<WorldKey, Vec<PendingBlock>> =
@@ -268,19 +269,36 @@ impl ConcurrentPlugin for BlastHeal {
             }
             for (world_key, blocks) in by_world {
                 let world = world_key.to_handle();
-                let state = Arc::clone(&self.state);
-                let _ = scheduler::run_on(Owner::World(world), 0, move |ctx| {
-                    let wm = ctx.world(world);
-                    for block in blocks {
-                        if wm
-                            .set_block_quietly(block.pos, soulshale_plugin::BlockState(block.state))
-                            .is_ok()
-                        {
-                            state.restored_total.fetch_add(1, Ordering::Relaxed);
-                        }
+                let wm = ctx.world(world);
+                let mut deferred = Vec::new();
+                for block in blocks {
+                    if wm
+                        .set_block_quietly(block.pos, soulshale_plugin::BlockState(block.state))
+                        .is_ok()
+                    {
+                        self.state.restored_total.fetch_add(1, Ordering::Relaxed);
+                    } else {
+                        deferred.push(block);
                     }
-                    Ok(())
-                });
+                }
+                if !deferred.is_empty() {
+                    let state = Arc::clone(&self.state);
+                    let _ = scheduler::run_on(Owner::World(world), 0, move |tctx| {
+                        let wm = tctx.world(world);
+                        for block in deferred {
+                            if wm
+                                .set_block_quietly(
+                                    block.pos,
+                                    soulshale_plugin::BlockState(block.state),
+                                )
+                                .is_ok()
+                            {
+                                state.restored_total.fetch_add(1, Ordering::Relaxed);
+                            }
+                        }
+                        Ok(())
+                    });
+                }
             }
         }
         for entry in self.state.active_worlds.iter() {
@@ -289,6 +307,59 @@ impl ConcurrentPlugin for BlastHeal {
         self.state.active_worlds.clear();
         Ok(())
     }
+}
+
+/// Returns `true` if `block_key` represents a block-entity/container whose NBT contents would be
+/// permanently destroyed if replaced with air and restored solely from a numeric `BlockState`.
+pub fn is_block_entity_or_protected(block_key: &str) -> bool {
+    let bare = block_key
+        .strip_prefix("minecraft:")
+        .unwrap_or(block_key)
+        .to_ascii_lowercase();
+    matches!(
+        bare.as_str(),
+        "chest"
+            | "trapped_chest"
+            | "ender_chest"
+            | "barrel"
+            | "furnace"
+            | "blast_furnace"
+            | "smoker"
+            | "hopper"
+            | "dispenser"
+            | "dropper"
+            | "brewing_stand"
+            | "lectern"
+            | "chiseled_bookshelf"
+            | "bookshelf"
+            | "jukebox"
+            | "beehive"
+            | "bee_nest"
+            | "spawner"
+            | "trial_spawner"
+            | "vault"
+            | "decorated_pot"
+            | "crafter"
+            | "beacon"
+            | "enchanting_table"
+            | "command_block"
+            | "repeating_command_block"
+            | "chain_command_block"
+            | "structure_block"
+            | "jigsaw"
+            | "camp_fire"
+            | "campfire"
+            | "soul_campfire"
+            | "suspicious_sand"
+            | "suspicious_gravel"
+    ) || bare.ends_with("_shulker_box")
+        || bare.ends_with("_sign")
+        || bare.ends_with("_banner")
+        || bare.ends_with("_bed")
+        || bare.ends_with("_head")
+        || bare.ends_with("_skull")
+        || bare.ends_with("_shelf")
+        || bare == "shulker_box"
 }
 
 fn register_events(load: &mut Load<BlastHeal, soulshale_plugin::Concurrent>) -> Result<()> {
@@ -316,24 +387,34 @@ fn register_events(load: &mut Load<BlastHeal, soulshale_plugin::Concurrent>) -> 
 
             let world = e.world();
             let wm = ctx.world(world);
-            let mut captured = Vec::new();
-            for &pos in e.blocks() {
-                if let Ok(state) = wm.block(pos) {
-                    captured.push((pos, state.0));
-                }
+        let blocks = e.blocks().to_vec();
+        let mut captured = Vec::new();
+        for (idx, &pos) in blocks.iter().enumerate() {
+            let Ok(state) = wm.block(pos) else {
+                continue;
+            };
+            let key_name = state
+                .kind()
+                .ok()
+                .and_then(|k| k.name().ok())
+                .unwrap_or_default();
+            if let Some(d) = e.destroy().get_mut(idx) {
+                *d = 0;
             }
+            if is_block_entity_or_protected(&key_name) {
+                // Protect containers & block-entities completely: cancel their destruction so
+                // neither items nor NBT are lost or duped.
+                continue;
+            }
+            captured.push((pos, state.0));
+        }
 
             if captured.is_empty() {
                 return Ok(());
             }
 
-            // Prevent vanilla block destruction drops/permanent crater; regeneration restores blocks.
-            for d in e.destroy().iter_mut() {
-                *d = 0;
-            }
-
-            // Remove the blocks right now without dropping items so the explosion still looks real,
-            // then let the bottom-up regeneration queue rebuild them tick-by-tick.
+            // Remove the non-container blocks right now without dropping items so the explosion
+            // still looks real, then let the bottom-up regeneration queue rebuild them tick-by-tick.
             if let Ok(air) = soulshale_plugin::BlockState::parse("minecraft:air") {
                 for &(pos, _) in &captured {
                     let _ = wm.set_block_quietly(pos, air);
@@ -484,7 +565,7 @@ mod tests {
 
     #[test]
     fn parses_real_lab_creeperguard_config() {
-        let path = Path::new(r"test_fixtures/plugins/CreeperGuard\config.yml");
+        let path = Path::new(r"d:\MC\MC_Soulshale_Test\run\plugins\CreeperGuard\config.yml");
         let cfg = load_config_from_file(path).expect("lab CreeperGuard config.yml must parse");
         assert!(cfg.creeperguard_enabled);
         assert!(cfg.metrics);
@@ -609,6 +690,16 @@ ghast-enabled: true
         let r2 = queue.pop_ready(125, 10);
         assert_eq!(r2.len(), 1);
         assert_eq!((r2[0].pos.x, r2[0].pos.y, r2[0].pos.z), (1, 64, 3));
+
+        // Verify blastheal protects container/block-entity blocks from NBT loss.
+        assert!(is_block_entity_or_protected("minecraft:chest"));
+        assert!(is_block_entity_or_protected("minecraft:shulker_box"));
+        assert!(is_block_entity_or_protected("minecraft:light_blue_shulker_box"));
+        assert!(is_block_entity_or_protected("minecraft:oak_sign"));
+        assert!(is_block_entity_or_protected("minecraft:barrel"));
+        assert!(is_block_entity_or_protected("minecraft:hopper"));
+        assert!(!is_block_entity_or_protected("minecraft:stone"));
+        assert!(!is_block_entity_or_protected("minecraft:dirt"));
 
         // Drain remaining in bottom-up order: y=65 then y=70.
         let rest = queue.drain_all();

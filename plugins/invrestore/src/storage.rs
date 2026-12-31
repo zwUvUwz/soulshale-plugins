@@ -386,27 +386,39 @@ impl BackupStorage {
     }
 
     fn import_envelope(&self, envelope: BackupExportEnvelope) -> Result<usize> {
+        let mut conn = self.conn.lock();
+        let tx = conn.transaction()?;
         let mut imported = 0usize;
         for snap in envelope.backups {
-            let input = NewBackup {
-                player_uuid: &snap.player_uuid,
-                player_name: &snap.player_name,
-                reason: &snap.reason,
-                world: &snap.world,
-                x: snap.x,
-                y: snap.y,
-                z: snap.z,
-                level: snap.level,
-                xp: snap.xp,
-                contents: &snap.contents,
-                armor: &snap.armor,
-                offhand: &snap.offhand,
-                ender: &snap.ender,
-                created_at: snap.created_at,
-            };
-            self.insert_backup(&input)?;
+            let contents_json = serde_json::to_string(&snap.contents)?;
+            let armor_json = serde_json::to_string(&snap.armor)?;
+            let offhand_json = serde_json::to_string(&snap.offhand)?;
+            let ender_json = serde_json::to_string(&snap.ender)?;
+            tx.execute(
+                "INSERT INTO ir_backups (
+                    player_uuid, player_name, reason, world, x, y, z,
+                    level, xp, contents_json, armor_json, offhand_json, ender_json, created_at
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+                params![
+                    snap.player_uuid,
+                    snap.player_name,
+                    snap.reason,
+                    snap.world,
+                    snap.x,
+                    snap.y,
+                    snap.z,
+                    snap.level,
+                    snap.xp,
+                    contents_json,
+                    armor_json,
+                    offhand_json,
+                    ender_json,
+                    snap.created_at
+                ],
+            )?;
             imported += 1;
         }
+        tx.commit()?;
         Ok(imported)
     }
 }

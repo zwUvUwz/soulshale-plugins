@@ -26,7 +26,7 @@ fn orb(id: u64, x: f64, y: f64, z: f64, value: i32) -> OrbSnapshot {
 
 #[test]
 fn parses_real_lab_clumps_config_readonly() {
-    let lab_dir = Path::new(r"test_fixtures/plugins/Clumps");
+    let lab_dir = Path::new(r"d:\MC\MC_Soulshale_Test\run\plugins\Clumps");
     let bundle = LoadedBundle::load_from_dir(lab_dir);
     assert!(
         bundle.warnings.is_empty(),

@@ -39,7 +39,7 @@ mod tests;
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use abi_support::i18n::I18n;
@@ -48,6 +48,7 @@ use dashmap::DashMap;
 use parking_lot::RwLock;
 use rand::Rng;
 use soulshale_plugin::abi::entities::prop;
+use soulshale_plugin::abi::players::player_flag;
 use soulshale_plugin::abi::{self, BlockPos, Vec3};
 use soulshale_plugin::prelude::*;
 use soulshale_plugin::services::{self, Action};
@@ -87,9 +88,21 @@ pub struct TreeFellerState {
     config: RwLock<Arc<TreeFellerConfig>>,
     player_toggles: DashMap<u128, bool>,
     cooldowns: DashMap<u128, Instant>,
-    reentry_guard: AtomicBool,
+    active_fellers: DashMap<u128, ()>,
     trees_felled_count: AtomicU64,
     logs_broken_count: AtomicU64,
+}
+
+/// RAII guard removing a player from `active_fellers` even on early return or panic.
+struct ActiveFellGuard<'a> {
+    state: &'a TreeFellerState,
+    key: u128,
+}
+
+impl Drop for ActiveFellGuard<'_> {
+    fn drop(&mut self) {
+        self.state.active_fellers.remove(&self.key);
+    }
 }
 
 impl TreeFellerState {
@@ -103,7 +116,7 @@ impl TreeFellerState {
             config: RwLock::new(Arc::new(cfg)),
             player_toggles: DashMap::new(),
             cooldowns: DashMap::new(),
-            reentry_guard: AtomicBool::new(false),
+            active_fellers: DashMap::new(),
             trees_felled_count: AtomicU64::new(0),
             logs_broken_count: AtomicU64::new(0),
         }
@@ -176,9 +189,12 @@ impl TreeFellerState {
         self.cooldowns.insert(player.to_u128(), Instant::now() + dur);
     }
 
-    /// Clears transient per-player cooldown state on disconnect.
+    /// Clears transient per-player state on disconnect to avoid unbounded growth.
     pub fn on_player_leave(&self, player: Uuid) {
-        self.cooldowns.remove(&player.to_u128());
+        let key = player.to_u128();
+        self.cooldowns.remove(&key);
+        self.active_fellers.remove(&key);
+        self.player_toggles.remove(&key);
     }
 
     /// Total trees felled since enable.
@@ -262,6 +278,9 @@ impl ConcurrentPlugin for TreeFeller {
     }
 
     fn disable(&self, _ctx: &Ctx<'_>) -> Result<()> {
+        self.state.active_fellers.clear();
+        self.state.cooldowns.clear();
+        self.menus.clear();
         soulshale_plugin::info!(
             "{PLUGIN_ID} disabled (trees_felled={}, logs_broken={})",
             self.state.trees_felled(),
@@ -447,18 +466,16 @@ fn register_events(load: &mut Load<TreeFeller, Concurrent>) -> Result<()> {
             if e.is_cancelled() {
                 return Ok(());
             }
-            if plugin.state.reentry_guard.load(Ordering::Relaxed) {
-                return Ok(());
-            }
             let player_uuid = e.player();
-            if player_uuid.to_u128() == 0 {
+            let player_key = player_uuid.to_u128();
+            if player_key == 0 || plugin.state.active_fellers.contains_key(&player_key) {
                 return Ok(());
             }
             let cfg = plugin.state.config();
 
-            // Permission check
+            // Permission check (fail-closed)
             let player = Player::new(player_uuid);
-            if !player.has_permission(PERM_FELLER).unwrap_or(true)
+            if !player.has_permission(PERM_FELLER).unwrap_or(false)
                 && !player.has_permission(PERM_ADMIN).unwrap_or(false)
             {
                 return Ok(());
@@ -520,13 +537,18 @@ fn register_events(load: &mut Load<TreeFeller, Concurrent>) -> Result<()> {
                 return Ok(());
             }
 
-            // Sneak state check
+            // Sneak state check (authoritative `player_flag::SNEAKING`, with `prop::SNEAKING` fallback)
             let sneaking = ctx
-                .entity(player_uuid)
-                .get(prop::SNEAKING)
-                .ok()
-                .and_then(|v| v.as_bool())
-                .unwrap_or(false);
+                .player(player_uuid)
+                .state()
+                .map(|st| (st.flags & player_flag::SNEAKING) != 0)
+                .unwrap_or_else(|_| {
+                    ctx.entity(player_uuid)
+                        .get(prop::SNEAKING)
+                        .ok()
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false)
+                });
 
             // Check enchantment requirements on tool
             let enchants_snbt = held
@@ -658,8 +680,12 @@ fn register_events(load: &mut Load<TreeFeller, Concurrent>) -> Result<()> {
                 }
             }
 
-            // Perform felling (guarded against re-entrant BlockBreak events)
-            plugin.state.reentry_guard.store(true, Ordering::Relaxed);
+            // Perform felling (guarded per-player with RAII drop guard against re-entrant events/panics)
+            plugin.state.active_fellers.insert(player_key, ());
+            let _fell_guard = ActiveFellGuard {
+                state: &plugin.state,
+                key: player_key,
+            };
             let air = BlockState::parse("minecraft:air").unwrap_or(BlockState::NONE);
             let mut rng = rand::rng();
             let mut broken_logs = 0usize;
@@ -683,7 +709,10 @@ fn register_events(load: &mut Load<TreeFeller, Concurrent>) -> Result<()> {
                     }
                     continue;
                 }
-                let _ = world_mut.set_block(raw_pos, air);
+                // Only award drops and count log when `set_block` actually succeeds (prevents dupes).
+                if world_mut.set_block(raw_pos, air).is_err() {
+                    continue;
+                }
                 broken_logs += 1;
 
                 if cfg.log_drop_chance >= 1.0 || rng.random::<f64>() < cfg.log_drop_chance {
@@ -781,7 +810,15 @@ fn register_events(load: &mut Load<TreeFeller, Concurrent>) -> Result<()> {
                             };
                             let below_info =
                                 BlockInfo::from_state_text(&below_st.text().unwrap_or_default());
-                            if grass_set.contains(&below_info.material) {
+                            if grass_set.contains(&below_info.material)
+                                && services::may(
+                                    Some(player_uuid),
+                                    Action::Place,
+                                    World(world_handle),
+                                    raw_base,
+                                )
+                                .unwrap_or(false)
+                            {
                                 let _ = wm.set_block(raw_base, sap_state);
                                 planted += 1;
                             }
@@ -806,7 +843,7 @@ fn register_events(load: &mut Load<TreeFeller, Concurrent>) -> Result<()> {
                 }
             }
 
-            plugin.state.reentry_guard.store(false, Ordering::Relaxed);
+            drop(_fell_guard);
             plugin.state.start_cooldown(player_uuid, params.cooldown_ticks);
             plugin
                 .state

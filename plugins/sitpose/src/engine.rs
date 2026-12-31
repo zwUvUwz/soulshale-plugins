@@ -181,6 +181,8 @@ pub struct SitPoseEngine {
     sessions: DashMap<u128, ActiveSession>,
     /// Seat entity UUID (`u128`) -> passenger player UUID (`u128`) lookup.
     seat_index: DashMap<u128, Uuid>,
+    /// Seat entity UUID (`u128`) -> owning `WorldHandle` for safe cross-world/shutdown removal.
+    seat_worlds: DashMap<u128, soulshale_plugin::abi::WorldHandle>,
     /// Occupied block positions (world, x, y, z) -> player UUID when `same-block-rest` is true.
     block_index: DashMap<(String, i32, i32, i32), Uuid>,
     /// Players whose UUID is present in `gsit_sit_toggle`.
@@ -229,6 +231,7 @@ impl SitPoseEngine {
             store: Arc::new(store),
             sessions: DashMap::new(),
             seat_index: DashMap::new(),
+            seat_worlds: DashMap::new(),
             block_index: DashMap::new(),
             sit_toggle_rows: RwLock::new(sit_rows),
             player_toggle_rows: RwLock::new(player_rows),
@@ -258,6 +261,7 @@ impl SitPoseEngine {
             store: Arc::new(store),
             sessions: DashMap::new(),
             seat_index: DashMap::new(),
+            seat_worlds: DashMap::new(),
             block_index: DashMap::new(),
             sit_toggle_rows: RwLock::new(sit_rows),
             player_toggle_rows: RwLock::new(player_rows),
@@ -576,20 +580,61 @@ impl SitPoseEngine {
 
     /// Ends a player's session and cleans up any live seat entity / fixed pose / position restore.
     pub fn end_session_live(&self, ctx: &Ctx<'_>, player: Uuid) -> Option<ActiveSession> {
+        self.end_session_live_inner(ctx, player, true)
+    }
+
+    /// Ends a player's session during `VehicleExit` without queuing a redundant `dismount` write.
+    pub fn end_session_on_vehicle_exit(
+        &self,
+        ctx: &Ctx<'_>,
+        player: Uuid,
+    ) -> Option<ActiveSession> {
+        self.end_session_live_inner(ctx, player, false)
+    }
+
+    fn end_session_live_inner(
+        &self,
+        ctx: &Ctx<'_>,
+        player: Uuid,
+        call_dismount: bool,
+    ) -> Option<ActiveSession> {
         let session = self.end_session_in_memory(player)?;
         let cfg = self.config.read().clone();
 
         if matches!(session.kind, SessionKind::Pose { .. } | SessionKind::Crawl { .. }) {
             let ent = ctx.entity(player);
-            let _ = ent.set(soulshale_abi::entities::prop::POSE, &Value::Int(0));
-            let _ = ent.set(soulshale_abi::entities::prop::POSE_FIXED, &Value::Bool(false));
+            // Soulshale rejects `prop::POSE` writes unless `POSE_FIXED` is active; guard the reset
+            // so session teardown after teleports (e.g. RTP) never logs `invalid argument`.
+            let is_fixed = matches!(
+                ent.get(soulshale_abi::entities::prop::POSE_FIXED),
+                Ok(Value::Bool(true)) | Ok(Value::Int(1))
+            );
+            if is_fixed {
+                let _ = ent.set(soulshale_abi::entities::prop::POSE, &Value::Int(0));
+                let _ = ent.set(soulshale_abi::entities::prop::POSE_FIXED, &Value::Bool(false));
+            }
         }
 
         if let Some(seat) = session.seat_entity() {
-            let _ = ctx.entity(player).dismount();
-            let _ = ctx.entity(seat).remove();
-        } else if matches!(session.kind, SessionKind::PlayerSit { .. }) {
-            let _ = ctx.entity(player).dismount();
+            if call_dismount {
+                let ent = ctx.entity(player);
+                if ent.vehicle().ok().flatten().is_some() {
+                    let _ = ent.dismount();
+                }
+            }
+            if let Some((_, world)) = self.seat_worlds.remove(&seat.to_u128()) {
+                let _ = scheduler::run_on(Owner::World(world), 0, move |wctx| {
+                    let _ = wctx.entity(seat).remove();
+                    Ok(())
+                });
+            } else {
+                let _ = ctx.entity(seat).remove();
+            }
+        } else if call_dismount && matches!(session.kind, SessionKind::PlayerSit { .. }) {
+            let ent = ctx.entity(player);
+            if ent.vehicle().ok().flatten().is_some() {
+                let _ = ent.dismount();
+            }
         }
 
         if cfg.get_up_return
@@ -625,7 +670,11 @@ impl SitPoseEngine {
         let nbt = "{Invisible:1b,NoGravity:1b,Silent:1b,Invulnerable:1b,Marker:1b,Small:1b}";
         let key = Key::of("minecraft:armor_stand").ok()?;
         let seat = ctx.world(world_handle).spawn(key, at, yaw, 0.0, nbt).ok()?;
-        let _ = ctx.entity(player).mount(seat);
+        if ctx.entity(player).mount(seat).is_err() {
+            let _ = ctx.entity(seat).remove();
+            return None;
+        }
+        self.seat_worlds.insert(seat.to_u128(), world_handle);
         Some(seat)
     }
 
@@ -637,11 +686,73 @@ impl SitPoseEngine {
         }
     }
 
-    /// Clears all sessions on plugin disable.
+    /// Evicts cached sneak timestamp for a departing player.
+    pub fn evict_player_transient(&self, player: Uuid) {
+        self.last_sneak.remove(&player.to_u128());
+    }
+
+    /// Returns cached `last_sneak` entry count (for tests/diagnostics).
+    #[cfg(test)]
+    #[must_use]
+    pub fn last_sneak_count(&self) -> usize {
+        self.last_sneak.len()
+    }
+
+    /// Clears all sessions and schedules removal of all live seat entities on plugin disable.
     pub fn shutdown(&self) {
         let keys: Vec<Uuid> = self.sessions.iter().map(|e| e.value().player).collect();
         for player in keys {
-            let _ = self.end_session_in_memory(player);
+            if let Some(session) = self.end_session_in_memory(player) {
+                let is_pose = matches!(
+                    session.kind,
+                    SessionKind::Pose { .. } | SessionKind::Crawl { .. }
+                );
+                let seat_opt = session.seat_entity();
+                let seat_world = seat_opt
+                    .and_then(|s| self.seat_worlds.remove(&s.to_u128()).map(|(_, w)| w));
+                let _ = scheduler::run_on(Owner::of_entity(player), 0, move |pctx| {
+                    let ent = pctx.entity(player);
+                    if is_pose {
+                        let is_fixed = matches!(
+                            ent.get(soulshale_abi::entities::prop::POSE_FIXED),
+                            Ok(Value::Bool(true)) | Ok(Value::Int(1))
+                        );
+                        if is_fixed {
+                            let _ = ent.set(soulshale_abi::entities::prop::POSE, &Value::Int(0));
+                            let _ = ent.set(
+                                soulshale_abi::entities::prop::POSE_FIXED,
+                                &Value::Bool(false),
+                            );
+                        }
+                    }
+                    if ent.vehicle().ok().flatten().is_some() {
+                        let _ = ent.dismount();
+                    }
+                    Ok(())
+                });
+                if let Some(seat) = seat_opt
+                    && let Some(world) = seat_world
+                {
+                    let _ = scheduler::run_on(Owner::World(world), 0, move |wctx| {
+                        let _ = wctx.entity(seat).remove();
+                        Ok(())
+                    });
+                }
+            }
+        }
+        // Clean up any orphaned seats still tracked in `seat_worlds`.
+        let orphans: Vec<(u128, soulshale_plugin::abi::WorldHandle)> = self
+            .seat_worlds
+            .iter()
+            .map(|e| (*e.key(), *e.value()))
+            .collect();
+        self.seat_worlds.clear();
+        for (seat_id, world) in orphans {
+            let seat = Uuid::from_u128(seat_id);
+            let _ = scheduler::run_on(Owner::World(world), 0, move |wctx| {
+                let _ = wctx.entity(seat).remove();
+                Ok(())
+            });
         }
         self.seat_index.clear();
         self.block_index.clear();

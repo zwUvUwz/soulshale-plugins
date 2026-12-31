@@ -57,7 +57,7 @@ pub fn uuid_to_dashed(uuid: Uuid) -> String {
 #[must_use]
 pub fn parse_uuid(s: &str) -> Option<Uuid> {
     let hex: String = s.chars().filter(|c| *c != '-').collect();
-    if hex.len() != 32 {
+    if hex.len() != 32 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
     }
     let hi = u64::from_str_radix(&hex[0..16], 16).ok()?;
@@ -103,8 +103,9 @@ impl StatsStore {
     pub fn open(db_path: &Path) -> rusqlite::Result<Self> {
         if let Some(parent) = db_path.parent()
             && !parent.as_os_str().is_empty()
+            && let Err(err) = fs::create_dir_all(parent)
         {
-            let _ = fs::create_dir_all(parent);
+            soulshale_plugin::warn!("mcmmo-stats: failed to create dir {}: {err}", parent.display());
         }
         let conn = Connection::open(db_path)?;
         conn.execute_batch(
@@ -276,6 +277,61 @@ impl StatsStore {
         Ok(changed > 0)
     }
 
+    /// Atomically inserts newly reached milestones AND updates the player record in a single SQLite transaction.
+    /// Returns the list of `(skill, level, reward_pts)` actually inserted and committed.
+    pub fn claim_milestones_and_save(
+        &self,
+        record: &PlayerRecord,
+        candidates: &[(String, i32, i32)],
+    ) -> rusqlite::Result<Vec<(String, i32, i32)>> {
+        let mut conn = self.conn.lock();
+        let tx = conn.transaction()?;
+        let mut awarded = Vec::new();
+        let mut total_pts = 0i32;
+
+        // Ensure parent row exists before inserting milestones.
+        tx.execute(
+            "INSERT INTO mcmmostats_players (uuid, player_name, available_points, total_earned_points, last_updated)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(uuid) DO UPDATE SET player_name = excluded.player_name",
+            params![
+                record.uuid,
+                record.player_name,
+                record.available_points,
+                record.total_earned_points,
+                record.last_updated
+            ],
+        )?;
+
+        for (skill, level, pts) in candidates {
+            let changed = tx.execute(
+                "INSERT OR IGNORE INTO mcmmostats_milestones (uuid, skill_name, milestone_level)
+                 VALUES (?1, ?2, ?3)",
+                params![record.uuid, skill.to_ascii_uppercase(), *level],
+            )?;
+            if changed > 0 {
+                total_pts = total_pts.saturating_add(*pts);
+                awarded.push((skill.clone(), *level, *pts));
+            }
+        }
+
+        if total_pts > 0 {
+            tx.execute(
+                "UPDATE mcmmostats_players
+                 SET available_points = ?2, total_earned_points = ?3, last_updated = ?4
+                 WHERE uuid = ?1",
+                params![
+                    record.uuid,
+                    record.available_points.saturating_add(total_pts),
+                    record.total_earned_points.saturating_add(total_pts),
+                    record.last_updated
+                ],
+            )?;
+        }
+        tx.commit()?;
+        Ok(awarded)
+    }
+
     /// Lists top players by `total_earned_points`.
     pub fn top_players(&self, limit: usize) -> rusqlite::Result<Vec<(String, i32, i32)>> {
         let conn = self.conn.lock();
@@ -293,5 +349,16 @@ impl StatsStore {
             out.push(row?);
         }
         Ok(out)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_uuid;
+
+    #[test]
+    fn parse_uuid_rejects_non_ascii_without_panic() {
+        assert!(parse_uuid("éééééééééééééééééééééééééééééééé").is_none());
+        assert!(parse_uuid("01234567-89ab-cdef-0123-456789abcdef").is_some());
     }
 }

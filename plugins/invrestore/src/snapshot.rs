@@ -261,7 +261,7 @@ pub fn restore_to_player(
     true
 }
 
-/// Gives a player a single summary shulker box item representing a backup export.
+/// Gives a player shulker box item(s) containing the exported backup items in `minecraft:container`.
 pub fn export_shulker_to_player(
     ctx: &Ctx<'_>,
     staff_id: soulshale_plugin::abi::Uuid,
@@ -285,6 +285,21 @@ pub fn export_shulker_to_player(
 
     for (chunk_idx, chunk) in all_items.chunks(ENDER_SLOTS).enumerate() {
         if let Ok(shulker) = ItemStack::of("minecraft:shulker_box", 1) {
+            let mut container_entries = Vec::with_capacity(chunk.len());
+            for (slot_idx, saved) in chunk.iter().enumerate() {
+                if let Some(stack) = decode_saved_item(saved)
+                    && let Ok(snbt) = stack.to_snbt()
+                {
+                    container_entries.push(format!("{{slot:{slot_idx},item:{snbt}}}"));
+                }
+            }
+            let container_snbt = format!("[{}]", container_entries.join(","));
+            if shulker
+                .set_component("minecraft:container", &container_snbt)
+                .is_err()
+            {
+                continue;
+            }
             let name = format!(
                 "Backup #{} ({}) [Part {}]",
                 snap.id,

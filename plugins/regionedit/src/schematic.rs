@@ -18,6 +18,12 @@ use crate::geometry::Vec3i;
 pub const DEFAULT_DATA_VERSION: i32 = 4189;
 /// Sponge Schematic v2 format version.
 pub const SCHEMATIC_VERSION_V2: i32 = 2;
+/// Maximum decompressed schematic NBT payload size (64 MiB).
+pub const MAX_SCHEMATIC_NBT_BYTES: u64 = 64 * 1024 * 1024;
+/// Maximum schematic volume (`width * height * length`).
+pub const MAX_SCHEMATIC_VOLUME: usize = 4_000_000;
+/// Maximum schematic palette ID accepted during decoding.
+pub const MAX_PALETTE_ID: u32 = 65_535;
 
 /// Validates and sanitizes a schematic name (blocks path traversal).
 pub fn sanitize_schem_name(raw: &str) -> RegionResult<String> {
@@ -124,6 +130,11 @@ pub fn decode_sponge_nbt(nbt_bytes: &[u8]) -> RegionResult<Clipboard> {
         .checked_mul(height as usize)
         .and_then(|v| v.checked_mul(length as usize))
         .ok_or_else(|| RegionEditError::Schematic("Schematic dimensions overflow.".to_owned()))?;
+    if expected > MAX_SCHEMATIC_VOLUME {
+        return Err(RegionEditError::Schematic(format!(
+            "Schematic volume {expected} exceeds maximum allowed {MAX_SCHEMATIC_VOLUME}."
+        )));
+    }
 
     // Sponge v3 stores palette + data under `Blocks`, v2 puts them at top-level.
     let (palette_compound, data_bytes) =
@@ -165,6 +176,11 @@ pub fn decode_sponge_nbt(nbt_bytes: &[u8]) -> RegionResult<Clipboard> {
             .as_i64()
             .and_then(|v| u32::try_from(v).ok())
             .ok_or_else(|| RegionEditError::Schematic(format!("Invalid palette ID for '{state}'.")))?;
+        if id > MAX_PALETTE_ID {
+            return Err(RegionEditError::Schematic(format!(
+                "Palette ID {id} for '{state}' exceeds maximum allowed {MAX_PALETTE_ID}."
+            )));
+        }
         id_to_state.insert(id, state.to_owned());
         max_id = max_id.max(id);
     }
@@ -230,13 +246,27 @@ pub fn load_schematic(dir: &Path, name: &str) -> RegionResult<Clipboard> {
     let schem_path = dir.join(format!("{clean}.schem"));
     if schem_path.is_file() {
         let raw = fs::read(&schem_path)?;
-        let mut decoder = GzDecoder::new(raw.as_slice());
+        let decoder = GzDecoder::new(raw.as_slice());
         let mut nbt = Vec::new();
-        // Accept either gzipped or uncompressed NBT gracefully.
-        if decoder.read_to_end(&mut nbt).is_ok() {
-            return decode_sponge_nbt(&nbt);
+        // Accept either gzipped or uncompressed NBT gracefully, capped against zip bombs.
+        match decoder.take(MAX_SCHEMATIC_NBT_BYTES + 1).read_to_end(&mut nbt) {
+            Ok(_) => {
+                if nbt.len() as u64 > MAX_SCHEMATIC_NBT_BYTES {
+                    return Err(RegionEditError::Schematic(
+                        "Decompressed schematic exceeds maximum allowed size (64 MiB).".to_owned(),
+                    ));
+                }
+                return decode_sponge_nbt(&nbt);
+            }
+            Err(_) => {
+                if raw.len() as u64 > MAX_SCHEMATIC_NBT_BYTES {
+                    return Err(RegionEditError::Schematic(
+                        "Schematic exceeds maximum allowed size (64 MiB).".to_owned(),
+                    ));
+                }
+                return decode_sponge_nbt(&raw);
+            }
         }
-        return decode_sponge_nbt(&raw);
     }
 
     let json_path = dir.join(format!("{clean}.json"));

@@ -160,7 +160,9 @@ pub fn player_has_permission(player: Uuid, node: &str) -> bool {
 pub fn sender_has_permission(sender: Sender, node: &str) -> bool {
     match sender {
         Sender::Player(uuid) => player_has_permission(uuid, node),
-        Sender::Console | Sender::CommandBlock(_, _) | Sender::Entity(_) | _ => true,
+        Sender::Console => true,
+        // Default-deny command blocks, non-player entities, and any unknown sender variants.
+        _ => false,
     }
 }
 

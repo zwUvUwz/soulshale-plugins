@@ -34,7 +34,7 @@ fn sample_lock(uid: StdUuid, inv_slot: u32, can_modify: bool) -> ShulkerLock {
 
 #[test]
 fn parses_real_lab_axshulkers_configs() {
-    let lab_dir = Path::new(r"test_fixtures/plugins/AxShulkers");
+    let lab_dir = Path::new(r"d:\MC\MC_Soulshale_Test\run\plugins\AxShulkers");
     if !lab_dir.join("config.yml").is_file() {
         return;
     }

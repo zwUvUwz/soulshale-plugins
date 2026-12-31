@@ -172,11 +172,7 @@ impl ConcurrentPlugin for MobStats {
 type Cmd = Command<MobStats, soulshale_plugin::Concurrent>;
 
 fn register_commands(load: &mut Load<MobStats, soulshale_plugin::Concurrent>) -> Result<()> {
-    for label in ["ms", "mobstats", "cma", "custommobattributes", "reloadcustommobattributes", "reloadcma", "rcma"] {
-        if matches!(label, "reloadcustommobattributes" | "reloadcma" | "rcma") {
-            load.command(Cmd::literal(label).executes(|plugin, _ctx, inv| cmd_reload(plugin, inv)))?;
-            continue;
-        }
+    for label in ["ms", "mobstats"] {
         load.command(
             Cmd::literal(label)
                 .executes(|plugin, _ctx, inv| cmd_status(plugin, inv))
@@ -198,12 +194,17 @@ fn register_commands(load: &mut Load<MobStats, soulshale_plugin::Concurrent>) ->
     }
     for label in ["getmultiplier", "getmult"] {
         load.command(
-            Cmd::literal(label).then(Cmd::argument("mob", ArgType::Word).executes(
-                |plugin, _ctx, inv| {
-                    let mob = inv.string("mob").unwrap_or_default();
-                    cmd_info(plugin, inv, mob)
-                },
-            )),
+            Cmd::literal(label)
+                .executes(move |_plugin, _ctx, inv| {
+                    inv.reply(&Text::plain(format!("Usage: /{label} <mob>")))?;
+                    Ok(0)
+                })
+                .then(Cmd::argument("mob", ArgType::Word).executes(
+                    |plugin, _ctx, inv| {
+                        let mob = inv.string("mob").unwrap_or_default();
+                        cmd_info(plugin, inv, mob)
+                    },
+                )),
         )?;
     }
     for label in ["adultsalsoaffectbabies", "adultsaffectbabies"] {
@@ -444,6 +445,8 @@ fn register_events(load: &mut Load<MobStats, soulshale_plugin::Concurrent>) -> R
 
 fn apply_effective_stats(ent: &soulshale_plugin::EntityMut<'_>, stats: &EffectiveStats) -> u64 {
     let mut applied = 0u64;
+    let prev_hp = ent.health().ok();
+    let prev_max = ent.max_health().ok();
     for attr in MobAttribute::ALL {
         let Ok(attr_key) = Key::of(attr.mc_key()) else {
             continue;
@@ -474,13 +477,19 @@ fn apply_effective_stats(ent: &soulshale_plugin::EntityMut<'_>, stats: &Effectiv
             }
         }
     }
-    // Keep entity health synced to updated max_health on spawn.
+    // Keep entity health synced proportionally to updated max_health on spawn (never heal damaged mobs).
     if ((stats.multiplier(MobAttribute::Health) - 1.0).abs() > f64::EPSILON
         || stats.base_override(MobAttribute::Health).is_some())
-        && let Ok(max_hp) = ent.max_health()
-        && max_hp > 0.0
+        && let Ok(new_max) = ent.max_health()
+        && new_max > 0.0
     {
-        let _ = ent.set_health(max_hp);
+        let target_hp = match (prev_hp, prev_max) {
+            (Some(hp), Some(old_max)) if old_max > 0.0 && hp < old_max => {
+                ((hp / old_max) * new_max).clamp(1.0, new_max)
+            }
+            _ => new_max,
+        };
+        let _ = ent.set_health(target_hp);
     }
     applied
 }
@@ -538,7 +547,7 @@ mod tests {
 
     #[test]
     fn parse_real_lab_custom_mob_attributes_readonly() {
-        let lab_dir = Path::new(r"test_fixtures/plugins/custom-mob-attributes");
+        let lab_dir = Path::new(r"d:\MC\MC_Soulshale_Test\run\plugins\custom-mob-attributes");
         if !lab_dir.join("config.yml").is_file() {
             return;
         }

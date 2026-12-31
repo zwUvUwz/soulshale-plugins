@@ -75,35 +75,23 @@ pub fn register_permissions(load: &mut Load<SitPose, soulshale_plugin::Concurren
 
 type Cmd = Command<SitPose, soulshale_plugin::Concurrent>;
 
-/// Registers all SitPose commands matching GSit 3.5.1 `plugin.yml`.
+/// Registers all SitPose commands (without legacy `gsit*` command aliases).
 pub fn register_commands(load: &mut Load<SitPose, soulshale_plugin::Concurrent>) -> Result<()> {
-    for alias in ["sit", "gsit"] {
-        load.command(
-            Cmd::literal(alias)
-                .executes(cmd_sit)
-                .then(Cmd::literal("toggle").executes(cmd_sittoggle))
-                .then(Cmd::literal("playertoggle").executes(cmd_psit_toggle)),
-        )?;
-    }
-    for alias in ["lay", "glay"] {
-        load.command(Cmd::literal(alias).executes(cmd_lay))?;
-    }
-    for alias in ["layback", "glayback"] {
-        load.command(Cmd::literal(alias).executes(cmd_layback))?;
-    }
-    for alias in ["bellyflop", "gbellyflop"] {
-        load.command(Cmd::literal(alias).executes(cmd_bellyflop))?;
-    }
-    for alias in ["spin", "gspin"] {
-        load.command(Cmd::literal(alias).executes(cmd_spin))?;
-    }
-    for alias in ["crawl", "gcrawl"] {
-        load.command(
-            Cmd::literal(alias)
-                .executes(cmd_crawl)
-                .then(Cmd::literal("toggle").executes(cmd_crawltoggle)),
-        )?;
-    }
+    load.command(
+        Cmd::literal("sit")
+            .executes(cmd_sit)
+            .then(Cmd::literal("toggle").executes(cmd_sittoggle))
+            .then(Cmd::literal("playertoggle").executes(cmd_psit_toggle)),
+    )?;
+    load.command(Cmd::literal("lay").executes(cmd_lay))?;
+    load.command(Cmd::literal("layback").executes(cmd_layback))?;
+    load.command(Cmd::literal("bellyflop").executes(cmd_bellyflop))?;
+    load.command(Cmd::literal("spin").executes(cmd_spin))?;
+    load.command(
+        Cmd::literal("crawl")
+            .executes(cmd_crawl)
+            .then(Cmd::literal("toggle").executes(cmd_crawltoggle)),
+    )?;
     load.command(Cmd::literal("sittoggle").executes(cmd_sittoggle))?;
     load.command(Cmd::literal("crawltoggle").executes(cmd_crawltoggle))?;
     load.command(
@@ -116,9 +104,6 @@ pub fn register_commands(load: &mut Load<SitPose, soulshale_plugin::Concurrent>)
                 }),
             ),
     )?;
-    for reload_alias in ["gsitreload", "gsitrl"] {
-        load.command(Cmd::literal(reload_alias).executes(cmd_reload))?;
-    }
     for root in ["sp", "sitpose"] {
         load.command(
             Cmd::literal(root)
@@ -177,6 +162,8 @@ fn cmd_sit(plugin: &SitPose, ctx: &Ctx<'_>, inv: &Invocation<'_>) -> Result<i32>
     }
 
     let origin = ctx.entity(player).location().ok();
+    // Clean up any previous live session/seat BEFORE spawning a new one.
+    let _ = plugin.engine.end_session_live(ctx, player);
     let (block, seat_entity) = if let Some(loc) = &origin {
         let bp = BlockPos {
             x: loc.pos.x.floor() as i32,
@@ -279,6 +266,8 @@ fn start_pose_command(
         return Ok(0);
     }
     let origin = ctx.entity(player).location().ok();
+    // Clean up any previous live session/seat BEFORE spawning a new one.
+    let _ = plugin.engine.end_session_live(ctx, player);
     let (block, seat_entity) = if let Some(loc) = &origin {
         let bp = BlockPos {
             x: loc.pos.x.floor() as i32,

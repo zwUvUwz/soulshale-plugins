@@ -301,6 +301,21 @@ async fn http_get_bytes(url: &str) -> (StatusCode, Vec<u8>) {
     )
 }
 
+#[test]
+fn sanitize_id_blocks_traversal_and_auth_fails_closed() {
+    use crate::engine::sanitize_id;
+    use crate::web::constant_time_eq;
+
+    assert_eq!(sanitize_id(".."), "");
+    assert_eq!(sanitize_id("."), "");
+    assert_eq!(sanitize_id("../secret"), "secret");
+    assert_eq!(sanitize_id("overworld..nether"), "");
+    assert_eq!(sanitize_id("overworld_the_nether"), "overworld_the_nether");
+    assert!(constant_time_eq(b"secret-token", b"secret-token"));
+    assert!(!constant_time_eq(b"secret-token", b"secret-tokeN"));
+    assert!(!constant_time_eq(b"short", b"longer"));
+}
+
 async fn http_get(url: &str) -> (StatusCode, String) {
     let rest = url.strip_prefix("http://").expect("http prefix");
     let (host, path) = rest.split_once('/').expect("slash");

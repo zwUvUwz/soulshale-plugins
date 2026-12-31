@@ -831,13 +831,15 @@ pub fn register_events(load: &mut Load<crate::EconGui, Concurrent>) -> Result<()
         Ok(())
     })?;
 
-    load.on::<event::InventoryClose>().handle(|plugin, _ctx, e| {
-        let _ = plugin
-            .state
-            .sessions
-            .close_if_container(e.player(), e.container());
-        Ok(())
-    })?;
+    load.on::<event::InventoryClose>()
+        .skip_own()
+        .handle(|plugin, _ctx, e| {
+            let _ = plugin
+                .state
+                .sessions
+                .close_if_container(e.player(), e.container());
+            Ok(())
+        })?;
 
     load.on::<event::PlayerJoin>().handle(|plugin, _ctx, e| {
         plugin
@@ -865,8 +867,16 @@ pub fn register_events(load: &mut Load<crate::EconGui, Concurrent>) -> Result<()
             return Ok(());
         };
         e.cancel();
-        let msg = e.text().trim();
         let bundle = plugin.state.bundle();
+        if !has_perm(viewer, PERM_ADMIN) {
+            let _ = Player::new(viewer).send(to_text(
+                bundle
+                    .messages
+                    .get("error.no-permission", "You do not have permission."),
+            ));
+            return Ok(());
+        }
+        let msg = e.text().trim();
         if msg.eq_ignore_ascii_case("cancel") {
             let _ = Player::new(viewer).send(to_text(
                 bundle.messages.get("messages.action-cancelled", "Action cancelled."),

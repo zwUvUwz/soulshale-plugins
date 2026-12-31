@@ -73,13 +73,28 @@ impl StatGui {
         self.tracker.clear();
     }
 
+    /// Clears a single player's tracked GUI session (called on disconnect).
+    pub fn close(&self, player: Uuid) {
+        self.tracker.close(player);
+    }
+
+    /// Cancels inventory drags inside the StatBoard GUI.
+    pub fn handle_drag(&self, ev: &mut soulshale_plugin::event::DragEvent<'_>) {
+        if (ev.flags() & menu_flag::PLUGIN) == 0 {
+            return;
+        }
+        if self.tracker.matches_menu_type(ev.player(), ev.menu_type()) {
+            soulshale_plugin::LockedSlots::top(MENU_ROWS * 9).guard_drag(ev);
+        }
+    }
+
     /// Handles inventory click events inside the StatBoard GUI.
     pub fn handle_click(&self, plugin: &StatBoard, _ctx: &Ctx<'_>, ev: &mut ClickEvent<'_>) {
         if (ev.flags() & menu_flag::PLUGIN) == 0 {
             return;
         }
         let viewer = ev.player();
-        if !self.tracker.matches_menu_type(viewer, MENU_TYPE) {
+        if !self.tracker.matches_menu_type(viewer, ev.menu_type()) {
             return;
         }
         ev.cancel();

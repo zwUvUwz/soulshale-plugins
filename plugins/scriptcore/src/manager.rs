@@ -9,7 +9,7 @@ use std::time::Instant;
 use parking_lot::RwLock;
 use rhai::{AST, CallFnOptions, Dynamic, Engine, Scope};
 
-use crate::host::{HostBridge, ScriptRegistrations, build_engine, run_ast_init};
+use crate::host::{HostBridge, ScriptCapabilities, ScriptRegistrations, build_engine_with_caps, run_ast_init};
 use crate::storage::VarStore;
 use crate::util::normalize_script_name;
 
@@ -662,12 +662,14 @@ impl ScriptManager {
             }
         };
 
+        let caps = ScriptCapabilities::from_source(&source);
         let regs = Arc::new(parking_lot::Mutex::new(ScriptRegistrations::default()));
-        let engine = build_engine(
+        let engine = build_engine_with_caps(
             Arc::clone(&self.host),
             Arc::clone(&self.vars),
             self.data_dir.clone(),
             Arc::clone(&regs),
+            caps,
         );
 
         let const_scope = extract_top_level_consts(&engine, &source);
@@ -800,8 +802,10 @@ fn extract_top_level_consts(engine: &Engine, source: &str) -> Scope<'static> {
     }
 
     let mut scope = Scope::new();
-    if !const_chunks.is_empty() {
-        let _ = engine.eval_with_scope::<Dynamic>(&mut scope, &const_chunks);
+    if !const_chunks.is_empty()
+        && let Err(e) = engine.eval_with_scope::<Dynamic>(&mut scope, &const_chunks)
+    {
+        soulshale_plugin::warn!("scriptcore const pre-eval failed: {e}");
     }
     scope
 }

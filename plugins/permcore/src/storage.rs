@@ -112,6 +112,13 @@ impl Storage {
         .map_err(|e| format!("SQLite PRAGMA failed: {e}"))?;
         conn.execute_batch(SCHEMA_SQL)
             .map_err(|e| format!("SQLite schema init failed: {e}"))?;
+        conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS permcore_meta (
+                 key TEXT PRIMARY KEY,
+                 value TEXT NOT NULL
+             );",
+        )
+        .map_err(|e| format!("failed to ensure permcore_meta: {e}"))?;
         if auto_create_default {
             conn.execute(
                 "INSERT OR IGNORE INTO luckperms_groups (name) VALUES ('default')",
@@ -120,6 +127,35 @@ impl Storage {
             .map_err(|e| format!("failed to ensure default group: {e}"))?;
         }
         Ok(Self { conn })
+    }
+
+    /// Reads persisted monotonic revision counter (defaults to `1` if unset).
+    pub fn load_revision(&self) -> Result<u64, String> {
+        let val: Option<String> = self
+            .conn
+            .query_row(
+                "SELECT value FROM permcore_meta WHERE key = 'revision'",
+                [],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(|e| format!("read revision failed: {e}"))?;
+        Ok(val
+            .and_then(|s| s.parse::<u64>().ok())
+            .filter(|&v| v >= 1)
+            .unwrap_or(1))
+    }
+
+    /// Persists the monotonic revision counter so restarts never allow Ed25519 replay.
+    pub fn save_revision(&self, rev: u64) -> Result<(), String> {
+        self.conn
+            .execute(
+                "INSERT INTO permcore_meta (key, value) VALUES ('revision', ?1)
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                params![rev.to_string()],
+            )
+            .map_err(|e| format!("save revision failed: {e}"))?;
+        Ok(())
     }
 
     /// Loads the entire 6-table snapshot into memory for compilation.

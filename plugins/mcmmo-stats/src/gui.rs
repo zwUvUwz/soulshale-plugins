@@ -414,6 +414,19 @@ pub fn open_reset_confirm_gui(
 pub fn register_events(
     load: &mut Load<crate::McMmoStats, Concurrent>,
 ) -> Result<()> {
+    load.on::<event::InventoryDrag>().handle(|plugin, _ctx, ev| {
+        if ev.flags() & menu_flag::PLUGIN == 0 {
+            return Ok(());
+        }
+        let player_uuid = ev.player();
+        if let Some(session) = plugin.state.menus.get_cloned(player_uuid)
+            && session.menu_type == ev.menu_type()
+        {
+            LockedSlots::top(session.data.size).guard_drag(ev);
+        }
+        Ok(())
+    })?;
+
     load.on::<event::InventoryClick>().handle(|plugin, _ctx, ev| {
         if ev.flags() & menu_flag::PLUGIN == 0 {
             return Ok(());
@@ -468,6 +481,22 @@ pub fn register_events(
                 play_ui_sound(player_uuid, "ui.button.click", sounds_on);
             }
             SlotAction::ConfirmReset => {
+                if !Player::new(player_uuid)
+                    .has_permission(crate::commands::PERM_RESET)
+                    .unwrap_or(false)
+                    && !Player::new(player_uuid)
+                        .has_permission(crate::commands::PERM_ADMIN)
+                        .unwrap_or(false)
+                {
+                    let _ = Player::new(player_uuid).send(to_text("<red>Bạn không có quyền tẩy điểm."));
+                    play_ui_sound(player_uuid, "entity.villager.no", sounds_on);
+                    return Ok(());
+                }
+                if let Err(msg) = crate::commands::charge_reset_cost(&plugin.state.engine, player_uuid) {
+                    let _ = Player::new(player_uuid).send(to_text(&msg));
+                    play_ui_sound(player_uuid, "entity.villager.no", sounds_on);
+                    return Ok(());
+                }
                 let player_name = Player::new(player_uuid).name().ok();
                 match plugin
                     .state
@@ -498,10 +527,10 @@ pub fn register_events(
                 });
             }
             SlotAction::AllocateStat(stat_id) => {
-                let amount = if ev.button() == 1 {
-                    50
-                } else if ev.click() == click::QUICK_MOVE {
+                let amount = if ev.click() == click::QUICK_MOVE {
                     10
+                } else if ev.button() == 1 {
+                    50
                 } else {
                     1
                 };
@@ -563,7 +592,9 @@ pub fn register_events(
         Ok(())
     })?;
 
-    load.on::<event::InventoryClose>().handle(|plugin, _ctx, ev| {
+    load.on::<event::InventoryClose>()
+        .skip_own()
+        .handle(|plugin, _ctx, ev| {
         let _ = plugin
             .state
             .menus

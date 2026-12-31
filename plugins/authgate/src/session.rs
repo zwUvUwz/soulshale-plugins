@@ -164,6 +164,9 @@ pub struct SessionManager {
     pending_configure: DashMap<u64, PendingConfigure>,
     pending_bedrock_forms: DashMap<u32, PendingBedrockForm>,
     post_join_notices: DashMap<StdUuid, &'static str>,
+    /// Persistent brute-force lockout counters keyed by `(ip, lowercase_username)`.
+    /// Survives disconnects so reconnects cannot bypass `max_login_attempts` / cooldown.
+    login_failures: DashMap<(String, String), (u32, i64)>,
 }
 
 impl SessionManager {
@@ -181,6 +184,56 @@ impl SessionManager {
             pending_configure: DashMap::new(),
             pending_bedrock_forms: DashMap::new(),
             post_join_notices: DashMap::new(),
+            login_failures: DashMap::new(),
+        }
+    }
+
+    fn failure_key(ip: &str, username: &str) -> (String, String) {
+        (ip.trim().to_ascii_lowercase(), username.trim().to_ascii_lowercase())
+    }
+
+    /// Checks whether `(ip, username)` is currently in a reconnect-persistent brute-force cooldown.
+    pub fn is_pair_in_cooldown(&self, ip: &str, username: &str, delay_ms: u64, now_ms: i64) -> bool {
+        if delay_ms == 0 {
+            return false;
+        }
+        let key = Self::failure_key(ip, username);
+        let Some(entry) = self.login_failures.get(&key) else {
+            return false;
+        };
+        let last_ms = entry.1;
+        last_ms > 0
+            && now_ms >= last_ms
+            && (now_ms - last_ms) < i64::try_from(delay_ms).unwrap_or(i64::MAX)
+    }
+
+    /// Records a failed attempt for `(ip, username)` (persists across disconnects).
+    pub fn record_pair_failure(&self, ip: &str, username: &str, now_ms: i64) -> u32 {
+        // Bound map growth by pruning entries older than 1 hour.
+        if self.login_failures.len() > 4096 {
+            self.login_failures
+                .retain(|_, (_, ts)| now_ms.saturating_sub(*ts) < 3_600_000);
+        }
+        let key = Self::failure_key(ip, username);
+        let mut entry = self.login_failures.entry(key).or_insert((0, 0));
+        if entry.1 > 0 && now_ms.saturating_sub(entry.1) >= 600_000 {
+            entry.0 = 0;
+        }
+        entry.0 = entry.0.saturating_add(1);
+        entry.1 = now_ms;
+        entry.0
+    }
+
+    /// Clears persisted brute-force failures for `(ip, username)` on successful login.
+    pub fn clear_pair_failures(&self, ip: &str, username: &str) {
+        let key = Self::failure_key(ip, username);
+        self.login_failures.remove(&key);
+    }
+
+    /// Evicts stale `pending_ips` entries when map grows unexpectedly large.
+    pub fn cap_pending_ips(&self) {
+        if self.pending_ips.len() > 2048 {
+            self.pending_ips.clear();
         }
     }
 
@@ -308,6 +361,7 @@ impl SessionManager {
 
     /// Stores a player's normalized IP captured during `PlayerLogin`.
     pub fn remember_login_ip(&self, uuid: StdUuid, raw_address: &str) {
+        self.cap_pending_ips();
         self.pending_ips.insert(uuid, normalize_ip(raw_address));
     }
 

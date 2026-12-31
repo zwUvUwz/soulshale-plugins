@@ -403,10 +403,10 @@ mod tests {
     }
 
     #[test]
-    fn renders_server_hex_gradient_and_color_tags() {
+    fn renders_toka_beos_hex_gradient_and_color_tags() {
         let motd = render_motd_lines(
-            "          <gradient:#302736:#ee9ab0><bold>Example Server</bold></gradient> <color:#d95276>[1.21.x-26.x]</color>",
-            " <color:#ffd0d1>Chào mừng đến với thế giới của Toki và Server!</color> <white>Chúc Alex chơi vui vẻ!</white>",
+            "          <gradient:#302736:#ee9ab0><bold>Kagami Toki & Toka</bold></gradient> <color:#d95276>[1.21.x-26.x]</color>",
+            " <color:#ffd0d1>Chào mừng đến với thế giới của Toki và Toka BEOS!</color> <white>Chúc Toka chơi vui vẻ!</white>",
         );
         assert!(motd.is_json());
         let s = motd.as_str();
@@ -414,6 +414,6 @@ mod tests {
         assert!(!s.contains("</color>"), "unparsed </color> tag leaked: {s}");
         assert!(!s.contains("<gradient:"), "unparsed <gradient:> tag leaked: {s}");
         assert!(s.contains("1.21.x-26.x"), "missing version text: {s}");
-        assert!(s.contains("Server!"), "missing Vietnamese text: {s}");
+        assert!(s.contains("Toka BEOS!"), "missing Vietnamese text: {s}");
     }
 }

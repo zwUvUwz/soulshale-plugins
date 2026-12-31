@@ -186,14 +186,14 @@ pub fn compute_tax_micros(gross_micros: i128, cfg: &PayTaxConfig) -> (i128, i128
                 .brackets
                 .iter()
                 .find(|b| b.up_to.is_none_or(|cap| gross <= cap))
-                .map_or(0.0, |b| b.rate.clamp(0.0, 100.0));
+                .map_or(0.0, |b| if b.rate.is_finite() { b.rate.clamp(0.0, 100.0) } else { 0.0 });
             gross * rate / 100.0
         }
         TaxMode::Progressive => {
             let mut prev_cap = 0.0_f64;
             let mut fee = 0.0_f64;
             for b in &cfg.brackets {
-                let rate = b.rate.clamp(0.0, 100.0);
+                let rate = if b.rate.is_finite() { b.rate.clamp(0.0, 100.0) } else { 0.0 };
                 let upper = b.up_to.unwrap_or(f64::INFINITY);
                 if gross <= prev_cap {
                     break;

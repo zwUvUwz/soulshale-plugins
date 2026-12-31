@@ -697,31 +697,10 @@ pub fn execute_transaction(
         if !item.can_buy() {
             return "&cThis item cannot be bought.".to_owned();
         }
-        // Check stock limit
-        if let Some(max_s) = item.stock_limit {
-            let rem = state
-                .storage
-                .get_item_stock(&item.db_key)
-                .ok()
-                .flatten()
-                .unwrap_or(max_s);
-            if rem < i64::from(qty) {
-                return format!("&cOut of stock! Remaining: {rem}");
-            }
-        }
-        if let Some(max_ps) = item.player_stock_limit {
-            let rem = state
-                .storage
-                .get_player_stock(&item.db_key, &uuid_str)
-                .ok()
-                .flatten()
-                .unwrap_or(max_ps);
-            if rem < i64::from(qty) {
-                return format!("&cPersonal stock limit reached! Remaining: {rem}");
-            }
-        }
-
         let total = buy_p * f64::from(qty);
+        if !total.is_finite() || total < 0.0 {
+            return "&cInvalid shop price configured.".to_owned();
+        }
         // Ensure inventory can fit the item (skip if command-only item).
         if item.buy_commands.is_empty() {
             let norm = normalize_item_id(&item.material);
@@ -731,63 +710,114 @@ pub fn execute_transaction(
             if !has_inventory_space(ctx, viewer, &stack) {
                 return "&cNot enough inventory space!".to_owned();
             }
+        } else if !economy::is_safe_player_name(&player_name) {
+            return "&cInvalid player name for command execution.".to_owned();
         }
+
+        // Atomically reserve stock limits BEFORE withdrawing currency.
+        let mut reserved_global = false;
+        if let Some(max_s) = item.stock_limit {
+            match state
+                .storage
+                .try_consume_item_stock(&item.db_key, max_s, i64::from(qty))
+            {
+                Ok(None) => reserved_global = true,
+                Ok(Some(rem)) => return format!("&cOut of stock! Remaining: {rem}"),
+                Err(e) => {
+                    soulshale_plugin::warn!("shopgui: stock check failed for {}: {e}", item.db_key);
+                    return "&cShop storage error; purchase cancelled.".to_owned();
+                }
+            }
+        }
+        let mut reserved_player = false;
+        if let Some(max_ps) = item.player_stock_limit {
+            match state.storage.try_consume_player_stock(
+                &item.db_key,
+                &uuid_str,
+                max_ps,
+                i64::from(qty),
+            ) {
+                Ok(None) => reserved_player = true,
+                Ok(Some(rem)) => {
+                    if reserved_global && let Some(max_s) = item.stock_limit {
+                        let _ = state.storage.refund_item_stock(&item.db_key, max_s, i64::from(qty));
+                    }
+                    return format!("&cPersonal stock limit reached! Remaining: {rem}");
+                }
+                Err(e) => {
+                    if reserved_global && let Some(max_s) = item.stock_limit {
+                        let _ = state.storage.refund_item_stock(&item.db_key, max_s, i64::from(qty));
+                    }
+                    soulshale_plugin::warn!("shopgui: player stock check failed for {}: {e}", item.db_key);
+                    return "&cShop storage error; purchase cancelled.".to_owned();
+                }
+            }
+        }
+
+        let refund_stock = || {
+            if reserved_global && let Some(max_s) = item.stock_limit {
+                let _ = state.storage.refund_item_stock(&item.db_key, max_s, i64::from(qty));
+            }
+            if reserved_player && let Some(max_ps) = item.player_stock_limit {
+                let _ = state.storage.refund_player_stock(&item.db_key, &uuid_str, max_ps, i64::from(qty));
+            }
+        };
 
         match economy::withdraw(Some(ctx), viewer, currency, total) {
             TxOutcome::Ok => {}
             TxOutcome::InsufficientFunds => {
+                refund_stock();
                 return format!("&cInsufficient funds! Need {}.", currency.format(total));
             }
             TxOutcome::Unavailable => {
+                refund_stock();
                 return "&cConfigured economy provider is unavailable.".to_owned();
             }
         }
 
         if item.buy_commands.is_empty() {
             let norm = normalize_item_id(&item.material);
-            if let Ok(stack) = ItemStack::of(&norm, qty) {
-                let _ = ctx.player(viewer).give(&stack);
+            let give_res = ItemStack::of(&norm, qty).and_then(|stack| ctx.player(viewer).give(&stack));
+            if let Err(e) = give_res {
+                soulshale_plugin::warn!("shopgui: give failed for {player_name} ({norm} x{qty}): {e}");
+                let refund_res = economy::deposit(viewer, currency, total);
+                if refund_res != TxOutcome::Ok {
+                    soulshale_plugin::error!(
+                        "shopgui: CRITICAL refund failed after give error for {player_name}: {total} {:?}",
+                        currency
+                    );
+                }
+                refund_stock();
+                return "&cInventory delivery failed; purchase refunded.".to_owned();
             }
         } else {
+            let mut failed = false;
             for cmd in &item.buy_commands {
                 let rendered = cmd
                     .trim_start_matches('/')
                     .replace("%player%", &player_name)
                     .replace("%amount%", &qty.to_string());
-                let _ = soulshale_plugin::run_console(&rendered);
+                if let Err(e) = soulshale_plugin::run_console(&rendered) {
+                    soulshale_plugin::warn!("shopgui: buy command failed '{rendered}': {e}");
+                    failed = true;
+                }
+            }
+            if failed {
+                soulshale_plugin::warn!(
+                    "shopgui: one or more buy commands failed for {player_name} on {}",
+                    item.db_key
+                );
             }
         }
 
-        // Update stock & dynamic pricing in SQLite
-        if let Some(max_s) = item.stock_limit {
-            let rem = state
-                .storage
-                .get_item_stock(&item.db_key)
-                .ok()
-                .flatten()
-                .unwrap_or(max_s);
-            let _ = state
-                .storage
-                .set_item_stock(&item.db_key, rem - i64::from(qty), None);
-        }
-        if let Some(max_ps) = item.player_stock_limit {
-            let rem = state
-                .storage
-                .get_player_stock(&item.db_key, &uuid_str)
-                .ok()
-                .flatten()
-                .unwrap_or(max_ps);
-            let _ =
-                state
-                    .storage
-                    .set_player_stock(&item.db_key, &uuid_str, rem - i64::from(qty), None);
-        }
-        if item.uses_dynamic_pricing(bundle.config.dynamic_pricing.enabled) {
-            let _ = state.storage.adjust_dynamic_stock(
+        if item.uses_dynamic_pricing(bundle.config.dynamic_pricing.enabled)
+            && let Err(e) = state.storage.adjust_dynamic_stock(
                 &item.db_key,
                 -i64::from(qty),
                 &bundle.config.dynamic_pricing,
-            );
+            )
+        {
+            soulshale_plugin::warn!("shopgui: dynamic stock adjust failed: {e}");
         }
         if bundle.config.transaction_log {
             append_transaction_log(
@@ -808,85 +838,122 @@ pub fn execute_transaction(
         if !item.can_sell() {
             return "&cThis item cannot be sold.".to_owned();
         }
+        if !sell_p.is_finite() || sell_p < 0.0 {
+            return "&cInvalid sell price configured.".to_owned();
+        }
+        // Check available items first so we don't reserve more limit than we can sell.
+        let norm = normalize_item_id(&item.material);
+        let available = count_player_items(ctx, viewer, &norm);
+        let target_qty = available.min(qty);
+        if target_qty == 0 {
+            return format!("&cYou don't have any {} to sell!", item.effective_name());
+        }
+
+        let mut reserved_global = false;
         if let Some(lim) = item.sell_limit {
-            let rem = state
+            match state
                 .storage
-                .get_sell_limit(&item.db_key)
-                .ok()
-                .flatten()
-                .unwrap_or(lim);
-            if rem < i64::from(qty) {
-                return format!("&cGlobal sell limit reached! Remaining: {rem}");
+                .try_consume_sell_limit(&item.db_key, lim, i64::from(target_qty))
+            {
+                Ok(None) => reserved_global = true,
+                Ok(Some(rem)) => return format!("&cGlobal sell limit reached! Remaining: {rem}"),
+                Err(e) => {
+                    soulshale_plugin::warn!("shopgui: sell limit check failed: {e}");
+                    return "&cShop storage error; sale cancelled.".to_owned();
+                }
             }
         }
+        let mut reserved_player = false;
         if let Some(plim) = item.player_sell_limit {
-            let rem = state
-                .storage
-                .get_player_sell_limit(&item.db_key, &uuid_str)
-                .ok()
-                .flatten()
-                .unwrap_or(plim);
-            if rem < i64::from(qty) {
-                return format!("&cYour sell limit is reached! Remaining: {rem}");
+            match state.storage.try_consume_player_sell_limit(
+                &item.db_key,
+                &uuid_str,
+                plim,
+                i64::from(target_qty),
+            ) {
+                Ok(None) => reserved_player = true,
+                Ok(Some(rem)) => {
+                    if reserved_global && let Some(lim) = item.sell_limit {
+                        let _ = state.storage.refund_sell_limit(&item.db_key, lim, i64::from(target_qty));
+                    }
+                    return format!("&cYour sell limit is reached! Remaining: {rem}");
+                }
+                Err(e) => {
+                    if reserved_global && let Some(lim) = item.sell_limit {
+                        let _ = state.storage.refund_sell_limit(&item.db_key, lim, i64::from(target_qty));
+                    }
+                    soulshale_plugin::warn!("shopgui: player sell limit check failed: {e}");
+                    return "&cShop storage error; sale cancelled.".to_owned();
+                }
             }
         }
 
-        let norm = normalize_item_id(&item.material);
-        let removed = remove_player_items(ctx, viewer, &norm, qty);
+        let refund_limits = |n: i64| {
+            if n <= 0 {
+                return;
+            }
+            if reserved_global && let Some(lim) = item.sell_limit {
+                let _ = state.storage.refund_sell_limit(&item.db_key, lim, n);
+            }
+            if reserved_player && let Some(plim) = item.player_sell_limit {
+                let _ = state.storage.refund_player_sell_limit(&item.db_key, &uuid_str, plim, n);
+            }
+        };
+
+        let removed = remove_player_items(ctx, viewer, &norm, target_qty);
         if removed == 0 {
+            refund_limits(i64::from(target_qty));
             return format!("&cYou don't have any {} to sell!", item.effective_name());
         }
+        if removed < target_qty {
+            refund_limits(i64::from(target_qty - removed));
+        }
+
         let total = sell_p * f64::from(removed);
+        if !total.is_finite() || total < 0.0 {
+            if let Ok(stack) = ItemStack::of(&norm, removed) {
+                let _ = ctx.player(viewer).give(&stack);
+            }
+            refund_limits(i64::from(removed));
+            return "&cInvalid payout computed; items refunded.".to_owned();
+        }
         match economy::deposit(viewer, currency, total) {
             TxOutcome::Ok => {}
             _ => {
-                // Refund items on payout failure
-                if let Ok(stack) = ItemStack::of(&norm, removed) {
-                    let _ = ctx.player(viewer).give(&stack);
+                // Refund items & limits on payout failure
+                if let Ok(stack) = ItemStack::of(&norm, removed)
+                    && let Err(e) = ctx.player(viewer).give(&stack)
+                {
+                    soulshale_plugin::error!(
+                        "shopgui: CRITICAL failed to refund {norm} x{removed} to {player_name}: {e}"
+                    );
                 }
+                refund_limits(i64::from(removed));
                 return "&cEconomy provider unavailable; items refunded.".to_owned();
             }
         }
 
         for cmd in &item.sell_commands {
+            if !economy::is_safe_player_name(&player_name) {
+                break;
+            }
             let rendered = cmd
                 .trim_start_matches('/')
                 .replace("%player%", &player_name)
                 .replace("%amount%", &removed.to_string());
-            let _ = soulshale_plugin::run_console(&rendered);
+            if let Err(e) = soulshale_plugin::run_console(&rendered) {
+                soulshale_plugin::warn!("shopgui: sell command failed '{rendered}': {e}");
+            }
         }
 
-        if let Some(lim) = item.sell_limit {
-            let rem = state
-                .storage
-                .get_sell_limit(&item.db_key)
-                .ok()
-                .flatten()
-                .unwrap_or(lim);
-            let _ = state
-                .storage
-                .set_sell_limit(&item.db_key, rem - i64::from(removed), None);
-        }
-        if let Some(plim) = item.player_sell_limit {
-            let rem = state
-                .storage
-                .get_player_sell_limit(&item.db_key, &uuid_str)
-                .ok()
-                .flatten()
-                .unwrap_or(plim);
-            let _ = state.storage.set_player_sell_limit(
-                &item.db_key,
-                &uuid_str,
-                rem - i64::from(removed),
-                None,
-            );
-        }
-        if item.uses_dynamic_pricing(bundle.config.dynamic_pricing.enabled) {
-            let _ = state.storage.adjust_dynamic_stock(
+        if item.uses_dynamic_pricing(bundle.config.dynamic_pricing.enabled)
+            && let Err(e) = state.storage.adjust_dynamic_stock(
                 &item.db_key,
                 i64::from(removed),
                 &bundle.config.dynamic_pricing,
-            );
+            )
+        {
+            soulshale_plugin::warn!("shopgui: dynamic stock adjust failed: {e}");
         }
         if bundle.config.transaction_log {
             append_transaction_log(
@@ -906,22 +973,23 @@ pub fn execute_transaction(
     }
 }
 
-/// Best-effort check for empty slot space in player inventory.
+/// Best-effort check for empty slot space in player inventory (fails closed on read errors).
 fn has_inventory_space(ctx: &Ctx<'_>, viewer: Uuid, _stack: &ItemStack) -> bool {
     let p_mut = ctx.player(viewer);
     for slot_idx in 0u32..36 {
         let slot_name = format!("container.{slot_idx}");
-        match p_mut.slot(&slot_name) {
-            Ok(s) if s.is_empty() => return true,
-            Err(_) => return true,
-            _ => {}
+        if let Ok(s) = p_mut.slot(&slot_name)
+            && s.is_empty()
+        {
+            return true;
         }
     }
     false
 }
 
 /// Processes items placed inside `/sellgui` when the player closes the menu:
-/// sells every sellable item for its effective price and returns unsold items.
+/// clears each sellable slot FIRST, enforces item permissions & sell limits atomically,
+/// deposits currency only after verified removal, and returns/restores unsold or failed items.
 fn process_sell_gui_close(
     state: &Arc<RuntimeState>,
     ctx: &Ctx<'_>,
@@ -932,14 +1000,17 @@ fn process_sell_gui_close(
     let bundle = state.bundle();
     let p_mut = ctx.player(viewer);
     let player_name = Player::new(viewer).name().unwrap_or_else(|_| "unknown".to_owned());
-    let mut total_earned = 0.0f64;
+    let uuid_str = StdUuid::from_bytes(uuid_to_bytes(viewer)).to_string();
+    let mut totals_by_currency: Vec<(crate::config::CurrencyKind, f64)> = Vec::new();
     let mut total_sold = 0u32;
     let mut returned = 0u32;
     let mut to_return: Vec<ItemStack> = Vec::new();
     let mut read_failed = false;
     let mut slot_totals: HashMap<&str, (u32, f64, &ShopItem)> = HashMap::new();
-    let mut sold_slots: Vec<u32> = Vec::new();
-    let air_stack = ItemStack::of("minecraft:air", 1).ok();
+    let Ok(air) = ItemStack::of("minecraft:air", 1) else {
+        soulshale_plugin::error!("shopgui: SellGUI failed to construct minecraft:air; aborting sell");
+        return;
+    };
 
     for slot in 0..menu_size {
         if slot == info_slot {
@@ -972,14 +1043,79 @@ fn process_sell_gui_close(
             to_return.push(stack);
             continue;
         };
+        // Enforce item-level permission just like execute_transaction.
+        if let Some(ref perm) = shop_item.permission
+            && !raw::commands::has_permission(viewer, perm).unwrap_or(false)
+            && !raw::commands::has_permission(viewer, "economyshopgui.admin").unwrap_or(false)
+        {
+            to_return.push(stack);
+            continue;
+        }
+
         let currency = bundle.effective_currency(section, shop_item);
         let (_, sell_p) = effective_prices(&bundle, &state.storage, shop_item);
         let payout = sell_p * f64::from(qty);
+        if !sell_p.is_finite() || sell_p < 0.0 || !payout.is_finite() || payout < 0.0 {
+            to_return.push(stack);
+            continue;
+        }
+
+        // Reserve sell limits atomically BEFORE clearing slot / paying out.
+        let mut reserved_global = false;
+        if let Some(lim) = shop_item.sell_limit {
+            match state
+                .storage
+                .try_consume_sell_limit(&shop_item.db_key, lim, i64::from(qty))
+            {
+                Ok(None) => reserved_global = true,
+                _ => {
+                    to_return.push(stack);
+                    continue;
+                }
+            }
+        }
+        let mut reserved_player = false;
+        if let Some(plim) = shop_item.player_sell_limit {
+            match state.storage.try_consume_player_sell_limit(
+                &shop_item.db_key,
+                &uuid_str,
+                plim,
+                i64::from(qty),
+            ) {
+                Ok(None) => reserved_player = true,
+                _ => {
+                    if reserved_global && let Some(lim) = shop_item.sell_limit {
+                        let _ = state.storage.refund_sell_limit(&shop_item.db_key, lim, i64::from(qty));
+                    }
+                    to_return.push(stack);
+                    continue;
+                }
+            }
+        }
+        let refund_limits = || {
+            if reserved_global && let Some(lim) = shop_item.sell_limit {
+                let _ = state.storage.refund_sell_limit(&shop_item.db_key, lim, i64::from(qty));
+            }
+            if reserved_player && let Some(plim) = shop_item.player_sell_limit {
+                let _ = state.storage.refund_player_sell_limit(&shop_item.db_key, &uuid_str, plim, i64::from(qty));
+            }
+        };
+
+        // Clear the menu slot FIRST and verify success before paying out (prevents item+money dupe).
+        if let Err(e) = p_mut.set_menu_slot(slot, &air) {
+            soulshale_plugin::warn!("shopgui: SellGUI failed to clear slot {slot}: {e}");
+            refund_limits();
+            continue;
+        }
+
         match economy::deposit(viewer, currency, payout) {
             TxOutcome::Ok => {
-                total_earned += payout;
-                total_sold += qty;
-                sold_slots.push(slot);
+                if let Some((_, sum)) = totals_by_currency.iter_mut().find(|(c, _)| c == currency) {
+                    *sum += payout;
+                } else {
+                    totals_by_currency.push((currency.clone(), payout));
+                }
+                total_sold = total_sold.saturating_add(qty);
                 let agg = slot_totals
                     .entry(shop_item.db_key.as_str())
                     .or_insert((0, 0.0, shop_item));
@@ -987,23 +1123,22 @@ fn process_sell_gui_close(
                 agg.1 += payout;
             }
             _ => {
+                // Slot was already cleared; refund limits and return item to player.
+                refund_limits();
                 to_return.push(stack);
             }
         }
     }
 
-    if let Some(ref air) = air_stack {
-        for slot in sold_slots {
-            let _ = p_mut.set_menu_slot(slot, air);
-        }
-    }
     for (qty, payout, shop_item) in slot_totals.values() {
-        if shop_item.uses_dynamic_pricing(bundle.config.dynamic_pricing.enabled) {
-            let _ = state.storage.adjust_dynamic_stock(
+        if shop_item.uses_dynamic_pricing(bundle.config.dynamic_pricing.enabled)
+            && let Err(e) = state.storage.adjust_dynamic_stock(
                 &shop_item.db_key,
                 i64::from(*qty),
                 &bundle.config.dynamic_pricing,
-            );
+            )
+        {
+            soulshale_plugin::warn!("shopgui: SellGUI dynamic stock adjust failed: {e}");
         }
         if bundle.config.transaction_log {
             append_transaction_log(
@@ -1052,6 +1187,15 @@ fn process_sell_gui_close(
     }
 
     if total_sold > 0 {
+        let payout_summary = if totals_by_currency.is_empty() {
+            bundle.config.default_currency.format(0.0)
+        } else {
+            totals_by_currency
+                .iter()
+                .map(|(cur, amt)| cur.format(*amt))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
         let msg = bundle
             .config
             .msg(
@@ -1059,7 +1203,7 @@ fn process_sell_gui_close(
                 "&aYou have successfully sold &1%amount% &aitems for &c%amounttopay%",
             )
             .replace("%amount%", &total_sold.to_string())
-            .replace("%amounttopay%", &bundle.config.default_currency.format(total_earned));
+            .replace("%amounttopay%", &payout_summary);
         let _ = Player::new(viewer).send(to_text(&msg));
     }
     if returned > 0 {
@@ -1074,18 +1218,71 @@ fn process_sell_gui_close(
     }
 }
 
-/// Counts and removes up to `target` items matching `item_id` from `viewer`'s inventory via console `/clear`.
+/// Counts and directly removes up to `target` items matching `item_id` from `viewer`'s inventory
+/// via verified `set_slot` calls, returning the EXACT number removed.
 pub fn remove_player_items(ctx: &Ctx<'_>, viewer: Uuid, item_id: &str, target: u32) -> u32 {
-    let Ok(name) = Player::new(viewer).name() else {
-        return 0;
-    };
-    let available = count_player_items(ctx, viewer, item_id);
-    let to_remove = available.min(target);
-    if to_remove == 0 {
+    if target == 0 {
         return 0;
     }
-    let _ = soulshale_plugin::run_console(&format!("clear {name} {item_id} {to_remove}"));
-    to_remove
+    let norm = normalize_item_id(item_id);
+    let Ok(air) = ItemStack::of("minecraft:air", 1) else {
+        return 0;
+    };
+    let p_mut = ctx.player(viewer);
+    let mut remaining = target;
+    let mut removed = 0u32;
+
+    for slot_idx in 0u32..36 {
+        if remaining == 0 {
+            break;
+        }
+        let slot_name = format!("container.{slot_idx}");
+        let Ok(s) = p_mut.slot(&slot_name) else {
+            continue;
+        };
+        if s.is_empty() {
+            continue;
+        }
+        let Ok(name) = s.kind().and_then(|k| k.name()) else {
+            continue;
+        };
+        if normalize_item_id(&name) != norm {
+            continue;
+        }
+        let Ok(count) = s.count() else {
+            continue;
+        };
+        if count == 0 {
+            continue;
+        }
+        let take = count.min(remaining);
+        let left = count - take;
+        let write_res = if left == 0 {
+            p_mut.set_slot(&slot_name, &air)
+        } else {
+            let replacement = if let Ok(cloned) = s.try_clone() {
+                if cloned.set_count(left).is_ok() {
+                    cloned
+                } else {
+                    match ItemStack::of(&norm, left) {
+                        Ok(st) => st,
+                        Err(_) => continue,
+                    }
+                }
+            } else {
+                match ItemStack::of(&norm, left) {
+                    Ok(st) => st,
+                    Err(_) => continue,
+                }
+            };
+            p_mut.set_slot(&slot_name, &replacement)
+        };
+        if write_res.is_ok() {
+            removed = removed.saturating_add(take);
+            remaining -= take;
+        }
+    }
+    removed
 }
 
 /// Counts total items matching `item_id` in `viewer`'s main inventory slots.

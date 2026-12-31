@@ -283,7 +283,12 @@ impl MetaStore {
         }
         let json = serde_json::to_string_pretty(&serializable)
             .map_err(|e| format!("serialize meta failed: {e}"))?;
-        fs::write(path, json).map_err(|e| format!("write meta failed: {e}"))
+        let tmp = path.with_extension("json.tmp");
+        fs::write(&tmp, json).map_err(|e| format!("write temp meta failed: {e}"))?;
+        if path.exists() {
+            let _ = fs::remove_file(path);
+        }
+        fs::rename(&tmp, path).map_err(|e| format!("rename meta failed: {e}"))
     }
 
     /// Gets a player meta entry.

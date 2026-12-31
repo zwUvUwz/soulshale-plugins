@@ -325,7 +325,13 @@ fn merge_world_orbs(
         if ctx.entity(target_uuid).merge_nbt(&patch).is_err() {
             continue;
         }
-        state.merged_orbs.lock().insert(action.target);
+        {
+            let mut merged = state.merged_orbs.lock();
+            if merged.len() > 4_096 {
+                merged.clear();
+            }
+            merged.insert(action.target);
+        }
 
         for absorbed_key in &action.absorbed {
             if eff.prevent_orb_duplication {

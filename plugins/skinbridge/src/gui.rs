@@ -1,9 +1,10 @@
 //! Paginated 54-slot `/skins` Chest GUI built on `soulshale.inventories` and
-//! `abi_support::OpenMenuTracker` (zero `WrongOwner`, matches SkinsRestorer `/skins`).
+//! `abi_support::OpenMenuTracker` (zero `WrongOwner`).
 
 use std::sync::Arc;
 
 use abi_support::menu::OpenMenuTracker;
+use soulshale_plugin::Profile;
 use soulshale_plugin::abi::events::menu_flag;
 use soulshale_plugin::prelude::*;
 
@@ -67,9 +68,25 @@ pub fn register_events(load: &mut Load<SkinBridge, soulshale_plugin::Concurrent>
                     {
                         let _ = p.send(Text::mini(&format!(
                             "{prefix}<red>The skin '{}' is disabled.",
-                            entry.display_name
+                            escape_mini(&entry.display_name)
                         )));
                         return Ok(());
+                    }
+                    let pname = p.name().unwrap_or_else(|_| format_abi_uuid(player));
+                    if cfg.per_skin_perms_active() {
+                        let own = entry.display_name.eq_ignore_ascii_case(&pname)
+                            && p.has_permission("skinbridge.ownskin").unwrap_or(false);
+                        let per_node =
+                            format!("skinbridge.skin.{}", entry.display_name.to_ascii_lowercase());
+                        let allowed = own
+                            || p.has_permission(&per_node).unwrap_or(false)
+                            || p.has_permission("skinbridge.skin.*").unwrap_or(false);
+                        if !allowed {
+                            let _ = p.send(Text::mini(&format!(
+                                "{prefix}<red>You do not have permission for this skin ({per_node})."
+                            )));
+                            return Ok(());
+                        }
                     }
                     let bypass_cd = p.has_permission("skinbridge.bypasscooldown").unwrap_or(false);
                     if !bypass_cd && cfg.skin_change_cooldown_secs > 0 {
@@ -81,16 +98,16 @@ pub fn register_events(load: &mut Load<SkinBridge, soulshale_plugin::Concurrent>
                             return Ok(());
                         }
                     }
-                    let pname = p.name().unwrap_or_else(|_| format_abi_uuid(player));
                     if !bypass_cd {
                         plugin
                             .engine
                             .apply_cooldown(player, "skin", cfg.skin_change_cooldown_secs);
                     }
-                    match plugin.engine.assign_skin(
+                    match plugin.engine.assign_skin_with_type(
                         player,
                         pname,
                         entry.display_name,
+                        Some(entry.skin_type),
                         entry.variant,
                         false,
                         Some(player),
@@ -116,10 +133,11 @@ pub fn register_events(load: &mut Load<SkinBridge, soulshale_plugin::Concurrent>
                 let p = Player::new(player);
                 if let Some(chosen) = plugin.engine.pick_random_skin() {
                     let pname = p.name().unwrap_or_else(|_| format_abi_uuid(player));
-                    match plugin.engine.assign_skin(
+                    match plugin.engine.assign_skin_with_type(
                         player,
                         pname,
                         chosen.display_name,
+                        Some(chosen.skin_type),
                         chosen.variant,
                         false,
                         Some(player),
@@ -256,9 +274,12 @@ fn open_session(
             .variant
             .map(|v| v.as_str())
             .unwrap_or("classic");
-        let item = make_item(
+        let label = format_gui_label(engine, skin);
+        let safe_label = escape_mini(&label);
+        let profile = build_head_profile(skin);
+        let item = make_item_with_profile(
             "minecraft:player_head",
-            &format!("<gold>{}", skin.display_name),
+            &format!("<gold>{safe_label}"),
             &[
                 format!("<gray>Type: <white>{}", skin.skin_type.as_str()),
                 format!("<gray>Model: <white>{variant_label}"),
@@ -266,6 +287,7 @@ fn open_session(
                 "<green>Click to apply this skin!".to_owned(),
             ],
             false,
+            profile.as_ref(),
         )?;
         menu = menu.set(idx as u32, item);
         session.slot_entries.push(GuiSkinEntry {
@@ -307,13 +329,88 @@ fn open_session(
     Ok(())
 }
 
+/// Builds a deterministic signed [`Profile`] for a `minecraft:player_head` GUI item
+/// so every head displays its actual cached Mojang/MineSkin texture instead of a blank default head.
+#[must_use]
+pub fn build_head_profile(skin: &SkinData) -> Option<Profile> {
+    if skin.value.is_empty() {
+        return None;
+    }
+    let det_str = crate::model::offline_player_uuid(&format!("skinhead:{}", skin.skin_key));
+    let abi_id = crate::model::parse_abi_uuid(&det_str)?;
+    let sig = (!skin.signature.is_empty()).then(|| skin.signature.clone());
+    Some(
+        Profile::id(abi_id).property("textures", skin.value.clone(), sig),
+    )
+}
+
+/// Formats a clean human-readable head title (short URL filename / recommended `skin_name`)
+/// while preserving the raw `skin.display_name` identifier for click assignment.
+#[must_use]
+pub fn format_gui_label(engine: &SkinEngine, skin: &SkinData) -> String {
+    if skin.skin_type == SkinType::Recommended
+        && let Some(rec) = engine.find_recommended(&skin.display_name)
+        && !rec.skin_name.trim().is_empty()
+    {
+        return rec.skin_name;
+    }
+    if skin.skin_type == SkinType::Url {
+        let no_query = skin
+            .display_name
+            .split(['?', '#'])
+            .next()
+            .unwrap_or(&skin.display_name);
+        if let Some(last) = no_query.rsplit('/').next()
+            && !last.is_empty()
+        {
+            return last.to_owned();
+        }
+    }
+    skin.display_name.clone()
+}
+
+fn escape_mini(raw: &str) -> String {
+    raw.replace('<', "\\<")
+}
+
+/// Builds a textured `minecraft:player_head` [`ItemStack`] for `/skull` (amount clamped `1..=64`).
+pub fn build_skull_item(skin: &SkinData, amount: u32) -> Result<ItemStack> {
+    let count = amount.clamp(1, 64);
+    let label = escape_mini(&skin.display_name);
+    let variant_label = skin.variant.map_or("classic", |v| v.as_str());
+    let profile = build_head_profile(skin);
+    let mut meta = ItemMeta::new()
+        .name(Text::mini(&format!("<gold>{label}'s Head")))
+        .lore(vec![
+            Text::mini(&format!("<gray>Source: <white>{}", skin.skin_type.as_str())),
+            Text::mini(&format!("<gray>Model: <white>{variant_label}")),
+        ]);
+    if let Some(ref p) = profile {
+        meta = meta.profile(p);
+    }
+    ItemStack::of("minecraft:player_head", count)?.with(&meta)
+}
+
 fn make_item(
     material: &str,
     name_mini: &str,
     lore_mini: &[String],
     glint: bool,
 ) -> Result<ItemStack> {
+    make_item_with_profile(material, name_mini, lore_mini, glint, None)
+}
+
+fn make_item_with_profile(
+    material: &str,
+    name_mini: &str,
+    lore_mini: &[String],
+    glint: bool,
+    profile: Option<&Profile>,
+) -> Result<ItemStack> {
     let mut meta = ItemMeta::new().name(Text::mini(name_mini)).glint(glint);
+    if let Some(p) = profile {
+        meta = meta.profile(p);
+    }
     if !lore_mini.is_empty() {
         let lines: Vec<Text> = lore_mini.iter().map(|s| Text::mini(s)).collect();
         meta = meta.lore(lines);

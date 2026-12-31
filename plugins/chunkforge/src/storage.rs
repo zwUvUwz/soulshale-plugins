@@ -258,30 +258,10 @@ pub fn status_file_path(data_dir: &Path) -> PathBuf {
     tasks_dir(data_dir).join("status.json")
 }
 
-/// Writes bytes atomically using a sibling temporary file + rename.
+/// Writes bytes atomically using a unique sibling temporary file + rename.
 pub fn write_atomic(path: &Path, content: &[u8]) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)
-            .map_err(|e| format!("Failed to create dir '{}': {e}", parent.display()))?;
-    }
-    let file_name = path
-        .file_name()
-        .map(|n| n.to_string_lossy().to_string())
-        .unwrap_or_else(|| "tmp".to_owned());
-    let tmp = path.with_file_name(format!(".{file_name}.tmp"));
-    fs::write(&tmp, content)
-        .map_err(|e| format!("Failed to write temp file '{}': {e}", tmp.display()))?;
-
-    // On Windows rename fails if destination already exists; remove old file first safely.
-    #[cfg(target_os = "windows")]
-    if path.exists() {
-        let _ = fs::remove_file(path);
-    }
-
-    fs::rename(&tmp, path).map_err(|e| {
-        let _ = fs::remove_file(&tmp);
-        format!("Failed to rename '{}' -> '{}': {e}", tmp.display(), path.display())
-    })
+    abi_support::write_atomic_unique(path, content)
+        .map_err(|e| format!("Failed atomic write to '{}': {e}", path.display()))
 }
 
 /// Loads `config.toml`, falling back to defaults when missing or invalid.

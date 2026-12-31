@@ -22,7 +22,7 @@ pub mod pattern;
 use std::collections::{BTreeSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use abi_support::i18n::I18n;
@@ -37,7 +37,9 @@ use soulshale_plugin::{BlockState, ItemStack, Key, PlayerMut, World, WorldMut, t
 
 use crate::commands::can_veinmine_category;
 use crate::config::{Settings, VeinminerConfig, load_config, resolve_config_dir, save_config};
-use crate::durability::{ToolDurability, parse_int_component};
+use crate::durability::{
+    ToolDurability, compute_unbreaking_damage, parse_int_component, parse_unbreaking_level,
+};
 use crate::pattern::{ActivationStrategy, CardinalDir, VeinPattern, collect_vein};
 
 const EN_YML: &str = include_str!("../lang/en.yml");
@@ -81,6 +83,7 @@ pub struct VeinminerState {
     prefs: DashMap<u128, PlayerPrefs>,
     cooldowns: DashMap<u128, Instant>,
     active_miners: DashMap<u128, ()>,
+    running: AtomicBool,
     mined_total: AtomicU64,
     last_warning: RwLock<Option<String>>,
 }
@@ -96,9 +99,18 @@ impl VeinminerState {
             prefs: DashMap::new(),
             cooldowns: DashMap::new(),
             active_miners: DashMap::new(),
+            running: AtomicBool::new(true),
             mined_total: AtomicU64::new(0),
             last_warning: RwLock::new(warning),
         }
+    }
+
+    /// Evicts transient per-player state on disconnect to prevent unbounded growth.
+    pub fn on_player_leave(&self, uuid: Uuid) {
+        let key = uuid.to_u128();
+        self.prefs.remove(&key);
+        self.cooldowns.remove(&key);
+        self.active_miners.remove(&key);
     }
 
     /// Returns a cloned snapshot of the active configuration.
@@ -222,6 +234,11 @@ impl ConcurrentPlugin for Veinminer {
         commands::register_permissions(load)?;
         commands::register_commands(load)?;
 
+        load.on::<event::PlayerLeave>().handle(|plugin, _ctx, ev| {
+            plugin.state.on_player_leave(ev.player());
+            Ok(())
+        })?;
+
         load.on::<event::BlockBreak>()
             .priority(Priority::HIGH)
             .handle(|plugin, ctx, event| {
@@ -335,12 +352,15 @@ impl ConcurrentPlugin for Veinminer {
                 }
 
                 let hunger_per = group.effective_hunger_per_block(&cfg.settings);
+                let hunger_per = if hunger_per.is_finite() { hunger_per } else { 0.0 };
                 let vault_cost = group.effective_cost(&cfg.settings);
+                let vault_cost = if vault_cost.is_finite() { vault_cost } else { 0.0 };
                 let collect_origin = cfg.settings.collect_at_origin();
 
                 let mut to_mine = Vec::with_capacity(allowed);
                 for pos in candidates.into_iter().take(allowed) {
-                    if services::may(Some(player_uuid), Action::Break, world, pos).unwrap_or(true) {
+                    // Fail-CLOSED: if protection service errors/is unavailable, deny veinmining.
+                    if services::may(Some(player_uuid), Action::Break, world, pos).unwrap_or(false) {
                         to_mine.push(pos);
                     }
                 }
@@ -349,18 +369,22 @@ impl ConcurrentPlugin for Veinminer {
                 }
 
                 let total_cost = vault_cost * to_mine.len() as f64;
-                if total_cost > 0.0
-                    && let Ok(res) = Economy::withdraw(player_uuid, "", total_cost)
-                    && res.refused.is_some()
-                {
-                    let cost_s = format!("{total_cost:.2}");
-                    let _ = Player::new(player_uuid).action_bar(Text::legacy_section(
-                        &plugin
-                            .i18n
-                            .get("errors.not_enough_funds", &[("cost", &cost_s)]),
-                    ));
-                    return Ok(());
-                }
+                let charged = if total_cost > 0.0 && total_cost.is_finite() {
+                    match Economy::withdraw(player_uuid, "", total_cost) {
+                        Ok(res) if res.is_done() => total_cost,
+                        _ => {
+                            let cost_s = format!("{total_cost:.2}");
+                            let _ = Player::new(player_uuid).action_bar(Text::legacy_section(
+                                &plugin
+                                    .i18n
+                                    .get("errors.not_enough_funds", &[("cost", &cost_s)]),
+                            ));
+                            return Ok(());
+                        }
+                    }
+                } else {
+                    0.0
+                };
 
                 let delay_ticks = group.effective_delay(&cfg.settings);
                 plugin.state.active_miners.insert(miner_key, ());
@@ -380,7 +404,16 @@ impl ConcurrentPlugin for Veinminer {
                     );
                     plugin.state.active_miners.remove(&miner_key);
                     plugin.state.mined_total.fetch_add(mined, Ordering::Relaxed);
+                    // Refund any blocks that failed to break.
+                    let unmined = to_mine.len().saturating_sub(mined as usize);
+                    if charged > 0.0 && unmined > 0 {
+                        let refund = vault_cost * unmined as f64;
+                        if refund > 0.0 && refund.is_finite() {
+                            let _ = Economy::deposit(player_uuid, "", refund);
+                        }
+                    }
                 } else {
+                    let expected_tool = tool_id.clone();
                     schedule_delayed_vein_step(
                         Arc::clone(&plugin.state),
                         world_handle,
@@ -392,6 +425,9 @@ impl ConcurrentPlugin for Veinminer {
                         decrease_durability,
                         hunger_per,
                         collect_origin,
+                        expected_tool,
+                        vault_cost,
+                        charged > 0.0,
                     );
                 }
                 Ok(())
@@ -401,6 +437,7 @@ impl ConcurrentPlugin for Veinminer {
     }
 
     fn enable(&self, _ctx: &Ctx<'_>) -> Result<()> {
+        self.state.running.store(true, Ordering::Release);
         register_permission_meta();
         if let Some(warn) = self.state.last_warning.read().clone() {
             soulshale_plugin::warn!("{PLUGIN_ID}: {warn}");
@@ -419,7 +456,9 @@ impl ConcurrentPlugin for Veinminer {
     }
 
     fn disable(&self, _ctx: &Ctx<'_>) -> Result<()> {
+        self.state.running.store(false, Ordering::Release);
         self.state.active_miners.clear();
+        self.state.cooldowns.clear();
         Ok(())
     }
 }
@@ -451,29 +490,81 @@ fn schedule_delayed_vein_step(
     decrease_durability: bool,
     hunger_per: f64,
     collect_origin: bool,
+    expected_tool: Option<String>,
+    vault_cost: f64,
+    charged: bool,
 ) {
+    if !state.running.load(Ordering::Acquire) {
+        if charged && vault_cost > 0.0 && !remaining.is_empty() {
+            let refund = vault_cost * remaining.len() as f64;
+            if refund > 0.0 && refund.is_finite() {
+                let _ = Economy::deposit(player_uuid, "", refund);
+            }
+        }
+        state.active_miners.remove(&miner_key);
+        return;
+    }
     let Some(pos) = remaining.pop_front() else {
         state.active_miners.remove(&miner_key);
         return;
     };
+    let remaining_len_on_err = remaining.len() + 1;
     let state_for_err = Arc::clone(&state);
     let res = scheduler::run_on(Owner::World(world_handle), delay_ticks.max(1), move |tctx| {
-        let wm = tctx.world(world_handle);
-        let pm = tctx.player(player_uuid);
-        let cur_tool = pm.slot("weapon.mainhand").ok();
-        let mined = mine_batch(
-            tctx,
-            wm,
-            pm,
-            player_uuid,
-            origin,
-            &[pos],
-            cur_tool.as_ref(),
-            decrease_durability,
-            hunger_per,
-            collect_origin,
-        );
-        state.mined_total.fetch_add(mined, Ordering::Relaxed);
+        if !state.running.load(Ordering::Acquire) || !state.active_miners.contains_key(&miner_key) {
+            if charged && vault_cost > 0.0 {
+                let refund = vault_cost * (remaining.len() + 1) as f64;
+                if refund > 0.0 && refund.is_finite() {
+                    let _ = Economy::deposit(player_uuid, "", refund);
+                }
+            }
+            state.active_miners.remove(&miner_key);
+            return Ok(());
+        }
+        // Re-check claim protection right before breaking.
+        if !services::may(Some(player_uuid), Action::Break, World(world_handle), pos)
+            .unwrap_or(false)
+        {
+            if charged && vault_cost > 0.0 && vault_cost.is_finite() {
+                let _ = Economy::deposit(player_uuid, "", vault_cost);
+            }
+        } else {
+            let wm = tctx.world(world_handle);
+            let pm = tctx.player(player_uuid);
+            let cur_tool = pm.slot("weapon.mainhand").ok();
+            let cur_tool_id = cur_tool
+                .as_ref()
+                .filter(|s| !s.is_empty())
+                .and_then(|s| s.kind().ok())
+                .and_then(|k| k.name().ok());
+            // Stop cleanly (with refund) if player swapped tools so we never damage an unrelated item.
+            if cur_tool_id != expected_tool {
+                if charged && vault_cost > 0.0 {
+                    let refund = vault_cost * (remaining.len() + 1) as f64;
+                    if refund > 0.0 && refund.is_finite() {
+                        let _ = Economy::deposit(player_uuid, "", refund);
+                    }
+                }
+                state.active_miners.remove(&miner_key);
+                return Ok(());
+            }
+            let mined = mine_batch(
+                tctx,
+                wm,
+                pm,
+                player_uuid,
+                origin,
+                &[pos],
+                cur_tool.as_ref(),
+                decrease_durability,
+                hunger_per,
+                collect_origin,
+            );
+            state.mined_total.fetch_add(mined, Ordering::Relaxed);
+            if mined == 0 && charged && vault_cost > 0.0 && vault_cost.is_finite() {
+                let _ = Economy::deposit(player_uuid, "", vault_cost);
+            }
+        }
         if remaining.is_empty() {
             state.active_miners.remove(&miner_key);
         } else {
@@ -488,11 +579,20 @@ fn schedule_delayed_vein_step(
                 decrease_durability,
                 hunger_per,
                 collect_origin,
+                expected_tool,
+                vault_cost,
+                charged,
             );
         }
         Ok(())
     });
     if res.is_err() {
+        if charged && vault_cost > 0.0 {
+            let refund = vault_cost * remaining_len_on_err as f64;
+            if refund > 0.0 && refund.is_finite() {
+                let _ = Economy::deposit(player_uuid, "", refund);
+            }
+        }
         state_for_err.active_miners.remove(&miner_key);
     }
 }
@@ -508,7 +608,10 @@ fn read_tool_durability(stack: &ItemStack) -> ToolDurability {
         .ok()
         .and_then(|s| parse_int_component(&s))
         .unwrap_or(0);
-    let unbreakable = stack.component("minecraft:unbreakable").is_ok();
+    let unbreakable = stack
+        .component("minecraft:unbreakable")
+        .ok()
+        .is_some_and(|s| !s.trim().is_empty());
     ToolDurability {
         damage,
         max_damage,
@@ -580,12 +683,31 @@ fn mine_batch(
     if mined > 0 && decrease_durability && let Some(stack) = tool && !stack.is_empty() {
         let dur = read_tool_durability(stack);
         if !dur.unbreakable && dur.max_damage > 0 {
-            let new_dmg = (dur.damage + mined as i32).min(dur.max_damage);
-            if stack
-                .set_component("minecraft:damage", &new_dmg.to_string())
-                .is_ok()
-            {
-                let _ = player_mut.set_slot("weapon.mainhand", stack);
+            let unbreaking = stack
+                .component("minecraft:enchantments")
+                .map(|s| parse_unbreaking_level(&s))
+                .unwrap_or(0);
+            let mut seed = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos() as u64)
+                .unwrap_or(0)
+                ^ player_uuid.hi
+                ^ player_uuid.lo
+                ^ mined;
+            let add_dmg = compute_unbreaking_damage(mined, unbreaking, &mut || {
+                seed = seed
+                    .wrapping_mul(6364136223846793005)
+                    .wrapping_add(1442695040888963407);
+                ((seed >> 11) as f64) / ((1u64 << 53) as f64)
+            });
+            if add_dmg > 0 {
+                let new_dmg = dur.damage.saturating_add(add_dmg).min(dur.max_damage);
+                if stack
+                    .set_component("minecraft:damage", &new_dmg.to_string())
+                    .is_ok()
+                {
+                    let _ = player_mut.set_slot("weapon.mainhand", stack);
+                }
             }
         }
     }
@@ -632,7 +754,7 @@ mod tests {
 
     #[test]
     fn parses_real_lab_veinminer_files_readonly() {
-        let lab_dir = Path::new(r"test_fixtures/plugins/Veinminer");
+        let lab_dir = Path::new(r"d:\MC\MC_Soulshale_Test\run\plugins\Veinminer");
         if !lab_dir.join("settings.json").exists() {
             return;
         }
@@ -649,7 +771,8 @@ mod tests {
         assert_eq!(cfg.groups[0].blocks, vec!["#c:ores"]);
         assert_eq!(cfg.groups[0].tools, vec!["#minecraft:pickaxes"]);
         assert!(cfg.blocks.is_array_format);
-        assert!(cfg.blocks.global.is_empty());
+        // Live lab blocks.json may hold custom/vanilla block overrides; verify every entry is valid.
+        assert!(cfg.blocks.global.iter().all(|b| b.contains(':')));
 
         let no_tags = |_reg: &str, _tag: &str| Vec::new();
         assert!(cfg.find_group("minecraft:deepslate_diamond_ore", Some("minecraft:iron_pickaxe"), &no_tags).is_some());
@@ -756,6 +879,12 @@ mod tests {
         };
         assert_eq!(depleted.max_blocks_allowed(5, true, true), 0);
         assert_eq!(parse_int_component("249i"), Some(249));
+        assert_eq!(parse_unbreaking_level("{levels:{\"minecraft:unbreaking\":3}}"), 3);
+        assert_eq!(parse_unbreaking_level("{}"), 0);
+        // Unbreaking III with roll=0.5 (never < 0.25) deals 0 damage; roll=0.1 deals full damage.
+        assert_eq!(compute_unbreaking_damage(10, 3, &mut || 0.5), 0);
+        assert_eq!(compute_unbreaking_damage(10, 3, &mut || 0.1), 10);
+        assert_eq!(compute_unbreaking_damage(10, 0, &mut || 0.9), 10);
     }
 
     #[test]

@@ -490,7 +490,9 @@ pub fn register_events(load: &mut Load<crate::PlayTime, Concurrent>) -> Result<(
         Ok(())
     })?;
 
-    load.on::<event::InventoryClose>().handle(|plugin, _ctx, e| {
+    load.on::<event::InventoryClose>()
+        .skip_own()
+        .handle(|plugin, _ctx, e| {
         let _ = plugin
             .state
             .sessions
@@ -589,7 +591,11 @@ fn handle_slot_action(
                 state.storage.snapshot(std_uuid),
                 bundle.find_reward(reward_type, &id),
             ) {
-                let _ = claim_reward(&bundle, &state.storage, std_uuid, viewer, &snap, reward);
+                let perms = HostPermissionChecker::new(viewer);
+                let eval = evaluate_reward(&bundle, &state.storage, &snap, reward, &perms);
+                if eval.status == RewardStatus::Eligible {
+                    let _ = claim_reward(&bundle, &state.storage, std_uuid, viewer, &snap, reward);
+                }
             }
             let st = Arc::clone(state);
             abi_support::menu::defer_on_player(viewer, move |pctx| {
@@ -628,6 +634,7 @@ fn handle_slot_action(
                         z: 0.0,
                     },
                     answer: 0,
+                    typed: 0,
                 };
                 if raw::commands::run(ctx, info.world, &sender, &rendered).is_err() {
                     let _ = scheduler::run_on(Owner::of_entity(viewer), 0, move |pctx| {
@@ -643,6 +650,7 @@ fn handle_slot_action(
                                     z: 0.0,
                                 },
                                 answer: 0,
+                                typed: 0,
                             };
                             let _ = raw::commands::run(pctx, pinfo.world, &s, &rendered);
                         }

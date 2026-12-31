@@ -76,10 +76,14 @@ pub struct DisguiseOptions {
     pub custom_name: Option<String>,
     /// Always show custom nameplate (entity data index 3).
     pub custom_name_visible: bool,
+    /// Per-disguise override for hiding the player's overhead nametag (`setHideName`/`hideName`/`showName`).
+    pub hide_name: Option<bool>,
     /// Optional skin reference (name, URL, or raw GameProfile JSON) for `PlayerDisguise`.
     pub skin: Option<String>,
     /// Optional block state for `falling_block` / `block_display`.
     pub block_state: Option<String>,
+    /// Resolved numeric block state ID (populated dynamically via host API for `falling_block`).
+    pub block_state_id: Option<i32>,
     /// Optional item id for `item` / `item_display` / `thrown_item`.
     pub item_type: Option<String>,
     /// Optional main-hand item (`setItemInMainHand`).
@@ -577,6 +581,12 @@ pub fn parse_disguise_tokens(
                 options.custom_name_visible =
                     consume_optional_bool(tokens, &mut idx).unwrap_or(true);
             }
+            "sethidename" | "hidename" => {
+                options.hide_name = Some(consume_optional_bool(tokens, &mut idx).unwrap_or(true));
+            }
+            "showname" | "setshowname" => {
+                options.hide_name = Some(false);
+            }
             "setcustomname" | "customname" | "name" => {
                 let val = consume_required(tokens, &mut idx, tok)?;
                 options.custom_name = Some(val);
@@ -689,7 +699,7 @@ fn looks_like_option_flag(tok: &str) -> bool {
         || matches!(
             low.as_str(),
             "baby" | "adult" | "invisible" | "invis" | "glowing" | "glow" | "burning" | "sneaking"
-                | "sprinting" | "silent" | "nogravity"
+                | "sprinting" | "silent" | "nogravity" | "hidename" | "showname"
         )
 }
 
@@ -767,6 +777,11 @@ pub struct DisguiseRegistry {
     presets: RwLock<BTreeMap<String, String>>,
     /// Display names for presets.
     preset_names: RwLock<BTreeMap<String, String>>,
+    /// Bounded `entity_id -> entity_type` cache observed on outbound `add_entity` packets
+    /// for filtering overhead nameplate passengers (`text_display`, `armor_stand`, etc.).
+    entity_types: DashMap<i32, String>,
+    /// Bounded `team_name -> member names` cache observed on outbound `set_player_team` packets.
+    team_members: DashMap<String, HashSet<String>>,
 }
 
 impl Default for DisguiseRegistry {
@@ -791,6 +806,8 @@ impl DisguiseRegistry {
             notify_bar_toggled: RwLock::new(HashSet::new()),
             presets: RwLock::new(BTreeMap::new()),
             preset_names: RwLock::new(BTreeMap::new()),
+            entity_types: DashMap::new(),
+            team_members: DashMap::new(),
         }
     }
 
@@ -1076,11 +1093,102 @@ impl DisguiseRegistry {
         counts
     }
 
-    /// Clears all active disguises (used on plugin disable).
+    /// Removes disguise and cached entity-id mappings for a dead/removed non-player entity.
+    pub fn remove_entity(&self, entity: Uuid) {
+        let key = UuidKey::from(entity);
+        self.disguises.remove(&key);
+        if let Some((_, eid)) = self.uuid_to_entity_id.remove(&key) {
+            self.entity_ids.remove(&eid);
+        }
+    }
+
+    /// Records an outbound entity's type string (bounded cache for passenger nametag stripping).
+    pub fn record_entity_type(&self, entity_id: i32, entity_type: &str, max_entries: usize) {
+        if max_entries == 0 {
+            return;
+        }
+        if self.entity_types.len() >= max_entries && !self.entity_types.contains_key(&entity_id) {
+            self.entity_types.clear();
+        }
+        self.entity_types
+            .insert(entity_id, entity_type.to_ascii_lowercase());
+    }
+
+    /// Returns the cached entity type string for `entity_id`, if observed.
+    pub fn cached_entity_type(&self, entity_id: i32) -> Option<String> {
+        self.entity_types.get(&entity_id).map(|r| r.value().clone())
+    }
+
+    /// Tracks members of a scoreboard team (`set_player_team` Add/Join/Leave/Remove).
+    pub fn record_team_set(&self, team: &str, members: &[String], max_entries: usize) {
+        if max_entries == 0 {
+            return;
+        }
+        if self.team_members.len() >= max_entries && !self.team_members.contains_key(team) {
+            self.team_members.clear();
+        }
+        let set: HashSet<String> = members.iter().map(|m| m.to_ascii_lowercase()).collect();
+        self.team_members.insert(team.to_owned(), set);
+    }
+
+    /// Adds members to a cached scoreboard team.
+    pub fn record_team_join(&self, team: &str, members: &[String], max_entries: usize) {
+        if max_entries == 0 {
+            return;
+        }
+        if self.team_members.len() >= max_entries && !self.team_members.contains_key(team) {
+            self.team_members.clear();
+        }
+        let mut entry = self.team_members.entry(team.to_owned()).or_default();
+        for m in members {
+            entry.insert(m.to_ascii_lowercase());
+        }
+    }
+
+    /// Removes members from a cached scoreboard team.
+    pub fn record_team_leave(&self, team: &str, members: &[String]) {
+        if let Some(mut entry) = self.team_members.get_mut(team) {
+            for m in members {
+                entry.remove(&m.to_ascii_lowercase());
+            }
+        }
+    }
+
+    /// Removes a cached scoreboard team entry.
+    pub fn record_team_remove(&self, team: &str) {
+        self.team_members.remove(team);
+    }
+
+    /// Returns `true` if any member of `team` (or `inline_members`) is disguised AND wants nametag hidden.
+    pub fn team_has_hidden_nametag_disguise(
+        &self,
+        team: &str,
+        inline_members: Option<&[String]>,
+        default_hide: bool,
+    ) -> bool {
+        let wants_hide = |member: &str| {
+            self.uuid_for_name(member)
+                .and_then(|uuid| self.get_disguise(uuid))
+                .is_some_and(|spec| spec.options.hide_name.unwrap_or(default_hide))
+        };
+        if let Some(members) = inline_members {
+            return members.iter().any(|m| wants_hide(m));
+        }
+        self.team_members
+            .get(team)
+            .is_some_and(|entry| entry.iter().any(|m| wants_hide(m)))
+    }
+
+    /// Clears all active disguises and cached lookup maps (used on plugin disable).
     pub fn clear_all(&self) {
         self.disguises.clear();
         self.entity_ids.clear();
         self.uuid_to_entity_id.clear();
+        self.names_to_uuid.clear();
+        self.uuid_to_name.clear();
+        self.seethrough_players.clear();
+        self.entity_types.clear();
+        self.team_members.clear();
     }
 }
 

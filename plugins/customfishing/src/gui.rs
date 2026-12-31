@@ -83,6 +83,16 @@ impl FishGui {
                     .name(Text::legacy(&display_name))
                     .lore(lore.iter().map(|s| Text::legacy(s)));
                 let _ = stack.apply(&meta);
+                if caught.is_some()
+                    && let Some(ref model) = fish.item_model
+                {
+                    let escaped = model.replace('"', "\\\"");
+                    let _ = soulshale_plugin::raw::items::set_component(
+                        stack.handle(),
+                        "minecraft:item_model",
+                        &format!("\"{escaped}\""),
+                    );
+                }
                 menu = menu.set(idx as u32, stack);
             }
         }

@@ -27,6 +27,15 @@ use crate::storage::CmiStorage;
 /// Default TPA request expiry in milliseconds (60 seconds).
 pub const TPA_TIMEOUT_MS: i64 = 60_000;
 
+/// Distinguishes tracked `/invsee` (read-only) vs `/ender` (persisted on close) menus.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AdminMenuKind {
+    /// Read-only snapshot of another player's inventory.
+    InvSee,
+    /// Player's own ender chest (`enderchest.0..27`), saved back on close.
+    EnderChest,
+}
+
 /// Core concurrent state container for `adminsuite`.
 #[derive(Debug)]
 pub struct AdminState {
@@ -50,10 +59,14 @@ pub struct AdminState {
     pub ext_storage: Arc<ExtStorage>,
     /// Unified PlayerWarps + Server Warps engine (`AxPlayerWarps` 1:1).
     pub playerwarps: Arc<PlayerWarpsState>,
+    /// Integrated ChatColor2 engine (replaces legacy unused `users.ChatColor` formatting).
+    pub chatcolor: Arc<crate::chatcolor::ChatColorState>,
     /// Homes Chest GUI & description chat prompt manager.
     pub homes_gui: HomesGuiManager,
     /// Kits Chest GUI & preview manager.
     pub kits_gui: KitsGuiManager,
+    /// Open `/invsee` & `/ender` menu tracker (prevents untracked menu dupes & persists ender chest).
+    pub admin_menus: abi_support::menu::OpenMenuTracker<AdminMenuKind>,
     /// Native `minecraft:text_display` Holograms manager (`Saves/Holograms.yml`).
     pub holograms: Arc<HologramManager>,
     /// CMI Ranks & Auto-Rankup registry (`Settings/Ranks.yml`).
@@ -83,6 +96,25 @@ impl AdminState {
             PlayerWarpsState::init(data_dir.clone())
                 .map_err(|e| crate::error::AdminError::Invalid(format!("playerwarps init: {e}")))?,
         );
+        let chatcolor = crate::chatcolor::init_state(&data_dir)
+            .map_err(|e| crate::error::AdminError::Invalid(format!("chatcolor init: {e}")))?;
+        {
+            let db_sync = Arc::clone(&storage);
+            let ext_sync = Arc::clone(&ext_storage);
+            chatcolor.store.set_sync_hook(Arc::new(move |uuid, color| {
+                let uuid_str = uuid.hyphenated().to_string();
+                if let Err(e) = ext_sync.upsert_chatcolor(&uuid_str, color) {
+                    soulshale_plugin::warn!(
+                        "adminsuite chatcolor_prefs mirror failed for {uuid_str}: {e}"
+                    );
+                }
+                if let Err(e) = db_sync.set_chat_color(&uuid_str, Some(color)) {
+                    soulshale_plugin::warn!(
+                        "adminsuite users.ChatColor mirror failed for {uuid_str}: {e}"
+                    );
+                }
+            }));
+        }
         // Auto-import any legacy CMI Saves/Warps.yml entries as Server Warps (idempotent).
         let _ = playerwarps.import_cmi_warps(&warps);
         let holograms = Arc::new(HologramManager::load(&source_dir));
@@ -102,8 +134,10 @@ impl AdminState {
             storage,
             ext_storage,
             playerwarps,
+            chatcolor,
             homes_gui: HomesGuiManager::new(),
             kits_gui: KitsGuiManager::new(),
+            admin_menus: abi_support::menu::OpenMenuTracker::new(),
             holograms,
             ranks: RwLock::new(ranks),
             schedules,
@@ -126,6 +160,9 @@ impl AdminState {
         *self.jails.write() = load_jails(&self.data_dir);
         if let Ok(pw_warns) = self.playerwarps.reload_config() {
             warnings.extend(pw_warns);
+        }
+        if let Err(e) = self.chatcolor.reload() {
+            warnings.push(format!("chatcolor reload failed: {e}"));
         }
         let _ = self.playerwarps.import_cmi_warps(&new_warps);
         let _ = self.holograms.reload();

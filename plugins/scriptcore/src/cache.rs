@@ -66,6 +66,16 @@ pub struct PlayerCacheEntry {
     pub armor: ArmorSnapshot,
     /// Whether the player is currently sneaking.
     pub is_sneaking: bool,
+    /// Whether the player is currently elytra-gliding (`prop::GLIDING`).
+    pub is_gliding: bool,
+    /// Whether the player is currently standing on the ground (`prop::ON_GROUND`).
+    pub is_on_ground: bool,
+    /// Whether the player is currently flying (`prop::PLAYER_FLYING`).
+    pub is_flying: bool,
+    /// Whether the player is allowed to fly (`prop::PLAYER_MAY_FLY`).
+    pub allow_flight: bool,
+    /// Active fishing bobber entity UUID string, if any (`prop::PLAYER_FISHING`).
+    pub fishing_hook: Option<String>,
     /// Cached current health (defaults to 20.0).
     pub health: f64,
     /// Cached max health (defaults to 20.0).
@@ -87,6 +97,11 @@ impl Default for PlayerCacheEntry {
             offhand_item: None,
             armor: ArmorSnapshot::default(),
             is_sneaking: false,
+            is_gliding: false,
+            is_on_ground: false,
+            is_flying: false,
+            allow_flight: false,
+            fishing_hook: None,
             health: 20.0,
             max_health: 20.0,
             food: 20,

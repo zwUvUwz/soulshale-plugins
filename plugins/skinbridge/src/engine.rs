@@ -255,19 +255,30 @@ impl SkinEngine {
         self.recommendations.read().clone()
     }
 
-    /// Picks a random skin from loaded recommendations (or cached skins in SQLite as fallback).
+    /// Picks a random skin from loaded recommendations (or cached skins in SQLite as fallback),
+    /// skipping entries blocked by `commands.disabledSkins`.
     pub fn pick_random_skin(&self) -> Option<SkinData> {
         let cfg = self.config();
         if cfg.fetch_recommended_skins {
             let recs = self.recommendations.read();
-            if !recs.is_empty() {
-                let idx = rand::rng().random_range(0..recs.len());
-                if let Some(r) = recs.get(idx) {
+            let allowed: Vec<&RecommendedSkin> = recs
+                .iter()
+                .filter(|r| !cfg.is_skin_disabled(&r.skin_id) && !cfg.is_skin_disabled(&r.skin_name))
+                .collect();
+            if !allowed.is_empty() {
+                let idx = rand::rng().random_range(0..allowed.len());
+                if let Some(r) = allowed.get(idx) {
                     return Some(recommended_to_skin_data(r));
                 }
             }
         }
-        let stored = self.storage.search_skins("", 128).ok()?;
+        let stored: Vec<SkinData> = self
+            .storage
+            .search_skins("", 128)
+            .ok()?
+            .into_iter()
+            .filter(|s| !cfg.is_skin_disabled(&s.display_name))
+            .collect();
         if stored.is_empty() {
             return None;
         }
@@ -315,7 +326,9 @@ impl SkinEngine {
         }
         let uuid_str = format_abi_uuid(player);
         let expires = now_epoch_secs().saturating_add(duration_secs as i64);
-        let _ = self.storage.set_cooldown(&uuid_str, group_name, expires);
+        if let Err(e) = self.storage.set_cooldown(&uuid_str, group_name, expires) {
+            soulshale_plugin::warn!("skinbridge: failed to persist cooldown for {uuid_str}: {e}");
+        }
     }
 
     /// Handles `PlayerJoin`: caches name & original properties, then applies stored/default/own skin
@@ -418,6 +431,7 @@ impl SkinEngine {
         let uuid_str = format_abi_uuid(player);
         self.online_names.remove(&uuid_str);
         self.original_properties.remove(&uuid_str);
+        self.active_skins.remove(&uuid_str);
     }
 
     /// Handles `PlayerResourcePack`: reapplies active skin when `server.resourcePackFix` is enabled.
@@ -457,6 +471,30 @@ impl SkinEngine {
         force_refresh: bool,
         notify_player: Option<AbiUuid>,
     ) -> Result<String, String> {
+        self.assign_skin_with_type(
+            target_uuid,
+            target_name,
+            identifier,
+            None,
+            variant,
+            force_refresh,
+            notify_player,
+        )
+    }
+
+    /// Assigns a skin preserving an explicit [`SkinType`] when known (e.g. from `/skins` GUI clicks)
+    /// so custom/recommended/url entries never collide with player skins of the same name.
+    #[allow(clippy::too_many_arguments)]
+    pub fn assign_skin_with_type(
+        self: &Arc<Self>,
+        target_uuid: AbiUuid,
+        target_name: String,
+        identifier: String,
+        explicit_type: Option<SkinType>,
+        variant: Option<SkinVariant>,
+        force_refresh: bool,
+        notify_player: Option<AbiUuid>,
+    ) -> Result<String, String> {
         let cfg = self.config();
         let uuid_str = format_abi_uuid(target_uuid);
 
@@ -474,10 +512,12 @@ impl SkinEngine {
             );
         }
 
-        // Check URL vs Recommended vs Custom/Stored vs Mojang Player.
+        // Check URL vs explicit type vs Recommended vs Custom/Stored vs Mojang Player.
         let is_url = is_skin_url(&identifier);
         let kind = if is_url {
             SkinType::Url
+        } else if let Some(t) = explicit_type {
+            t
         } else if self.find_recommended(&identifier).is_some() {
             SkinType::Recommended
         } else if let Ok(Some(found)) = self.storage.find_skin_by_name(&identifier) {
@@ -759,6 +799,74 @@ impl SkinEngine {
             let _ = soulshale_plugin::raw::players::refresh(ctx, player, true);
             play_skin_sound(player, &self.config());
         }
+    }
+
+    /// Resolves a skin (cache/recommended/custom sync hit or async Mojang/Ely.by/MineSkin v2 fetch)
+    /// and gives a signed `minecraft:player_head` stack (`1..=64`) to `recipient`.
+    pub fn give_skull(
+        self: &Arc<Self>,
+        recipient: AbiUuid,
+        identifier: String,
+        amount: u32,
+    ) -> Result<String, String> {
+        let cfg = self.config();
+        let qty = amount.clamp(1, 64);
+        let is_url = is_skin_url(&identifier);
+
+        if !is_url
+            && let Some(skin) = self.resolve_name_fresh_sync(&identifier, &cfg)
+        {
+            self.schedule_give_skull_if_online(recipient, skin.clone(), qty);
+            return Ok(format!(
+                "Gave {qty}x head of <gold>{}</gold>.",
+                skin.display_name
+            ));
+        }
+
+        let engine = Arc::clone(self);
+        let client = self.fetcher.client();
+        let storage = Arc::clone(&self.storage);
+        let prefix = cfg.prefix().to_owned();
+        let id_clone = identifier.clone();
+        let spawned = self.fetcher.spawn(async move {
+            let result = if is_url {
+                fetch_mineskin_url(&client, &storage, &cfg, &id_clone, None).await
+            } else {
+                fetch_mojang_skin(&client, &storage, &cfg, &id_clone, false).await
+            };
+            match result {
+                Ok(skin) => {
+                    engine.schedule_give_skull_if_online(recipient, skin.clone(), qty);
+                    let msg = format!(
+                        "{prefix}<green>Gave {qty}x head of <gold>{}</gold>!",
+                        skin.display_name
+                    );
+                    let _ = Player::new(recipient).send(Text::mini(&msg));
+                }
+                Err(err) => {
+                    if cfg.skull_error_cooldown_secs > 0 {
+                        engine.apply_cooldown(recipient, "skull", cfg.skull_error_cooldown_secs);
+                    }
+                    let msg = format!("{prefix}<red>Failed to fetch skull: {err}");
+                    let _ = Player::new(recipient).send(Text::mini(&msg));
+                }
+            }
+        });
+        if spawned {
+            Ok(format!(
+                "Fetching head <gold>{identifier}</gold> in the background..."
+            ))
+        } else {
+            Err("Skin fetcher runtime is shut down.".to_owned())
+        }
+    }
+
+    fn schedule_give_skull_if_online(&self, recipient: AbiUuid, skin: SkinData, amount: u32) {
+        let _ = scheduler::run_on(Owner::of_entity(recipient), 0, move |ctx| {
+            let item = crate::gui::build_skull_item(&skin, amount)?;
+            ctx.player(recipient).give(&item)?;
+            Ok(())
+        });
     }
 
     fn schedule_apply_if_online(

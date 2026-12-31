@@ -190,6 +190,21 @@ fn default_true() -> bool {
     true
 }
 
+const MAX_WS_CLIENTS: usize = 64;
+static ACTIVE_WS_CLIENTS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Constant-time byte comparison to prevent timing side channels on auth tokens.
+pub(crate) fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (x, y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}
+
 fn is_authorized(
     engine: &BlueMapEngine,
     headers: &HeaderMap,
@@ -197,16 +212,17 @@ fn is_authorized(
 ) -> bool {
     let token = engine.config().plugin.marker_write_token;
     if !token.trim().is_empty() {
-        let header_tok = headers
+        let Some(header_tok) = headers
             .get("x-auth-token")
             .and_then(|v| v.to_str().ok())
-            .map(str::trim);
-        return header_tok == Some(token.trim());
+            .map(str::trim)
+        else {
+            return false;
+        };
+        return constant_time_eq(header_tok.as_bytes(), token.trim().as_bytes());
     }
-    match peer {
-        Some(addr) => addr.ip().is_loopback(),
-        None => true,
-    }
+    // Fail-closed: if ConnectInfo is absent (e.g., proxy/test without peer address), deny writes.
+    matches!(peer, Some(addr) if addr.ip().is_loopback())
 }
 
 async fn markers_post_handler(
@@ -280,8 +296,32 @@ async fn markers_delete_handler(
     }
 }
 
-async fn ws_handler(State(state): State<WebState>, ws: WebSocketUpgrade) -> impl IntoResponse {
-    ws.on_upgrade(move |socket| handle_ws_client(state.engine, socket))
+async fn ws_handler(State(state): State<WebState>, ws: WebSocketUpgrade) -> Response {
+    let ok = ACTIVE_WS_CLIENTS
+        .try_update(
+            std::sync::atomic::Ordering::AcqRel,
+            std::sync::atomic::Ordering::Relaxed,
+            |n| (n < MAX_WS_CLIENTS).then_some(n + 1),
+        )
+        .is_ok();
+    if !ok {
+        return (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(serde_json::json!({ "error": "too many websocket clients" })),
+        )
+            .into_response();
+    }
+    ws.on_upgrade(move |socket| async move {
+        struct WsGuard;
+        impl Drop for WsGuard {
+            fn drop(&mut self) {
+                ACTIVE_WS_CLIENTS.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
+            }
+        }
+        let _guard = WsGuard;
+        handle_ws_client(state.engine, socket).await;
+    })
+    .into_response()
 }
 
 async fn handle_ws_client(engine: Arc<BlueMapEngine>, mut socket: WebSocket) {

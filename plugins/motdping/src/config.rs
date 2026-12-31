@@ -551,6 +551,15 @@ impl MotdState {
                 if cfg_name.eq_ignore_ascii_case("default") || extra_configs.contains_key(cfg_name) {
                     continue;
                 }
+                if cfg_name.is_empty()
+                    || cfg_name.contains('/')
+                    || cfg_name.contains('\\')
+                    || cfg_name.contains("..")
+                    || cfg_name.contains('\0')
+                {
+                    warnings.push(format!("rejected unsafe extra-config name '{cfg_name}'"));
+                    continue;
+                }
                 let path = extra_dir.join(format!("{cfg_name}.conf"));
                 if let Ok(text) = fs::read_to_string(&path) {
                     match MainConfig::parse_hocon(&text) {
@@ -686,7 +695,7 @@ mod tests {
 
     #[test]
     fn parses_real_minimotd_configs_readonly() {
-        let real_dir = Path::new(r"test_fixtures/plugins/MiniMOTD");
+        let real_dir = Path::new(r"d:\MC\MC_Soulshale_Test\run\plugins\MiniMOTD");
         if !real_dir.is_dir() {
             return;
         }
@@ -701,11 +710,11 @@ mod tests {
         assert_eq!(state.main.raw.motds.len(), 1);
         assert_eq!(
             state.main.raw.motds[0].line1,
-            "          <gradient:#302736:#ee9ab0><bold>Example Server</bold></gradient> <color:#d95276>[1.21.x-26.x]</color>"
+            "          <gradient:#302736:#ee9ab0><bold>Kagami Toki & Toka</bold></gradient> <color:#d95276>[1.21.x-26.x]</color>"
         );
         assert_eq!(
             state.main.raw.motds[0].line2,
-            " <color:#ffd0d1>Chào mừng đến với thế giới của Toki và ExampleServer!</color> <white>Chúc Alex chơi vui vẻ!</white>"
+            " <color:#ffd0d1>Chào mừng đến với thế giới của Toki và Toka BEOS!</color> <white>Chúc Toka chơi vui vẻ!</white>"
         );
         assert_eq!(state.main.raw.motds[0].icon.as_deref(), Some("server-icon"));
 
@@ -721,7 +730,7 @@ mod tests {
         assert_eq!(pcs.just_x_more_settings.x_value, 3);
         assert!(pcs.servers.is_empty());
 
-        // ExampleServer MOTD has no dynamic placeholders -> pre-compiled zero-alloc static_text
+        // Toka BEOS MOTD has no dynamic placeholders -> pre-compiled zero-alloc static_text
         assert!(state.main.entries[0].motd.static_text.is_some());
 
         // plugin_settings.conf checks

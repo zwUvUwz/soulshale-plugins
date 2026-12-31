@@ -48,6 +48,40 @@ pub enum TxOutcome {
     Unavailable,
 }
 
+/// Maximum safe integer-like amount convertible to `i64` points/XP.
+const MAX_INT_CURRENCY: f64 = 1e15;
+
+/// Validates that a Minecraft player name is safe to interpolate into console commands.
+#[must_use]
+pub fn is_safe_player_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 32
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'.')
+}
+
+/// Validates a currency amount for withdrawal/deposit.
+#[must_use]
+pub fn is_valid_amount(amount: f64) -> bool {
+    amount.is_finite() && amount >= 0.0
+}
+
+/// Pure XP/level deduction check returning `Ok(next_value)` or `Err(TxOutcome)`.
+pub fn check_xp_deduction(current: f64, amount: f64) -> Result<i64, TxOutcome> {
+    if !amount.is_finite() || amount < 0.0 || amount > MAX_INT_CURRENCY || !current.is_finite() {
+        return Err(TxOutcome::Unavailable);
+    }
+    if amount == 0.0 {
+        return Ok(current.max(0.0) as i64);
+    }
+    let needed = amount.ceil().max(1.0);
+    if current + 1e-6 < needed {
+        return Err(TxOutcome::InsufficientFunds);
+    }
+    Ok((current - needed).max(0.0) as i64)
+}
+
 /// Charges `amount` of `currency` from `player`.
 pub fn withdraw(
     ctx: Option<&Ctx<'_>>,
@@ -55,7 +89,10 @@ pub fn withdraw(
     currency: &CurrencyKind,
     amount: f64,
 ) -> TxOutcome {
-    if amount <= 0.0 || !amount.is_finite() {
+    if !is_valid_amount(amount) {
+        return TxOutcome::Unavailable;
+    }
+    if amount == 0.0 {
         return TxOutcome::Ok;
     }
     match currency {
@@ -65,6 +102,9 @@ pub fn withdraw(
             Err(_) => TxOutcome::Unavailable,
         },
         CurrencyKind::PlayerPoints => {
+            if amount > MAX_INT_CURRENCY {
+                return TxOutcome::Unavailable;
+            }
             let Some(pl) = find_pointledger() else {
                 return TxOutcome::Unavailable;
             };
@@ -80,32 +120,53 @@ pub fn withdraw(
             let Some(c) = ctx else {
                 return TxOutcome::Unavailable;
             };
-            let current = c
+            let current = match c
                 .player(player)
                 .get(prop::PLAYER_XP_LEVEL)
                 .ok()
                 .and_then(|v| v.as_f64())
-                .unwrap_or(0.0);
-            let needed = amount.ceil().max(1.0);
-            if current + 1e-6 < needed {
-                return TxOutcome::InsufficientFunds;
-            }
+            {
+                Some(v) => v,
+                None => return TxOutcome::Unavailable,
+            };
+            let next = match check_xp_deduction(current, amount) {
+                Ok(n) => n,
+                Err(outcome) => return outcome,
+            };
             let name = Player::new(player).name().unwrap_or_default();
-            if name.is_empty() {
+            if !is_safe_player_name(&name) {
                 return TxOutcome::Unavailable;
             }
-            let next = (current - needed).max(0.0) as i64;
-            let _ = soulshale_plugin::run_console(&format!("xp set {name} {next} levels"));
-            TxOutcome::Ok
+            match soulshale_plugin::run_console(&format!("xp set {name} {next} levels")) {
+                Ok(_) => TxOutcome::Ok,
+                Err(_) => TxOutcome::Unavailable,
+            }
         }
         CurrencyKind::Exp => {
+            let Some(c) = ctx else {
+                return TxOutcome::Unavailable;
+            };
+            let current = match c
+                .player(player)
+                .get(prop::PLAYER_XP_TOTAL)
+                .ok()
+                .and_then(|v| v.as_f64())
+            {
+                Some(v) => v,
+                None => return TxOutcome::Unavailable,
+            };
+            let next = match check_xp_deduction(current, amount) {
+                Ok(n) => n,
+                Err(outcome) => return outcome,
+            };
             let name = Player::new(player).name().unwrap_or_default();
-            if name.is_empty() {
+            if !is_safe_player_name(&name) {
                 return TxOutcome::Unavailable;
             }
-            let pts = amount.ceil().max(1.0) as i64;
-            let _ = soulshale_plugin::run_console(&format!("xp add {name} -{pts} points"));
-            TxOutcome::Ok
+            match soulshale_plugin::run_console(&format!("xp set {name} {next} points")) {
+                Ok(_) => TxOutcome::Ok,
+                Err(_) => TxOutcome::Unavailable,
+            }
         }
         CurrencyKind::Other(_) => TxOutcome::Unavailable,
     }
@@ -117,7 +178,10 @@ pub fn deposit(
     currency: &CurrencyKind,
     amount: f64,
 ) -> TxOutcome {
-    if amount <= 0.0 || !amount.is_finite() {
+    if !is_valid_amount(amount) {
+        return TxOutcome::Unavailable;
+    }
+    if amount == 0.0 {
         return TxOutcome::Ok;
     }
     match currency {
@@ -127,6 +191,9 @@ pub fn deposit(
             Err(_) => TxOutcome::Unavailable,
         },
         CurrencyKind::PlayerPoints => {
+            if amount > MAX_INT_CURRENCY {
+                return TxOutcome::Unavailable;
+            }
             let Some(pl) = find_pointledger() else {
                 return TxOutcome::Unavailable;
             };
@@ -138,22 +205,32 @@ pub fn deposit(
             }
         }
         CurrencyKind::Levels => {
+            if amount > MAX_INT_CURRENCY {
+                return TxOutcome::Unavailable;
+            }
             let name = Player::new(player).name().unwrap_or_default();
-            if name.is_empty() {
+            if !is_safe_player_name(&name) {
                 return TxOutcome::Unavailable;
             }
             let lvls = amount.floor().max(1.0) as i64;
-            let _ = soulshale_plugin::run_console(&format!("xp add {name} {lvls} levels"));
-            TxOutcome::Ok
+            match soulshale_plugin::run_console(&format!("xp add {name} {lvls} levels")) {
+                Ok(_) => TxOutcome::Ok,
+                Err(_) => TxOutcome::Unavailable,
+            }
         }
         CurrencyKind::Exp => {
+            if amount > MAX_INT_CURRENCY {
+                return TxOutcome::Unavailable;
+            }
             let name = Player::new(player).name().unwrap_or_default();
-            if name.is_empty() {
+            if !is_safe_player_name(&name) {
                 return TxOutcome::Unavailable;
             }
             let pts = amount.floor().max(1.0) as i64;
-            let _ = soulshale_plugin::run_console(&format!("xp add {name} {pts} points"));
-            TxOutcome::Ok
+            match soulshale_plugin::run_console(&format!("xp add {name} {pts} points")) {
+                Ok(_) => TxOutcome::Ok,
+                Err(_) => TxOutcome::Unavailable,
+            }
         }
         CurrencyKind::Other(_) => TxOutcome::Unavailable,
     }

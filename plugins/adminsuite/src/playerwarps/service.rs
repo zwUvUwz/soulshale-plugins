@@ -89,26 +89,30 @@ fn current_state() -> Option<Arc<PluginState>> {
         .and_then(|c| c.read().as_ref().map(Arc::clone))
 }
 
-/// Registers `playerwarps.v1` and `%axplayerwarps_*%` placeholders.
+/// Registers `playerwarps.v1`, `%playerwarps_*%` (canonical), and `%axplayerwarps_*%` (legacy alias).
 pub fn register_all(state: Arc<PluginState>) {
     set_global_state(Arc::clone(&state));
     if let Err(e) = service::provide(&PLAYERWARPS_SERVICE_V1) {
         soulshale_plugin::warn!("playerwarps: failed to provide playerwarps.v1: {e}");
     }
-    let ph_state = Arc::clone(&state);
-    if let Err(e) = services::register_placeholders(
-        "axplayerwarps",
-        ServicePriority::Highest,
-        move |player, params| resolve_placeholder(&ph_state, player, params),
-    ) {
-        soulshale_plugin::warn!("playerwarps: failed to register axplayerwarps placeholders: {e}");
+    for ns in ["playerwarps", "axplayerwarps"] {
+        let ph_state = Arc::clone(&state);
+        if let Err(e) = services::register_placeholders(
+            ns,
+            ServicePriority::Highest,
+            move |player, params| resolve_placeholder(&ph_state, player, params),
+        ) {
+            soulshale_plugin::warn!("playerwarps: failed to register {ns} placeholders: {e}");
+        }
     }
 }
 
 /// Withdraws `playerwarps.v1` and unregisters placeholders on disable.
 pub fn withdraw_all() {
     let _ = service::withdraw::<PlayerWarpsServiceV1>();
-    let _ = services::unregister_placeholders("axplayerwarps");
+    for ns in ["playerwarps", "axplayerwarps"] {
+        let _ = services::unregister_placeholders(ns);
+    }
     clear_global_state();
 }
 

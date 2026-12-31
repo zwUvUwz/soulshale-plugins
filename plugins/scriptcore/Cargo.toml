@@ -22,6 +22,8 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 serde_yaml = { workspace = true }
 rand = { workspace = true }
+reqwest = { workspace = true }
+tokio = { workspace = true }
 uuid = { workspace = true }
 
 [lints]

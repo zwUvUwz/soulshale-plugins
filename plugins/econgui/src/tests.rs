@@ -23,7 +23,7 @@ use crate::text::{
 };
 
 fn lab_econgui_dir() -> PathBuf {
-    PathBuf::from(r"test_fixtures/plugins/EconomyGUI")
+    PathBuf::from(r"d:\MC\MC_Soulshale_Test\run\plugins\EconomyGUI")
 }
 
 #[test]
@@ -37,7 +37,7 @@ fn parses_real_lab_config_and_messages_en() {
     if !dir.is_dir() {
         return;
     }
-    let dummy_data = PathBuf::from(r"test_fixtures/plugins/econgui");
+    let dummy_data = PathBuf::from(r"d:\MC\MC_Soulshale_Test\run\plugins\econgui");
     let resolved = LoadedBundle::resolve_config_dir(&dummy_data);
     assert_eq!(resolved, dir);
 
@@ -257,6 +257,9 @@ fn text_formatting_and_amount_parsing() {
     assert_eq!(format_money(1234.0), "1,234");
     assert_eq!(format_money(1234.5), "1,234.50");
     assert_eq!(format_money(-9876.25), "-9,876.25");
+    assert!(!format_money(1e25).contains("18446744073709551615"));
+    assert_eq!(format_money(f64::NAN), "0");
+    assert_eq!(format_money(f64::INFINITY), "0");
     assert_eq!(format_signed_money(500.0), "+$500");
     assert_eq!(format_signed_money(-12.5), "-$12.50");
     assert_eq!(format_signed_money(0.0), "$0");

@@ -264,8 +264,14 @@ impl SoundCue {
         } else {
             (first.to_owned(), parts.next(), parts.next())
         };
-        let volume = rest_vol.and_then(|v| v.parse::<f32>().ok()).unwrap_or(1.0);
-        let pitch = rest_pitch.and_then(|p| p.parse::<f32>().ok()).unwrap_or(1.0);
+        let volume = rest_vol
+            .and_then(|v| v.parse::<f32>().ok())
+            .filter(|v| v.is_finite() && *v >= 0.0)
+            .unwrap_or(1.0);
+        let pitch = rest_pitch
+            .and_then(|p| p.parse::<f32>().ok())
+            .filter(|p| p.is_finite() && *p > 0.0)
+            .unwrap_or(1.0);
         Some(Self::new(&name, volume, pitch))
     }
 

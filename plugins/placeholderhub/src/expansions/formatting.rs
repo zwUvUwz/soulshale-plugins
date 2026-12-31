@@ -49,6 +49,9 @@ impl RoundingMode {
     fn apply(self, value: f64, decimals: usize) -> f64 {
         let factor = 10f64.powi(decimals as i32);
         let scaled = value * factor;
+        if !scaled.is_finite() {
+            return value;
+        }
         let rounded = match self {
             Self::HalfUp => {
                 if scaled >= 0.0 {
@@ -557,7 +560,7 @@ pub fn render_gradient(stops: &[(u8, u8, u8)], text: &str) -> String {
         let (r, g, b) = stops[0];
         return format!("&#{r:02X}{g:02X}{b:02X}{text}");
     }
-    let chars: Vec<char> = text.chars().collect();
+    let chars: Vec<char> = text.chars().take(512).collect();
     let total = chars.len();
     let segments = stops.len() - 1;
     let mut out = String::with_capacity(total * 9);

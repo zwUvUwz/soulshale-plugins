@@ -98,9 +98,6 @@ pub fn register_commands(load: &mut Load<PvPControl, soulshale_plugin::Concurren
         ("soup", cmd_soup),
         ("pvpc", cmd_pm),
         ("pvpcontrol", cmd_pm),
-        ("pvpmanager", cmd_pm),
-        ("pmr", cmd_pm),
-        ("pvpm", cmd_pm),
     ];
 
     for (name, handler) in defs {

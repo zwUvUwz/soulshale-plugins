@@ -172,7 +172,7 @@ mod tests {
 
     #[test]
     fn loads_real_lab_myworldsstandalone_configs_cleanly_if_present() {
-        let lab_dir = Path::new(r"test_fixtures/plugins/MyWorldsStandalone");
+        let lab_dir = Path::new(r"d:\MC\MC_Soulshale_Test\run\plugins\MyWorldsStandalone");
         if !lab_dir.join("config.yml").is_file() {
             return;
         }
@@ -202,7 +202,7 @@ mod tests {
         assert_eq!(gui.world_list.size, 54);
         assert_eq!(gui.world_editor.size, 36);
         assert_eq!(gui.portal_list.size, 54);
-        assert!(msgs.prefix.contains("MyWorlds"));
+        assert!(msgs.prefix.contains("WorldMgr"));
 
         let worlds_data: Vec<_> = worlds
             .worlds

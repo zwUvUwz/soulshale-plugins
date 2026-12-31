@@ -32,6 +32,8 @@ pub const DEFAULT_PLUGIN_CONFIG_TOML: &str = r#"# WildRtp native plugin configur
 pub struct PluginConfig {
     /// Optional explicit directory containing BetterRTP YAML files and `data/database.db`.
     pub betterrtp_dir: Option<String>,
+    /// Optional explicit directory containing BetterRTPAddons YAML files and SQLite DBs.
+    pub addons_dir: Option<String>,
 }
 
 impl PluginConfig {
@@ -1242,13 +1244,15 @@ fn apply_custom_world(
 }
 
 fn ensure_mapping(val: &mut Value) -> &mut serde_yaml::Mapping {
-    if !val.is_mapping() {
-        *val = Value::Mapping(serde_yaml::Mapping::new());
+    if let Value::Mapping(m) = val {
+        return m;
     }
-    match val {
-        Value::Mapping(m) => m,
-        _ => unreachable!(),
+    *val = Value::Mapping(serde_yaml::Mapping::new());
+    if let Value::Mapping(m) = val {
+        return m;
     }
+    // Just assigned `Value::Mapping` above; cannot fail without panicking.
+    std::process::abort()
 }
 
 fn ensure_child_mapping<'a>(

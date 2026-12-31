@@ -256,16 +256,16 @@ pub struct ShopItem {
 }
 
 impl ShopItem {
-    /// Returns `true` if this item can be purchased (`buy_price >= 0.0`).
+    /// Returns `true` if this item can be purchased (`buy_price.is_finite() && buy_price >= 0.0`).
     #[must_use]
     pub const fn can_buy(&self) -> bool {
-        self.buy_price >= 0.0
+        self.buy_price.is_finite() && self.buy_price >= 0.0
     }
 
-    /// Returns `true` if this item can be sold (`sell_price >= 0.0`).
+    /// Returns `true` if this item can be sold (`sell_price.is_finite() && sell_price >= 0.0`).
     #[must_use]
     pub const fn can_sell(&self) -> bool {
-        self.sell_price >= 0.0
+        self.sell_price.is_finite() && self.sell_price >= 0.0
     }
 
     /// Effective display name falling back to prettified material name.
@@ -672,8 +672,12 @@ fn parse_shop_items_file(section_id: &str, path: &Path) -> ShopResult<Vec<ShopIt
             let Some(material) = get_str(iv, &["material"]) else {
                 continue;
             };
-            let buy_price = get_f64(iv, &["buy"]).unwrap_or(-1.0);
-            let sell_price = get_f64(iv, &["sell"]).unwrap_or(-1.0);
+            let buy_price = get_f64(iv, &["buy"])
+                .filter(|v| v.is_finite())
+                .unwrap_or(-1.0);
+            let sell_price = get_f64(iv, &["sell"])
+                .filter(|v| v.is_finite())
+                .unwrap_or(-1.0);
             let amount = get_u64(iv, &["amount"]).map_or(1, |n| (n as u32).clamp(1, 64));
             let slot = get_u64(iv, &["slot"]).map(|n| n as u32);
             let display_name = get_str(iv, &["displayname"])

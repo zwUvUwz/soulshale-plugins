@@ -245,9 +245,11 @@ fn handle_sellall(
         if let Some((_, shop_item)) = bundle.best_sell_item(&norm) {
             let cnt = count_player_items(ctx, uuid, &norm);
             if cnt > 0 {
-                let _ = execute_transaction(state, ctx, uuid, &shop_item.db_key, false, cnt);
-                sold_types += 1;
-                total_items += cnt;
+                let outcome = execute_transaction(state, ctx, uuid, &shop_item.db_key, false, cnt);
+                if outcome.starts_with("&aSold ") {
+                    sold_types += 1;
+                    total_items += cnt;
+                }
             }
         }
     }
@@ -322,6 +324,9 @@ fn handle_admin(state: &Arc<RuntimeState>, inv: &Invocation<'_>, raw_args: &str)
                 return "&cUsage: /sg giveitem <player> <section:page:key> [amount]".to_owned();
             }
             let target_name = parts[1];
+            if !crate::economy::is_safe_player_name(target_name) {
+                return "&cInvalid player name.".to_owned();
+            }
             let key = parts[2];
             let amt = parts.get(3).and_then(|s| s.parse::<u32>().ok()).unwrap_or(1).clamp(1, 64);
             let b = state.bundle();
@@ -329,7 +334,9 @@ fn handle_admin(state: &Arc<RuntimeState>, inv: &Invocation<'_>, raw_args: &str)
                 return format!("&cUnknown item key: {key}");
             };
             let norm = normalize_item_id(&item.material);
-            let _ = soulshale_plugin::run_console(&format!("give {target_name} {norm} {amt}"));
+            if let Err(e) = soulshale_plugin::run_console(&format!("give {target_name} {norm} {amt}")) {
+                return format!("&cFailed to give item: {e}");
+            }
             format!("&aGave &fx{amt} {norm} &ato &e{target_name}&a.")
         }
         _ => "&eUsage: /sg <reload|status|version|giveitem|dynamicpricing|resetstock>".to_owned(),

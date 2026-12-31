@@ -180,7 +180,7 @@ fn update_bossbar_for(
     now: i64,
 ) {
     let cfg = engine.config();
-    let total_ms = f32::from(u16::try_from(cfg.combat_tag_time_secs.max(1).min(65_535)).unwrap_or(15)) * 1000.0;
+    let total_ms = f32::from(u16::try_from(cfg.combat_tag_time_secs.clamp(1, 65_535)).unwrap_or(15)) * 1000.0;
     let rem_ms = tag.remaining_ms(now) as f32;
     let progress = (rem_ms / total_ms).clamp(0.0, 1.0);
     let secs = tag.remaining_secs(now);
@@ -202,38 +202,74 @@ fn update_bossbar_for(
     }
 }
 
-fn snapshot_player_inventory(
-    invs: Arc<DashMap<u128, Vec<(String, String)>>>,
-    player: Uuid,
-) {
-    let _ = scheduler::run_on(Owner::of_entity(player), 0, move |pctx| {
-        let pm = pctx.player(player);
-        let mut saved = Vec::new();
-        for i in 0..36u32 {
-            let slot_name = format!("container.{i}");
-            if let Ok(stack) = pm.slot(&slot_name)
-                && !stack.is_empty()
+fn is_safe_player_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 32
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'.')
+}
+
+fn compute_money_amount(spec: f64, victim_balance: f64) -> Option<f64> {
+    if !spec.is_finite() || spec <= 0.0 {
+        return None;
+    }
+    let bal = if victim_balance.is_finite() && victim_balance > 0.0 {
+        victim_balance
+    } else {
+        0.0
+    };
+    let amt = if spec <= 1.0 { bal * spec } else { spec };
+    if amt.is_finite() && amt > 0.0 {
+        Some(amt)
+    } else {
+        None
+    }
+}
+
+fn capture_live_inventory(ctx: &Ctx<'_>, player: Uuid) -> Option<Vec<(String, String)>> {
+    let pm = ctx.player(player);
+    let mut saved = Vec::new();
+    let mut read_any = false;
+    for i in 0..36u32 {
+        let slot_name = format!("container.{i}");
+        if let Ok(stack) = pm.slot(&slot_name) {
+            read_any = true;
+            if !stack.is_empty()
                 && let Ok(snbt) = stack.to_snbt()
             {
                 saved.push((slot_name, snbt));
             }
         }
-        for equip in [
-            "weapon.mainhand",
-            "weapon.offhand",
-            "armor.head",
-            "armor.chest",
-            "armor.legs",
-            "armor.feet",
-        ] {
-            if let Ok(stack) = pm.slot(equip)
-                && !stack.is_empty()
+    }
+    for equip in [
+        "weapon.mainhand",
+        "weapon.offhand",
+        "armor.head",
+        "armor.chest",
+        "armor.legs",
+        "armor.feet",
+    ] {
+        if let Ok(stack) = pm.slot(equip) {
+            read_any = true;
+            if !stack.is_empty()
                 && let Ok(snbt) = stack.to_snbt()
             {
                 saved.push((equip.to_owned(), snbt));
             }
         }
-        invs.insert(player.to_u128(), saved);
+    }
+    read_any.then_some(saved)
+}
+
+fn snapshot_player_inventory(
+    invs: Arc<DashMap<u128, Vec<(String, String)>>>,
+    player: Uuid,
+) {
+    let _ = scheduler::run_on(Owner::of_entity(player), 0, move |pctx| {
+        if let Some(saved) = capture_live_inventory(pctx, player) {
+            invs.insert(player.to_u128(), saved);
+        }
         Ok(())
     });
 }
@@ -366,22 +402,40 @@ fn register_events(load: &mut Load<PvPControl, soulshale_plugin::Concurrent>) ->
                 let prefix = plugin.engine.messages().prefix().to_owned();
                 let _ = scheduler::run_on(Owner::of_entity(player), 0, move |pctx| {
                     let pm = pctx.player(player);
+                    let air = ItemStack::of("minecraft:air", 1).ok();
                     if drop_inv
-                        && let Ok(air) = ItemStack::of("minecraft:air", 0)
+                        && let Some(ref air) = air
                     {
                         for i in 0..36u32 {
-                            let _ = pm.set_slot(&format!("container.{i}"), &air);
+                            let sn = format!("container.{i}");
+                            if let Err(err) = pm.set_slot(&sn, air) {
+                                soulshale_plugin::warn!(
+                                    "pvpcontrol: failed to clear {sn} on CL rejoin for {player:?}: {err}"
+                                );
+                            }
                         }
-                        let _ = pm.set_slot("weapon.offhand", &air);
+                        if let Err(err) = pm.set_slot("weapon.offhand", air) {
+                            soulshale_plugin::warn!(
+                                "pvpcontrol: failed to clear weapon.offhand on CL rejoin for {player:?}: {err}"
+                            );
+                        }
                     }
                     if drop_armor
-                        && let Ok(air) = ItemStack::of("minecraft:air", 0)
+                        && let Some(ref air) = air
                     {
                         for slot in ["armor.head", "armor.chest", "armor.legs", "armor.feet"] {
-                            let _ = pm.set_slot(slot, &air);
+                            if let Err(err) = pm.set_slot(slot, air) {
+                                soulshale_plugin::warn!(
+                                    "pvpcontrol: failed to clear {slot} on CL rejoin for {player:?}: {err}"
+                                );
+                            }
                         }
                     }
-                    let _ = pm.damage(1000.0, &soulshale_plugin::Damage::generic());
+                    if let Err(err) = pm.damage(1000.0, &soulshale_plugin::Damage::generic()) {
+                        soulshale_plugin::warn!(
+                            "pvpcontrol: failed to apply CL death damage to {player:?}: {err}"
+                        );
+                    }
                     let _ = Player::new(player).send(Text::legacy(&colorize_legacy(&format!(
                         "{prefix} &cYour combat-log clone was killed by &f{killer_name}&c!"
                     ))));
@@ -393,14 +447,16 @@ fn register_events(load: &mut Load<PvPControl, soulshale_plugin::Concurrent>) ->
 
     load.on::<event::PlayerLeave>()
         .priority(Priority::MONITOR)
-        .handle(|plugin, _ctx, ev| {
+        .handle(|plugin, ctx, ev| {
             let player = ev.player();
             clear_bossbar_for(&plugin.bossbars, player);
-            let saved_items = plugin
+            let cached_items = plugin
                 .last_inventories
                 .remove(&player.to_u128())
                 .map(|(_, v)| v)
                 .unwrap_or_default();
+            // Prefer a synchronous live inventory snapshot on leave over the 1s-stale cache.
+            let saved_items = capture_live_inventory(ctx, player).unwrap_or(cached_items);
             let last_pos = Player::new(player).position().ok();
             let exempt = is_exempt(player, PERM_NOCOMBATLOG);
             if let Some(cl) = plugin
@@ -409,16 +465,14 @@ fn register_events(load: &mut Load<PvPControl, soulshale_plugin::Concurrent>) ->
                 && cl.punish
             {
                 let cfg = plugin.engine.config();
-                if cfg.combat_log.money_penalty > 0.0 {
-                    let bal = Economy::balance(player, "").unwrap_or(0.0);
-                    let amt = if cfg.combat_log.money_penalty <= 1.0 {
-                        bal * cfg.combat_log.money_penalty
-                    } else {
-                        cfg.combat_log.money_penalty
-                    };
-                    if amt > 0.0 {
-                        let _ = Economy::withdraw(player, "", amt);
-                    }
+                let bal = Economy::balance(player, "").unwrap_or(0.0);
+                if let Some(amt) = compute_money_amount(cfg.combat_log.money_penalty, bal)
+                    && let Err(err) = Economy::withdraw(player, "", amt)
+                {
+                    soulshale_plugin::warn!(
+                        "pvpcontrol: combat-log money penalty withdraw ({amt}) failed for {}: {err}",
+                        cl.player_name
+                    );
                 }
                 let prefix = plugin.engine.messages().prefix().to_owned();
                 for cmd_tpl in &cfg.combat_log.commands_on_combat_log {
@@ -792,28 +846,89 @@ fn register_events(load: &mut Load<PvPControl, soulshale_plugin::Concurrent>) ->
                 let cfg = plugin.engine.config();
                 if cfg.kill_money_reward > 0.0 || cfg.kill_money_penalty > 0.0 {
                     let v_bal = Economy::balance(victim, "").unwrap_or(0.0);
-                    let reward = if cfg.kill_money_reward <= 1.0 {
-                        v_bal * cfg.kill_money_reward
-                    } else {
-                        cfg.kill_money_reward
-                    };
-                    let penalty = if cfg.kill_money_penalty <= 1.0 {
-                        v_bal * cfg.kill_money_penalty
-                    } else {
-                        cfg.kill_money_penalty
-                    };
-                    if reward > 0.0 && k.to_u128() != victim.to_u128() {
-                        let _ = Economy::deposit(k, "", reward);
+                    let reward = compute_money_amount(cfg.kill_money_reward, v_bal);
+                    let penalty = compute_money_amount(cfg.kill_money_penalty, v_bal);
+                    if let Some(reward) = reward
+                        && k.to_u128() != victim.to_u128()
+                    {
                         if cfg.kill_money_steal {
-                            let _ = Economy::withdraw(victim, "", reward);
+                            // Atomic anti-minting invariant: withdraw from victim FIRST and
+                            // only credit killer if the withdrawal actually succeeded.
+                            match Economy::withdraw(victim, "", reward) {
+                                Ok(out) if out.is_done() => {
+                                    if let Err(err) = Economy::deposit(k, "", reward) {
+                                        soulshale_plugin::warn!(
+                                            "pvpcontrol: failed to credit stolen reward {reward} to killer {k:?}: {err}"
+                                        );
+                                        let _ = Economy::deposit(victim, "", reward);
+                                    }
+                                }
+                                Ok(_) => {}
+                                Err(err) => {
+                                    soulshale_plugin::warn!(
+                                        "pvpcontrol: steal withdraw {reward} failed from victim {victim:?}: {err}"
+                                    );
+                                }
+                            }
+                        } else if let Err(err) = Economy::deposit(k, "", reward) {
+                            soulshale_plugin::warn!(
+                                "pvpcontrol: kill reward deposit {reward} failed for killer {k:?}: {err}"
+                            );
                         }
                     }
-                    if penalty > 0.0 && !cfg.kill_money_steal {
-                        let _ = Economy::withdraw(victim, "", penalty);
+                    if let Some(penalty) = penalty
+                        && !cfg.kill_money_steal
+                        && let Err(err) = Economy::withdraw(victim, "", penalty)
+                    {
+                        soulshale_plugin::warn!(
+                            "pvpcontrol: kill penalty withdraw {penalty} failed for victim {victim:?}: {err}"
+                        );
                     }
                 }
-                if matches!(rec.abuse, KillAbuseVerdict::Warn) {
-                    send_msg(&plugin.engine, Some(k), None, "Kill_Abuse_Warning", &[]);
+                match rec.abuse {
+                    KillAbuseVerdict::Warn => {
+                        send_msg(&plugin.engine, Some(k), None, "Kill_Abuse_Warning", &[]);
+                    }
+                    KillAbuseVerdict::Punish => {
+                        let k_name = plugin
+                            .engine
+                            .get_profile(k)
+                            .map(|p| p.row.name)
+                            .or_else(|| Player::new(k).name().ok())
+                            .unwrap_or_default();
+                        let v_name = plugin
+                            .engine
+                            .get_profile(victim)
+                            .map(|p| p.row.name)
+                            .or_else(|| Player::new(victim).name().ok())
+                            .unwrap_or_default();
+                        if is_safe_player_name(&k_name) {
+                            let safe_v = if is_safe_player_name(&v_name) {
+                                v_name.as_str()
+                            } else {
+                                "unknown"
+                            };
+                            let prefix = plugin.engine.messages().prefix().to_owned();
+                            for tpl in &cfg.anti_kill_abuse.commands_on_abuse {
+                                let cmd = tpl
+                                    .replace("{player}", &k_name)
+                                    .replace("{victim}", safe_v)
+                                    .replace("{prefix}", &prefix);
+                                if let Some(text) = cmd.strip_prefix("announce ") {
+                                    let _ = soulshale_plugin::server::broadcast(Text::legacy(
+                                        &colorize_legacy(text),
+                                    ));
+                                } else if !cmd.trim().is_empty()
+                                    && let Err(err) = soulshale_plugin::run_console(&cmd)
+                                {
+                                    soulshale_plugin::warn!(
+                                        "pvpcontrol: abuse command '{cmd}' failed: {err}"
+                                    );
+                                }
+                            }
+                        }
+                    }
+                    KillAbuseVerdict::Clean => {}
                 }
             }
             Ok(())
@@ -863,7 +978,7 @@ mod tests {
 
     #[test]
     fn real_lab_pvpmanager_db_and_configs_readonly() {
-        let lab_dir = Path::new(r"test_fixtures/plugins/PvPManager");
+        let lab_dir = Path::new(r"d:\MC\MC_Soulshale_Test\run\plugins\PvPManager");
         if !lab_dir.join("database.db").is_file() {
             return;
         }
@@ -894,7 +1009,7 @@ mod tests {
         assert_eq!(store.schema_version().expect("schema version"), Some(1));
         let users = store.list_users().expect("list users");
         assert!(users.len() >= 21, "expected >= 21 pmr_users rows, got {}", users.len());
-        assert!(users.iter().any(|u| u.name == "Alex"));
+        assert!(users.iter().any(|u| u.name == "FDxMinh"));
         let sample = &users[0];
         let parsed = parse_uuid(&sample.uuid).expect("valid UUID");
         assert_eq!(uuid_to_dashed(parsed), sample.uuid.to_ascii_lowercase());
@@ -1167,5 +1282,41 @@ mod tests {
             Err(AttackDenyReason::VictimRespawnProtected)
         );
         assert_eq!(engine.can_attack(b, a, "world", 9_000), Ok(()));
+    }
+
+    #[test]
+    fn money_amount_validation_and_history_eviction_and_wallclock_grant() {
+        assert_eq!(compute_money_amount(f64::NAN, 100.0), None);
+        assert_eq!(compute_money_amount(f64::INFINITY, 100.0), None);
+        assert_eq!(compute_money_amount(-5.0, 100.0), None);
+        assert_eq!(compute_money_amount(0.0, 100.0), None);
+        assert_eq!(compute_money_amount(0.1, 100.0), Some(10.0));
+        assert_eq!(compute_money_amount(25.0, 100.0), Some(25.0));
+        assert_eq!(compute_money_amount(0.5, f64::NAN), None);
+        assert!(is_safe_player_name("Alex_99"));
+        assert!(!is_safe_player_name("Alex;op Alex"));
+
+        let mut cfg = PvpConfig::default();
+        cfg.anti_kill_abuse.enabled = true;
+        cfg.anti_kill_abuse.max_kills = 5;
+        cfg.anti_kill_abuse.time_limit_secs = 10;
+        let engine = make_engine(cfg);
+        let a = uid(70);
+        let b = uid(71);
+        engine.on_player_join(a, "A", "world", 1_000);
+        engine.on_player_join(b, "B", "world", 1_000);
+        engine.record_kill(a, b, 1_000);
+        assert_eq!(engine.kill_history_counts(), (1, 0));
+
+        // Real elapsed wall-clock decrement on pvpgrant_timeleft
+        engine.grant_protection(a, 1, 1_000); // 60_000ms
+        engine.tick(1_000); // initialize last_tick_ms
+        engine.tick(6_000); // elapsed = 5_000ms
+        let prof = engine.get_profile(a).expect("profile");
+        assert_eq!(prof.row.pvpgrant_timeleft, 55_000);
+
+        // Leave evicts kill_history entries involving leaving player
+        engine.on_player_leave(b, "B", 6_000, false);
+        assert_eq!(engine.kill_history_counts(), (0, 0));
     }
 }

@@ -116,6 +116,11 @@ pub fn can_use_hex(perms: &impl PermissionCheck, require_permissions: bool) -> b
         || perms.has("anvilcolors.hex")
 }
 
+/// Maximum input length (chars) processed by the anvil formatter to prevent DoS.
+pub const MAX_ANVIL_INPUT_CHARS: usize = 256;
+/// Maximum output text segments generated for a single anvil rename.
+pub const MAX_ANVIL_SEGMENTS: usize = 256;
+
 /// Formats an anvil item rename string according to `italics`, `require_permissions`, and `perms`.
 pub fn format_anvil_name(
     input: &str,
@@ -132,13 +137,13 @@ pub fn format_anvil_name(
     let mut segments: Vec<Component> = Vec::new();
     let mut current_text = String::new();
     let mut state = StyleState::default();
-    let mut stack: Vec<StyleState> = Vec::new();
+    let mut stack: Vec<(String, StyleState)> = Vec::new();
     let mut codes_used: usize = 0;
 
-    let chars: Vec<char> = input.chars().collect();
+    let chars: Vec<char> = input.chars().take(MAX_ANVIL_INPUT_CHARS).collect();
     let mut i = 0;
 
-    while i < chars.len() {
+    while i < chars.len() && segments.len() < MAX_ANVIL_SEGMENTS {
         let ch = chars[i];
 
         // 1. Legacy `&` codes: `&#RRGGBB`, `&x&R&R&G&G&B&B`, `&0`–`&f`, `&k`–`&o`, `&r`.
@@ -259,12 +264,31 @@ pub fn format_anvil_name(
                 }
             }
 
-            // Closing tag `</...>`
-            if lower.starts_with('/')
-                && let Some(prev) = stack.pop()
-            {
-                flush_segment(&mut segments, &mut current_text, state, default_italic);
-                state = prev;
+            // Closing tag `</...>` — match against open stack tag name so mismatched tags
+            // cannot corrupt outer styles.
+            if let Some(closing_name) = lower.strip_prefix('/') {
+                let target = closing_name.trim();
+                let match_idx = stack.iter().rposition(|(open_name, _)| {
+                    open_name == target
+                        || ((target == "color" || target == "c" || target.starts_with('#'))
+                            && open_name == "color")
+                        || (target == "b" || target == "bold") && open_name == "bold"
+                        || (target == "i" || target == "italic") && open_name == "italic"
+                        || (target == "u" || target == "underlined") && open_name == "underlined"
+                        || (target == "st" || target == "strikethrough")
+                            && open_name == "strikethrough"
+                        || (target == "obf" || target == "obfuscated") && open_name == "obfuscated"
+                });
+                if let Some(idx) = match_idx {
+                    flush_segment(&mut segments, &mut current_text, state, default_italic);
+                    let (_, prev) = stack.remove(idx);
+                    stack.truncate(idx);
+                    state = prev;
+                } else {
+                    current_text.push('<');
+                    current_text.push_str(&raw_tag);
+                    current_text.push('>');
+                }
                 i = tag_end + 1;
                 continue;
             }
@@ -283,7 +307,7 @@ pub fn format_anvil_name(
             {
                 if can_use_hex(perms, require_permissions) {
                     flush_segment(&mut segments, &mut current_text, state, default_italic);
-                    stack.push(state);
+                    stack.push(("color".to_owned(), state));
                     state.color = Some(TextColor::rgb(rgb));
                     codes_used += 1;
                 } else {
@@ -305,7 +329,7 @@ pub fn format_anvil_name(
             {
                 if can_use_color(perms, require_permissions, legacy_ch) {
                     flush_segment(&mut segments, &mut current_text, state, default_italic);
-                    stack.push(state);
+                    stack.push((named_candidate.to_owned(), state));
                     state.color = Some(color);
                     codes_used += 1;
                 } else {
@@ -321,7 +345,14 @@ pub fn format_anvil_name(
             if let Some((dec, legacy_ch)) = mini_decoration(&lower) {
                 if can_use_format(perms, require_permissions, legacy_ch) {
                     flush_segment(&mut segments, &mut current_text, state, default_italic);
-                    stack.push(state);
+                    let canon = match dec {
+                        Decoration::Bold => "bold",
+                        Decoration::Italic => "italic",
+                        Decoration::Underlined => "underlined",
+                        Decoration::Strikethrough => "strikethrough",
+                        Decoration::Obfuscated => "obfuscated",
+                    };
+                    stack.push((canon.to_owned(), state));
                     state.apply_decoration(dec, true);
                     codes_used += 1;
                 } else {
@@ -417,7 +448,11 @@ fn append_gradient(
     base_state: StyleState,
     default_italic: Option<bool>,
 ) {
-    let chars: Vec<char> = inner.chars().collect();
+    let remaining = MAX_ANVIL_SEGMENTS.saturating_sub(segments.len());
+    if remaining == 0 {
+        return;
+    }
+    let chars: Vec<char> = inner.chars().take(remaining).collect();
     if chars.is_empty() {
         return;
     }

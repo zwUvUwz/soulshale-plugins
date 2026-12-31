@@ -15,7 +15,7 @@ use crate::drops::{
 use crate::text::normalize_hex_for_legacy;
 
 fn lab_dropedit_dir() -> PathBuf {
-    PathBuf::from(r"test_fixtures/plugins/DropEdit2")
+    PathBuf::from(r"d:\MC\MC_Soulshale_Test\run\plugins\DropEdit2")
 }
 
 fn temp_test_dir(tag: &str) -> PathBuf {
@@ -179,6 +179,34 @@ fn chance_distribution_is_sane() {
         }
     }
     assert!((400..=600).contains(&hits), "hits={hits} out of 2000");
+}
+
+#[test]
+fn nan_and_inf_chance_never_guarantee_drop() {
+    let mut table = DropTable::block();
+    table.drops.push(DropEntry {
+        item_id: "minecraft:diamond".to_owned(),
+        chance: f64::NAN,
+        min_amount: 1,
+        max_amount: 1,
+        scale_with_enchant: false,
+        permission: None,
+        worlds: Vec::new(),
+    });
+    let allow = |_: &str| true;
+    let ctx = RollContext {
+        world: "world",
+        enchant_level: 0,
+        allow_enchant_scaling: false,
+        by_player: true,
+        from_spawner: false,
+        custom_only_for_players: false,
+        has_permission: &allow,
+    };
+    let mut rng = StdRng::seed_from_u64(99);
+    for _ in 0..50 {
+        assert!(roll_table(&table, &ctx, &mut rng).items.is_empty());
+    }
 }
 
 #[test]

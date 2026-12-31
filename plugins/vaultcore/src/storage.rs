@@ -117,6 +117,83 @@ fn parse_i128(s: &str) -> Result<i128, String> {
         .map_err(|e| format!("invalid i128 '{s}': {e}"))
 }
 
+/// Computes a Minecraft-compatible offline UUIDv3 using pure-Rust MD5 (`"OfflinePlayer:<name>"`).
+pub fn md5_offline_uuid(name: &str) -> [u8; 16] {
+    let digest = md5_digest(format!("OfflinePlayer:{name}").as_bytes());
+    let mut bytes = digest;
+    // Set UUID version 3 + RFC 4122 variant bits (matching Vanilla/Paper `UUID.nameUUIDFromBytes`).
+    bytes[6] = (bytes[6] & 0x0f) | 0x30;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    bytes
+}
+
+/// Minimal RFC-1321 MD5 implementation (avoids adding an extra crate dependency).
+fn md5_digest(input: &[u8]) -> [u8; 16] {
+    const S: [u32; 64] = [
+        7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22,
+        5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20,
+        4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23,
+        6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21,
+    ];
+    const K: [u32; 64] = [
+        0xd76aa478, 0xe8c7b756, 0x242070db, 0xc1bdceee, 0xf57c0faf, 0x4787c62a, 0xa8304613, 0xfd469501,
+        0x698098d8, 0x8b44f7af, 0xffff5bb1, 0x895cd7be, 0x6b901122, 0xfd987193, 0xa679438e, 0x49b40821,
+        0xf61e2562, 0xc040b340, 0x265e5a51, 0xe9b6c7aa, 0xd62f105d, 0x02441453, 0xd8a1e681, 0xe7d3fbc8,
+        0x21e1cde6, 0xc33707d6, 0xf4d50d87, 0x455a14ed, 0xa9e3e905, 0xfcefa3f8, 0x676f02d9, 0x8d2a4c8a,
+        0xfffa3942, 0x8771f681, 0x6d9d6122, 0xfde5380c, 0xa4beea44, 0x4bdecfa9, 0xf6bb4b60, 0xbebfbc70,
+        0x289b7ec6, 0xeaa127fa, 0xd4ef3085, 0x04881d05, 0xd9d4d039, 0xe6db99e5, 0x1fa27cf8, 0xc4ac5665,
+        0xf4292244, 0x432aff97, 0xab9423a7, 0xfc93a039, 0x655b59c3, 0x8f0ccc92, 0xffeff47d, 0x85845dd1,
+        0x6fa87e4f, 0xfe2ce6e0, 0xa3014314, 0x4e0811a1, 0xf7537e82, 0xbd3af235, 0x2ad7d2bb, 0xeb86d391,
+    ];
+
+    let mut msg = input.to_vec();
+    let bit_len = (msg.len() as u64).wrapping_mul(8);
+    msg.push(0x80);
+    while (msg.len() % 64) != 56 {
+        msg.push(0);
+    }
+    msg.extend_from_slice(&bit_len.to_le_bytes());
+
+    let mut a0: u32 = 0x67452301;
+    let mut b0: u32 = 0xefcdab89;
+    let mut c0: u32 = 0x98badcfe;
+    let mut d0: u32 = 0x10325476;
+
+    for chunk in msg.as_chunks::<64>().0 {
+        let mut m = [0u32; 16];
+        for i in 0..16 {
+            let b = &chunk[i * 4..i * 4 + 4];
+            m[i] = u32::from_le_bytes([b[0], b[1], b[2], b[3]]);
+        }
+        let (mut a, mut b, mut c, mut d) = (a0, b0, c0, d0);
+        for i in 0..64 {
+            let (f, g) = match i {
+                0..=15 => ((b & c) | ((!b) & d), i),
+                16..=31 => ((d & b) | ((!d) & c), (5 * i + 1) % 16),
+                32..=47 => (b ^ c ^ d, (3 * i + 5) % 16),
+                _ => (c ^ (b | (!d)), (7 * i) % 16),
+            };
+            let temp = d;
+            d = c;
+            c = b;
+            let sum = a.wrapping_add(f).wrapping_add(K[i]).wrapping_add(m[g]);
+            b = b.wrapping_add(sum.rotate_left(S[i]));
+            a = temp;
+        }
+        a0 = a0.wrapping_add(a);
+        b0 = b0.wrapping_add(b);
+        c0 = c0.wrapping_add(c);
+        d0 = d0.wrapping_add(d);
+    }
+
+    let mut out = [0u8; 16];
+    out[0..4].copy_from_slice(&a0.to_le_bytes());
+    out[4..8].copy_from_slice(&b0.to_le_bytes());
+    out[8..12].copy_from_slice(&c0.to_le_bytes());
+    out[12..16].copy_from_slice(&d0.to_le_bytes());
+    out
+}
+
 fn now_secs() -> i64 {
     Utc::now().timestamp()
 }
@@ -279,14 +356,37 @@ impl VaultStorage {
         Ok(())
     }
 
-    /// Explicitly sets an account balance inside a transaction and logs the change.
-    pub fn set_balance_tx(
+    /// Looks up an account UUID by name (case-insensitive) directly in SQLite.
+    pub fn find_uuid_by_name(&self, name: &str) -> Result<Option<Uuid>, String> {
+        let conn = self.conn.lock();
+        let row: Option<String> = conn
+            .query_row(
+                "SELECT uuid FROM accounts WHERE LOWER(name) = LOWER(?1) LIMIT 1",
+                params![name],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(|e| e.to_string())?;
+        row.map(|s| str_to_uuid(&s)).transpose()
+    }
+
+    /// Runs `f` while holding the SQLite connection mutex (used to serialize cache updates
+    /// with DB commits so concurrent writers never overwrite newer balances with stale ones).
+    pub fn with_conn_lock<T>(&self, f: impl FnOnce(&mut Connection) -> T) -> T {
+        let mut conn = self.conn.lock();
+        f(&mut conn)
+    }
+
+    /// Atomically sets an account balance inside a transaction and invokes `on_commit`
+    /// while still holding the SQLite mutex.
+    pub fn set_balance_tx_cb(
         &self,
         uuid: Uuid,
         world: &str,
         name: &str,
         new_balance: i128,
         note: &str,
+        on_commit: impl FnOnce(),
     ) -> Result<(), String> {
         let mut conn = self.conn.lock();
         let tx = conn.transaction().map_err(|e| e.to_string())?;
@@ -309,17 +409,33 @@ impl VaultStorage {
             params![&u_str, world, &bal_str, &bal_str, note, now],
         )
         .map_err(|e| e.to_string())?;
-        tx.commit().map_err(|e| e.to_string())
+        tx.commit().map_err(|e| e.to_string())?;
+        on_commit();
+        Ok(())
     }
 
-    /// Atomically deposits `amount_micros` inside a SQLite transaction.
-    pub fn deposit_tx(
+    /// Explicitly sets an account balance inside a transaction and logs the change.
+    pub fn set_balance_tx(
+        &self,
+        uuid: Uuid,
+        world: &str,
+        name: &str,
+        new_balance: i128,
+        note: &str,
+    ) -> Result<(), String> {
+        self.set_balance_tx_cb(uuid, world, name, new_balance, note, || {})
+    }
+
+    /// Atomically deposits `amount_micros` inside a SQLite transaction and invokes `on_commit`
+    /// while still holding the SQLite mutex.
+    pub fn deposit_tx_cb(
         &self,
         uuid: Uuid,
         world: &str,
         name: &str,
         amount_micros: i128,
         note: &str,
+        on_commit: impl FnOnce(i128),
     ) -> Result<i128, StorageTxError> {
         let mut conn = self.conn.lock();
         let tx = conn
@@ -366,16 +482,31 @@ impl VaultStorage {
         .map_err(|e| StorageTxError::Db(e.to_string()))?;
         tx.commit()
             .map_err(|e| StorageTxError::Db(e.to_string()))?;
+        on_commit(new_bal);
         Ok(new_bal)
     }
 
-    /// Atomically withdraws `amount_micros` inside a SQLite transaction.
-    pub fn withdraw_tx(
+    /// Atomically deposits `amount_micros` inside a SQLite transaction.
+    pub fn deposit_tx(
+        &self,
+        uuid: Uuid,
+        world: &str,
+        name: &str,
+        amount_micros: i128,
+        note: &str,
+    ) -> Result<i128, StorageTxError> {
+        self.deposit_tx_cb(uuid, world, name, amount_micros, note, |_| {})
+    }
+
+    /// Atomically withdraws `amount_micros` inside a SQLite transaction and invokes `on_commit`
+    /// while still holding the SQLite mutex.
+    pub fn withdraw_tx_cb(
         &self,
         uuid: Uuid,
         world: &str,
         amount_micros: i128,
         note: &str,
+        on_commit: impl FnOnce(i128),
     ) -> Result<i128, StorageTxError> {
         let mut conn = self.conn.lock();
         let tx = conn
@@ -418,11 +549,25 @@ impl VaultStorage {
         .map_err(|e| StorageTxError::Db(e.to_string()))?;
         tx.commit()
             .map_err(|e| StorageTxError::Db(e.to_string()))?;
+        on_commit(new_bal);
         Ok(new_bal)
     }
 
-    /// Atomically transfers `amount_micros` from `from` to `to` in a single transaction.
-    pub fn transfer_tx(
+    /// Atomically withdraws `amount_micros` inside a SQLite transaction.
+    pub fn withdraw_tx(
+        &self,
+        uuid: Uuid,
+        world: &str,
+        amount_micros: i128,
+        note: &str,
+    ) -> Result<i128, StorageTxError> {
+        self.withdraw_tx_cb(uuid, world, amount_micros, note, |_| {})
+    }
+
+    /// Atomically transfers `amount_micros` from `from` to `to` in a single transaction and
+    /// invokes `on_commit` while still holding the SQLite mutex.
+    #[allow(clippy::too_many_arguments)]
+    pub fn transfer_tx_cb(
         &self,
         from: Uuid,
         to: Uuid,
@@ -430,6 +575,7 @@ impl VaultStorage {
         to_name: &str,
         amount_micros: i128,
         note: &str,
+        on_commit: impl FnOnce(i128, i128),
     ) -> Result<(i128, i128), StorageTxError> {
         let mut conn = self.conn.lock();
         let tx = conn
@@ -498,7 +644,176 @@ impl VaultStorage {
         .map_err(|e| StorageTxError::Db(e.to_string()))?;
         tx.commit()
             .map_err(|e| StorageTxError::Db(e.to_string()))?;
+        on_commit(from_new, to_new);
         Ok((from_new, to_new))
+    }
+
+    /// Atomically transfers `amount_micros` from `from` to `to` in a single transaction.
+    pub fn transfer_tx(
+        &self,
+        from: Uuid,
+        to: Uuid,
+        world: &str,
+        to_name: &str,
+        amount_micros: i128,
+        note: &str,
+    ) -> Result<(i128, i128), StorageTxError> {
+        self.transfer_tx_cb(from, to, world, to_name, amount_micros, note, |_, _| {})
+    }
+
+    /// Atomically transfers `gross_micros` from `from`, crediting `net_micros` to `to` and
+    /// `fee_micros` to the optional treasury `sink_name` (looked up persistently in SQLite
+    /// when provided) inside ONE SQLite transaction. Invokes `on_commit` while holding the
+    /// connection mutex.
+    #[allow(clippy::too_many_arguments, clippy::type_complexity)]
+    pub fn transfer_with_tax_tx_cb(
+        &self,
+        from: Uuid,
+        to: Uuid,
+        world: &str,
+        to_name: &str,
+        gross_micros: i128,
+        net_micros: i128,
+        fee_micros: i128,
+        sink_name: &str,
+        note: &str,
+        on_commit: impl FnOnce(i128, i128, Option<(Uuid, i128)>),
+    ) -> Result<(i128, i128, Option<(Uuid, i128)>), StorageTxError> {
+        let mut conn = self.conn.lock();
+        let tx = conn
+            .transaction()
+            .map_err(|e| StorageTxError::Db(e.to_string()))?;
+        let from_str = uuid_to_str(from);
+        let to_str = uuid_to_str(to);
+
+        let from_cur: i128 = tx
+            .query_row(
+                "SELECT balance_micros FROM accounts WHERE uuid = ?1 AND world = ?2",
+                params![&from_str, world],
+                |r| r.get::<_, String>(0),
+            )
+            .optional()
+            .map_err(|e| StorageTxError::Db(e.to_string()))?
+            .map(|s| parse_i128(&s).map_err(StorageTxError::Db))
+            .transpose()?
+            .ok_or(StorageTxError::Insufficient)?;
+        let from_new = from_cur
+            .checked_sub(gross_micros)
+            .filter(|v| *v >= 0)
+            .ok_or(StorageTxError::Insufficient)?;
+
+        let to_cur: i128 = tx
+            .query_row(
+                "SELECT balance_micros FROM accounts WHERE uuid = ?1 AND world = ?2",
+                params![&to_str, world],
+                |r| r.get::<_, String>(0),
+            )
+            .optional()
+            .map_err(|e| StorageTxError::Db(e.to_string()))?
+            .map(|s| parse_i128(&s).map_err(StorageTxError::Db))
+            .transpose()?
+            .unwrap_or(0);
+        let to_new = to_cur
+            .checked_add(net_micros)
+            .ok_or(StorageTxError::Limit)?;
+
+        let now = now_secs();
+        tx.execute(
+            "UPDATE accounts SET balance_micros = ?1, updated_at = ?2 WHERE uuid = ?3 AND world = ?4",
+            params![from_new.to_string(), now, &from_str, world],
+        )
+        .map_err(|e| StorageTxError::Db(e.to_string()))?;
+        tx.execute(
+            "INSERT INTO accounts (uuid, world, name, balance_micros, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(uuid, world) DO UPDATE SET
+                name = CASE WHEN excluded.name != '' THEN excluded.name ELSE accounts.name END,
+                balance_micros = excluded.balance_micros,
+                updated_at = excluded.updated_at",
+            params![&to_str, world, to_name, to_new.to_string(), now],
+        )
+        .map_err(|e| StorageTxError::Db(e.to_string()))?;
+        tx.execute(
+            "INSERT INTO transactions (kind, from_uuid, to_uuid, world, amount_micros, balance_after_micros, note, created_at)
+             VALUES ('TRANSFER_TAX', ?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![
+                &from_str,
+                &to_str,
+                world,
+                gross_micros.to_string(),
+                from_new.to_string(),
+                note,
+                now
+            ],
+        )
+        .map_err(|e| StorageTxError::Db(e.to_string()))?;
+
+        let mut sink_update = None;
+        let sink_trimmed = sink_name.trim();
+        if !sink_trimmed.is_empty() && fee_micros > 0 {
+            let sink_uuid_opt: Option<String> = tx
+                .query_row(
+                    "SELECT uuid FROM accounts WHERE LOWER(name) = LOWER(?1) LIMIT 1",
+                    params![sink_trimmed],
+                    |r| r.get(0),
+                )
+                .optional()
+                .map_err(|e| StorageTxError::Db(e.to_string()))?;
+            let sink_uuid = if let Some(s) = sink_uuid_opt {
+                str_to_uuid(&s).map_err(StorageTxError::Db)?
+            } else {
+                // Create deterministic sink account UUID if not yet present so tax is never silently burned.
+                let hash = md5_offline_uuid(sink_trimmed);
+                Uuid::from_u128(u128::from_be_bytes(hash))
+            };
+            if sink_uuid.to_u128() != from.to_u128() {
+                let sink_str = uuid_to_str(sink_uuid);
+                let sink_cur: i128 = tx
+                    .query_row(
+                        "SELECT balance_micros FROM accounts WHERE uuid = ?1 AND world = ?2",
+                        params![&sink_str, world],
+                        |r| r.get::<_, String>(0),
+                    )
+                    .optional()
+                    .map_err(|e| StorageTxError::Db(e.to_string()))?
+                    .map(|s| parse_i128(&s).map_err(StorageTxError::Db))
+                    .transpose()?
+                    .unwrap_or(0);
+                let sink_new = sink_cur
+                    .checked_add(fee_micros)
+                    .ok_or(StorageTxError::Limit)?;
+                tx.execute(
+                    "INSERT INTO accounts (uuid, world, name, balance_micros, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5)
+                     ON CONFLICT(uuid, world) DO UPDATE SET
+                        name = CASE WHEN excluded.name != '' THEN excluded.name ELSE accounts.name END,
+                        balance_micros = excluded.balance_micros,
+                        updated_at = excluded.updated_at",
+                    params![&sink_str, world, sink_trimmed, sink_new.to_string(), now],
+                )
+                .map_err(|e| StorageTxError::Db(e.to_string()))?;
+                tx.execute(
+                    "INSERT INTO transactions (kind, from_uuid, to_uuid, world, amount_micros, balance_after_micros, note, created_at)
+                     VALUES ('TAX', ?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                    params![
+                        &from_str,
+                        &sink_str,
+                        world,
+                        fee_micros.to_string(),
+                        sink_new.to_string(),
+                        format!("{note}:tax"),
+                        now
+                    ],
+                )
+                .map_err(|e| StorageTxError::Db(e.to_string()))?;
+                sink_update = Some((sink_uuid, sink_new));
+            }
+        }
+
+        tx.commit()
+            .map_err(|e| StorageTxError::Db(e.to_string()))?;
+        on_commit(from_new, to_new, sink_update);
+        Ok((from_new, to_new, sink_update))
     }
 
     // -- Pending offline charge queue --

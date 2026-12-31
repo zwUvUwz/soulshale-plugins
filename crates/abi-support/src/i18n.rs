@@ -59,11 +59,21 @@ impl I18n {
             .map(|(k, v)| (normalize_locale(k), (*v).to_owned()))
             .collect();
 
-        let _ = fs::create_dir_all(&lang_dir);
+        if let Err(err) = fs::create_dir_all(&lang_dir) {
+            soulshale_plugin::raw::log(
+                soulshale_plugin::abi::log_level::WARN,
+                &format!("i18n: failed to create {}: {err}", lang_dir.display()),
+            );
+        }
         for (code, content) in &saved_defaults {
             let path = lang_dir.join(format!("{code}.yml"));
-            if !path.exists() {
-                let _ = fs::write(&path, content);
+            if !path.exists()
+                && let Err(err) = fs::write(&path, content)
+            {
+                soulshale_plugin::raw::log(
+                    soulshale_plugin::abi::log_level::WARN,
+                    &format!("i18n: failed to seed {}: {err}", path.display()),
+                );
             }
         }
 
@@ -244,7 +254,11 @@ pub fn parse_yaml_map(src: &str) -> HashMap<String, String> {
         if trimmed.is_empty() || trimmed.starts_with('#') || trimmed == "---" || trimmed == "..." {
             continue;
         }
-        let indent = line_no_cr.bytes().take_while(|b| *b == b' ').count();
+        let indent = line_no_cr
+            .bytes()
+            .take_while(|b| *b == b' ' || *b == b'\t')
+            .map(|b| if b == b'\t' { 2 } else { 1 })
+            .sum::<usize>();
         let Some((raw_key, raw_val)) = trimmed.split_once(':') else {
             continue;
         };

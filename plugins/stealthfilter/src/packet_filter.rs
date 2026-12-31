@@ -496,8 +496,7 @@ pub fn register_packet_listeners(
             .priority(Priority::HIGH)
             .ignore_cancelled()
             .handle(move |packet| {
-                if packet.is_broadcast()
-                    || !m.has_any_uuid_rules()
+                if !m.has_any_uuid_rules()
                     || !m.is_enabled()
                     || !flags.sound_suppression.load(Ordering::Relaxed)
                 {
@@ -536,8 +535,7 @@ pub fn register_packet_listeners(
             .priority(Priority::HIGH)
             .ignore_cancelled()
             .handle(move |packet| {
-                if packet.is_broadcast()
-                    || !m.has_any_uuid_rules()
+                if !m.has_any_uuid_rules()
                     || !m.is_enabled()
                     || !flags.particle_suppression.load(Ordering::Relaxed)
                 {

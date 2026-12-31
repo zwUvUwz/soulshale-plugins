@@ -2,7 +2,7 @@
 //! thread-local re-entrancy guard for delegated `soulshale.services` lookups, and
 //! host memory telemetry.
 
-use std::cell::Cell;
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
@@ -44,7 +44,7 @@ pub const TRACKED_STATS: &[&str] = &[
 ];
 
 thread_local! {
-    static IN_EXTERNAL_LOOKUP: Cell<bool> = const { Cell::new(false) };
+    static ACTIVE_EXTERNAL_KEYS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
 }
 
 fn to_abi_uuid(u: Uuid) -> AbiUuid {
@@ -622,11 +622,20 @@ impl ResolveEnv for HostEnv {
         params: &str,
         player: Option<Uuid>,
     ) -> Option<String> {
-        // Guard against re-entrant loops when PlaceholderHub itself is registered for a namespace.
-        if IN_EXTERNAL_LOOKUP.with(|c| c.get()) {
+        let key = format!("{}:{params}", namespace.to_ascii_lowercase());
+        // Guard against re-entrant cycles on the same external namespace:params while allowing
+        // legitimate nested lookups into distinct external namespaces (up to depth 8).
+        let can_enter = ACTIVE_EXTERNAL_KEYS.with(|stack| {
+            let mut s = stack.borrow_mut();
+            if s.len() >= 8 || s.iter().any(|k| k == &key) {
+                return false;
+            }
+            s.push(key.clone());
+            true
+        });
+        if !can_enter {
             return None;
         }
-        IN_EXTERNAL_LOOKUP.with(|c| c.set(true));
         let res = soulshale_plugin::services::placeholder(
             namespace,
             params,
@@ -634,7 +643,9 @@ impl ResolveEnv for HostEnv {
         )
         .ok()
         .flatten();
-        IN_EXTERNAL_LOOKUP.with(|c| c.set(false));
+        ACTIVE_EXTERNAL_KEYS.with(|stack| {
+            stack.borrow_mut().pop();
+        });
         res
     }
 

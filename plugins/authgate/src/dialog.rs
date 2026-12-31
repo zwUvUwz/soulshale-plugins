@@ -517,13 +517,13 @@ pub fn register_packet_listener(plugin: &AuthGate) -> Result<u64> {
                 let spawned = std::thread::Builder::new()
                     .name("authgate-dialog-login".to_owned())
                     .spawn(move || {
-                        let _permit = _permit_check;
                         process_login_submit(
                             &storage_clone,
                             &sessions_clone,
                             &rt_clone,
                             &pending,
                             &password,
+                            _permit_check,
                         );
                     });
                 if spawned.is_err() {
@@ -607,6 +607,7 @@ fn process_login_submit(
     rt: &crate::RuntimeSnapshot,
     pending: &PendingConfigure,
     password: &str,
+    permit: AuthWorkerPermit,
 ) {
     let conn = pending.connection;
     if password.is_empty() {
@@ -711,10 +712,13 @@ fn process_login_submit(
         return;
     }
 
-    // Incorrect password: increment attempts, enforce max_login_attempts & brute_force_delay_ms.
+    // Incorrect password: increment attempts, release global worker permit BEFORE sleeping
+    // so concurrent wrong passwords cannot exhaust MAX_AUTH_WORKERS and lock out logins.
     let max_attempts = rt.config.security.max_login_attempts;
     let attempts = sessions.record_pending_attempt(conn, now_ms);
+    let _pair_attempts = sessions.record_pair_failure(&pending.ip, &pending.username, now_ms);
     if attempts >= max_attempts {
+        drop(permit);
         sessions.remove_pending_configure(conn);
         let msg = rt.locale.text("login.status.too-many-attempts", &[]);
         let _ = send_config_disconnect(conn, &msg);
@@ -722,7 +726,8 @@ fn process_login_submit(
         return;
     }
 
-    // Wait before re-showing dialog without re-acquiring a thread if connection vanished.
+    // Release the global worker slot before sleeping for brute-force delay.
+    drop(permit);
     let delay_ms = rt.config.security.brute_force_delay_ms;
     if delay_ms > 0 {
         std::thread::sleep(Duration::from_millis(delay_ms));

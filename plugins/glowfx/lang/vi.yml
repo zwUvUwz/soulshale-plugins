@@ -1,7 +1,7 @@
 prefix: "<aqua>[GlowFx]</aqua>"
 errors.gui_players_only: "<red>Chỉ người chơi mới có thể mở giao diện Phát sáng.</red>"
 errors.gui_open_failed: "<red>Không thể mở giao diện Phát sáng: {error}</red>"
-cmd.bare.console_subcommands: "<gray>Lệnh con: <white>color, disable, set, gui, list, status, reload, version</white>"
+cmd.bare.console_subcommands: "<gray>Lệnh con: <white>color, disable, set, gui, list, status, reload, version, help</white>"
 cmd.set.updated: "<green>Đã đặt hiệu ứng phát sáng cho <white>{player}</white> thành <gold>{mode}</gold>.</green>"
 cmd.list.colors_header: "<gold><bold>Màu GlowFx (16):</bold></gold> {colors}"
 cmd.list.modes_header: "<gold><bold>Chế độ động:</bold></gold> {rainbow} <rainbow>rainbow</rainbow><gray>, </gray>{flashing} <white>flashing</white>"
@@ -11,3 +11,4 @@ cmd.status.line: "<gold>Trạng thái phát sáng (<white>{player}</white>):</go
 cmd.status.suppressed: " <red>(bị tắt trong thế giới bị cấm)</red>"
 cmd.version.line1: "<aqua><bold>GlowFx</bold> v{version} <gray>(plugin Rust gốc trên Soulshale)</gray></aqua>"
 cmd.version.line2: "<gray>Đang bật: <white>{active}</white> | Lưu trữ: <white>{persistent}</white> | Cầu vồng: <white>{rainbow}t</white> | Nhấp nháy: <white>{flashing}t</white> | Cấu hình: <white>{config}</white></gray>"
+cmd.help.body: "<gray>• <aqua>/glowfx gui</aqua> — Mở giao diện chọn màu phát sáng\n• <aqua>/glowfx list</aqua> — Liệt kê 16 màu & chế độ động\n• <aqua>/glowfx status [player]</aqua> — Xem trạng thái phát sáng\n• <aqua>/glowfx color <mode|off></aqua> — Đổi màu (rainbow/flashing/màu)\n• <aqua>/glowfx set <player> <mode></aqua> — Đặt màu cho người chơi khác\n• <aqua>/glowfx disable [player|all]</aqua> — Tắt hiệu ứng phát sáng\n• <aqua>/glowfx reload</aqua> | <aqua>version</aqua> | <aqua>help</aqua></gray>"

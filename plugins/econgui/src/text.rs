@@ -50,8 +50,11 @@ pub fn format_money(amount: f64) -> String {
     }
     let abs = amount.abs();
     let sign = if amount < 0.0 && abs >= 0.005 { "-" } else { "" };
+    if abs >= 1e18 {
+        return format!("{sign}{abs:.2e}");
+    }
     let rounded = abs.round();
-    let (int_part, frac_part) = if (abs - rounded).abs() < 0.005 {
+    let (int_part, frac_part) = if (abs - rounded).abs() < 0.005 || abs >= 1e16 {
         (rounded as u64, None)
     } else {
         let scaled = (abs * 100.0).round() as u64;

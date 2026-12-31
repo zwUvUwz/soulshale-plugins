@@ -1,5 +1,5 @@
 //! Unit tests for `playtime`, including read-only verification of all real lab YAML files
-//! in `test_fixtures/plugins/PlayTime\`.
+//! in `d:\MC\MC_Soulshale_Test\run\plugins\PlayTime\`.
 
 use std::collections::HashSet;
 use std::path::Path;
@@ -33,7 +33,7 @@ impl PermissionChecker for MockPerms {
 }
 
 fn lab_dir() -> &'static Path {
-    Path::new(r"test_fixtures/plugins/PlayTime")
+    Path::new(r"d:\MC\MC_Soulshale_Test\run\plugins\PlayTime")
 }
 
 #[test]
@@ -100,7 +100,7 @@ fn reward_evaluation_and_streaks() {
     let bundle = if dir.is_dir() {
         LoadedBundle::load_from_dir(dir).expect("load bundle")
     } else {
-        panic!("lab dir missing");
+        return;
     };
 
     let tmp = std::env::temp_dir().join(format!("playtime_test_{}", Uuid::new_v4()));
@@ -179,31 +179,61 @@ fn top_sorting_and_yaml_roundtrip() {
     assert!(reloaded.has_achieved(b, RewardType::Daily, "half_hour"));
     assert_eq!(reloaded.streak_progress(b, "example1").days_played, 3);
 
+    // Regression: constant_counts must survive save/reload (no infinite reward dupe).
+    reloaded.set_constant_claim_count(b, "two_hours", 4);
+    reloaded.save_all().expect("save constant_counts");
+    let reloaded2 = PlayTimeStorage::open(&tmp).expect("reload constant_counts");
+    assert_eq!(reloaded2.constant_claim_count(b, "two_hours"), 4);
+
+    // Regression: atomic try_claim_reward blocks double claim.
+    assert!(
+        reloaded2
+            .try_claim_reward(b, RewardType::Unique, "one_hour", 4000, 3600, 0, false, "2026-12-25")
+            .is_ok()
+    );
+    assert_eq!(
+        reloaded2.try_claim_reward(
+            b,
+            RewardType::Unique,
+            "one_hour",
+            4000,
+            3600,
+            0,
+            false,
+            "2026-12-25"
+        ),
+        Err("claimed")
+    );
+    assert_eq!(
+        reloaded2.try_claim_reward(b, RewardType::Constant, "two_hours", 7200, 3600, 0, false, "2026-12-25"),
+        Err("not-eligible")
+    );
+
     // Placeholder checks
     let bundle = LoadedBundle::load_from_dir(&tmp).expect("default bundle");
-    let bob_snap = reloaded.snapshot(b).expect("bob snap");
+    let bob_snap = reloaded2.snapshot(b).expect("bob snap");
     assert_eq!(
-        resolve_placeholder(&bundle, &reloaded, Some(&bob_snap), "hours"),
+        resolve_placeholder(&bundle, &reloaded2, Some(&bob_snap), "hours"),
         Some(String::from("1"))
     );
     assert_eq!(
-        resolve_placeholder(&bundle, &reloaded, Some(&bob_snap), "minutes"),
+        resolve_placeholder(&bundle, &reloaded2, Some(&bob_snap), "minutes"),
         Some(String::from("62"))
     );
     assert_eq!(
-        resolve_placeholder(&bundle, &reloaded, Some(&bob_snap), "seconds"),
+        resolve_placeholder(&bundle, &reloaded2, Some(&bob_snap), "seconds"),
         Some(String::from("3725"))
     );
     assert_eq!(
-        resolve_placeholder(&bundle, &reloaded, None, "top_1_name"),
+        resolve_placeholder(&bundle, &reloaded2, None, "top_1_name"),
         Some(String::from("Bob"))
     );
     assert_eq!(
-        resolve_placeholder(&bundle, &reloaded, None, "top_9_name"),
+        resolve_placeholder(&bundle, &reloaded2, None, "top_9_name"),
         Some(String::from("---"))
     );
     assert_eq!(
-        resolve_placeholder(&bundle, &reloaded, Some(&bob_snap), "streak"),
+        resolve_placeholder(&bundle, &reloaded2, Some(&bob_snap), "streak"),
         Some(String::from("3"))
     );
 

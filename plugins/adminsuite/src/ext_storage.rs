@@ -75,6 +75,12 @@ impl ExtStorage {
                  created_at  INTEGER NOT NULL,
                  updated_at  INTEGER NOT NULL,
                  PRIMARY KEY (player_uuid, name_lower)
+             );
+
+             CREATE TABLE IF NOT EXISTS chatcolor_prefs (
+                 player_uuid TEXT    PRIMARY KEY,
+                 color       TEXT    NOT NULL,
+                 updated_at  INTEGER NOT NULL
              );",
         )?;
         Ok(Self {
@@ -203,6 +209,35 @@ impl ExtStorage {
             params![player_uuid, home_name],
         )?;
         Ok(())
+    }
+
+    /// Mirrors a player's active ChatColor2 selection into `adminsuite_ext.db`.
+    pub fn upsert_chatcolor(&self, player_uuid: &str, color: &str) -> AdminResult<()> {
+        let uuid_l = player_uuid.to_ascii_lowercase();
+        let now = Utc::now().timestamp();
+        let conn = self.conn.lock();
+        conn.execute(
+            "INSERT INTO chatcolor_prefs (player_uuid, color, updated_at)
+             VALUES (?1, ?2, ?3)
+             ON CONFLICT(player_uuid) DO UPDATE SET
+                 color = excluded.color,
+                 updated_at = excluded.updated_at",
+            params![uuid_l, color, now],
+        )?;
+        Ok(())
+    }
+
+    /// Reads a player's mirrored ChatColor2 selection from `adminsuite_ext.db`.
+    pub fn get_chatcolor(&self, player_uuid: &str) -> AdminResult<Option<String>> {
+        let uuid_l = player_uuid.to_ascii_lowercase();
+        let conn = self.conn.lock();
+        conn.query_row(
+            "SELECT color FROM chatcolor_prefs WHERE player_uuid = ?1 LIMIT 1",
+            params![uuid_l],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(Into::into)
     }
 }
 

@@ -358,8 +358,6 @@ impl Default for MainConfig {
         Self {
             prefix: "<gradient:#33EEBB:#3388BB><b>AxPlayerWarps</b></gradient> &7» ".to_owned(),
             main_command_aliases: vec![
-                "axplayerwarps".to_owned(),
-                "axpw".to_owned(),
                 "pw".to_owned(),
                 "playerwarps".to_owned(),
                 "playerwarp".to_owned(),
@@ -367,8 +365,6 @@ impl Default for MainConfig {
                 "pwarps".to_owned(),
             ],
             admin_command_aliases: vec![
-                "axplayerwarpsadmin".to_owned(),
-                "axpwadmin".to_owned(),
                 "pwadmin".to_owned(),
                 "playerwarpsadmin".to_owned(),
                 "playerwarpadmin".to_owned(),

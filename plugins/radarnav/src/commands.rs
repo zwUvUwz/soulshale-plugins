@@ -182,7 +182,7 @@ pub fn handle_command(rt: &Arc<RadarRuntime>, inv: &Invocation<'_>, raw_args: &s
                 return;
             }
             let target_name = args.get(1).copied();
-            let online = collect_online_players(&rt);
+            let online = collect_online_players(rt);
             let target_info = match target_name {
                 Some(n) => online
                     .values()
@@ -475,7 +475,7 @@ pub fn handle_command(rt: &Arc<RadarRuntime>, inv: &Invocation<'_>, raw_args: &s
             let Some(requester_name) = args.get(1) else {
                 return;
             };
-            let online = collect_online_players(&rt);
+            let online = collect_online_players(rt);
             let Some(req_info) = online
                 .values()
                 .find(|i| i.name.eq_ignore_ascii_case(requester_name))

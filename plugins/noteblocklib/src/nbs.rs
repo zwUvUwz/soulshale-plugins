@@ -12,6 +12,8 @@ const MAX_NBS_BYTES: usize = 32 * 1024 * 1024;
 const MAX_NBS_STRING_BYTES: usize = 1024 * 1024;
 /// Maximum number of layers parsed from a single NBS file.
 const MAX_LAYERS: usize = 4096;
+/// Maximum number of total notes decoded from a single NBS file to prevent OOM DoS.
+const MAX_NOTES: usize = 250_000;
 /// Maximum number of custom instruments parsed from a single NBS file.
 const MAX_CUSTOM_INSTRUMENTS: usize = 256;
 
@@ -30,6 +32,8 @@ pub enum NbsError {
     StringTooLong(u32),
     #[error("NBS layer count {0} exceeds safety limit")]
     TooManyLayers(usize),
+    #[error("NBS note count exceeds safety limit ({0})")]
+    TooManyNotes(usize),
     #[error("invalid tick jump value (0) in note block stream")]
     InvalidJump,
 }
@@ -218,6 +222,7 @@ pub fn parse_nbs(data: &[u8]) -> Result<Song, NbsError> {
 
     // Read note blocks using tick jumps and layer jumps.
     let mut notes_by_tick: BTreeMap<u32, Vec<Note>> = BTreeMap::new();
+    let mut total_notes: usize = 0;
     let mut current_tick: i32 = -1;
     let mut max_tick_seen: u32 = 0;
 
@@ -240,6 +245,9 @@ pub fn parse_nbs(data: &[u8]) -> Result<Song, NbsError> {
             }
             current_layer = current_layer.saturating_add(i32::from(jump_layers));
             let layer_idx = usize::try_from(current_layer).map_err(|_| NbsError::InvalidJump)?;
+            if layer_idx >= MAX_LAYERS {
+                return Err(NbsError::TooManyLayers(layer_idx.saturating_add(1)));
+            }
 
             let instrument = r.read_u8()?;
             let key = r.read_u8()?;
@@ -252,6 +260,10 @@ pub fn parse_nbs(data: &[u8]) -> Result<Song, NbsError> {
                 (100, 100, 0)
             };
 
+            total_notes = total_notes.saturating_add(1);
+            if total_notes > MAX_NOTES {
+                return Err(NbsError::TooManyNotes(MAX_NOTES));
+            }
             notes_by_tick.entry(tick_u32).or_default().push(Note {
                 layer: layer_idx,
                 instrument,

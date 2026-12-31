@@ -450,8 +450,13 @@ impl RadarRuntime {
 
     /// Removes per-player caches and hides their BossBar on disconnect.
     pub fn on_player_leave(&self, uuid: Uuid) {
-        self.save_player(uuid);
-        let _ = self.playerdata.read().save_to_dir(&self.config_dir);
+        let was_dirty = self.states.get(&uuid.to_u128()).is_some_and(|s| s.dirty);
+        if was_dirty {
+            self.save_player(uuid);
+            if let Err(e) = self.playerdata.read().save_to_dir(&self.config_dir) {
+                soulshale_plugin::warn!("radarnav: failed to save playerdata.yml on leave: {e}");
+            }
+        }
         let key = uuid.to_u128();
         self.states.remove(&key);
         self.menus.close(uuid);
@@ -548,6 +553,13 @@ impl RadarRuntime {
         let Some(pkg) = cfg.energy.shop.packages.get(pkg_index).cloned() else {
             return PurchaseOutcome::InvalidPackage;
         };
+        if !pkg.price.is_finite()
+            || pkg.price <= 0.0
+            || !pkg.seconds.is_finite()
+            || pkg.seconds <= 0.0
+        {
+            return PurchaseOutcome::InvalidPackage;
+        }
         self.ensure_player_loaded(player.uuid());
         let perms = self.player_perms(player);
         let max_e = perms.max_energy_seconds;
@@ -563,7 +575,7 @@ impl RadarRuntime {
             Ok(b) => b,
             Err(e) => return PurchaseOutcome::EconomyError(e.to_string()),
         };
-        if balance + 1e-6 < pkg.price {
+        if !balance.is_finite() || balance < pkg.price {
             return PurchaseOutcome::InsufficientFunds {
                 price: pkg.price,
                 balance,

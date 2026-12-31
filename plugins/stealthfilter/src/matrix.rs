@@ -337,12 +337,15 @@ impl StealthMatrix {
         let key = UuidKey::from(uuid);
         if let Some((_, norm)) = self.uuid_to_name.remove(&key) {
             self.name_to_uuid.remove_if(&norm, |_, v| *v == key);
+            self.display_names.remove(&norm);
         }
         if let Some((_, eid)) = self.uuid_to_entity_id.remove(&key) {
             self.entity_id_to_uuid.remove(&eid);
         }
         self.bypassing.remove(&key);
         self.last_reply_target.remove(&key);
+        self.last_command_at.remove(&key);
+        self.last_combat_at.remove(&key);
     }
 
     /// Resolves a network entity ID to an online player's UUID in O(1).
