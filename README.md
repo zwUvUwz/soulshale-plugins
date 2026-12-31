@@ -25,7 +25,7 @@ Key highlights:
 This workspace pins SDK dependencies directly to upstream tag `hthoene/soulshale` `v0.1.0-beta.44+mc26.4.1` (Rust SDK `2.3.0`, C ABI 1.x).
 
 For servers generating heavy terrain, we also publish a public performance fork of Soulshale:
-- **Repo & Branch:** [`zwUvUwz/soulshale`](https://github.com/zwUvUwz/soulshale) (`fork/worldgen-opt`, HEAD `2c2d25bc509d1d90b74122f928cb0ddf172d1aba` based on `beta.41`)
+- **Repo & Branch:** [`zwUvUwz/soulshale`](https://github.com/zwUvUwz/soulshale) (`fork/worldgen-opt`, HEAD `8175297a5b490ed6c7f2df6225614f4e9406dedd`, merged with `v0.1.0-beta.44+mc26.4.1`)
 - **Verified Worldgen Benchmarks (bit-exact vs upstream `v0.1.0-beta.39+mc26.4.1`):**
   - **`-41.8%`** `terrain_noise_surface` CPU time
   - **`+11–22%`** multithreaded (16 threads) median chunk generation throughput
@@ -87,7 +87,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the workspace layout and C-
 - **Thuần Rust — 0 JVM:** Từ kinh tế, phân quyền kèm web editor (`permcore`), bản đồ web (`bluemap`), cầu nối Discord (`discordsrv`), hệ thống kỹ năng RPG (`rpgskills`, `mcmmo-stats`), đến engine script Rhai hot-reload (`scriptcore`) đều chạy native Rust.
 - **Kết nối liên plugin qua C-ABI:** Các service versioned `#[repr(C)]` qua `crates/abi-support` giúp tách rời phụ thuộc và an toàn bộ nhớ.
 - **Đa ngôn ngữ (i18n):** 25/55 plugin đã tích hợp sẵn `lang/en.yml` + `lang/vi.yml` dùng `abi_support::i18n::I18n` (hot-reload không cần build lại). Xem [docs/PLUGIN_I18N_GUIDE.md](docs/PLUGIN_I18N_GUIDE.md).
-- **Engine Fork đồng hành:** [`zwUvUwz/soulshale`](https://github.com/zwUvUwz/soulshale) nhánh `fork/worldgen-opt` (HEAD `2c2d25bc509d1d90b74122f928cb0ddf172d1aba` trên nền `beta.41`) tối ưu bit-exact `soulshale-worldgen`: **`-41.8%`** `terrain_noise_surface`, **`+11–22%`** tốc độ trung vị đa luồng 16 thread, **`~19.2×`** nhanh hơn Vanilla Java 26.4.1.
+- **Engine Fork đồng hành:** [`zwUvUwz/soulshale`](https://github.com/zwUvUwz/soulshale) nhánh `fork/worldgen-opt` (HEAD `8175297a5b490ed6c7f2df6225614f4e9406dedd`, đã merge `v0.1.0-beta.44+mc26.4.1`) tối ưu bit-exact `soulshale-worldgen`: **`-41.8%`** `terrain_noise_surface`, **`+11–22%`** tốc độ trung vị đa luồng 16 thread, **`~19.2×`** nhanh hơn Vanilla Java 26.4.1.
 
 ### Cài đặt & Build
 

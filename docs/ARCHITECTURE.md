@@ -31,7 +31,7 @@ Plugins communicate directly through Soulshale's service registry (`soulshale.li
 `scriptcore` embeds a sandboxed [Rhai](https://rhai.rs/) scripting engine with hot-reload support, replacing Java Skript and its addon ecosystem without needing a JVM.
 
 ### 5. Companion Engine Fork (`zwUvUwz/soulshale`)
-This plugin suite targets Soulshale `v0.1.0-beta.44+mc26.4.1` (Rust SDK `2.3.0`, C ABI 1.x). For servers generating large amounts of terrain, the companion public fork [`zwUvUwz/soulshale`](https://github.com/zwUvUwz/soulshale) (branch `fork/worldgen-opt`) provides bit-exact SIMD and caching optimizations for `soulshale-worldgen`:
+This plugin suite targets Soulshale `v0.1.0-beta.44+mc26.4.1` (Rust SDK `2.3.0`, C ABI 1.x). For servers generating large amounts of terrain, the companion public fork [`zwUvUwz/soulshale`](https://github.com/zwUvUwz/soulshale) (branch `fork/worldgen-opt`, HEAD `8175297a5b490ed6c7f2df6225614f4e9406dedd`) provides bit-exact SIMD and caching optimizations for `soulshale-worldgen`:
 - **`-41.8%`** `terrain_noise_surface` CPU time
 - **`+11–22%`** multithreaded (16 threads) median chunk generation throughput
 - **`~19.2×`** faster than Vanilla Java 26.4.1
@@ -52,7 +52,7 @@ Toàn bộ plugin trong workspace đều biên dịch ra thư viện động nat
 Các plugin trao đổi trực tiếp qua service registry của Soulshale (`soulshale.lifecycle::{provide_service, withdraw_service, find_service}`) bằng vtable `#[repr(C)]` có header phiên bản (`corelib.v1`, `permcore.v1`, `permcore.meta.v1`, `placeholderhub.v1`, `pointledger.v1`, `noteblocklib.v1`, `wildrtp.v1`, `regionedit.v1`, `stealthfilter.v1`, `rpgskills.v1`, `mcmmostats.v1`, `blockaudit.v1`).
 
 ### 4. Engine Fork đồng hành (`zwUvUwz/soulshale`)
-Bộ plugin này chạy trên Soulshale `v0.1.0-beta.44+mc26.4.1` (Rust SDK `2.3.0`, C ABI 1.x). Với máy chủ cần tối ưu tốc độ sinh địa hình, fork công khai [`zwUvUwz/soulshale`](https://github.com/zwUvUwz/soulshale) (nhánh `fork/worldgen-opt`) cung cấp các tối ưu SIMD & cache bit-exact cho `soulshale-worldgen`:
+Bộ plugin này chạy trên Soulshale `v0.1.0-beta.44+mc26.4.1` (Rust SDK `2.3.0`, C ABI 1.x). Với máy chủ cần tối ưu tốc độ sinh địa hình, fork công khai [`zwUvUwz/soulshale`](https://github.com/zwUvUwz/soulshale) (nhánh `fork/worldgen-opt`, HEAD `8175297a5b490ed6c7f2df6225614f4e9406dedd`) cung cấp các tối ưu SIMD & cache bit-exact cho `soulshale-worldgen`:
 - **`-41.8%`** thời gian CPU `terrain_noise_surface`
 - **`+11–22%`** tốc độ trung vị đa luồng 16 thread
 - **`~19.2×`** nhanh hơn Vanilla Java 26.4.1
