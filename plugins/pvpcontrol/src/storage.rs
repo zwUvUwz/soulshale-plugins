@@ -11,7 +11,7 @@ use parking_lot::Mutex;
 use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use soulshale_plugin::abi::Uuid;
 
-/// Exact DDL for `pmr_users` (matches `PvPManager-4.1.71.jar`).
+/// Exact DDL for `pmr_users` (matches `PvPManager`).
 pub const DDL_PMR_USERS: &str = "CREATE TABLE IF NOT EXISTS pmr_users (
     uuid CHAR(36) NOT NULL PRIMARY KEY,
     name VARCHAR(16),
@@ -26,7 +26,7 @@ pub const DDL_PMR_USERS: &str = "CREATE TABLE IF NOT EXISTS pmr_users (
     pvpgrant_timeleft BIGINT DEFAULT 0
 )";
 
-/// Exact DDL for `pmr_version` (matches `PvPManager-4.1.71.jar`).
+/// Exact DDL for `pmr_version` (matches `PvPManager`).
 pub const DDL_PMR_VERSION: &str = "CREATE TABLE IF NOT EXISTS pmr_version (
     version INT NOT NULL PRIMARY KEY,
     checksum VARCHAR(255),
@@ -34,7 +34,7 @@ pub const DDL_PMR_VERSION: &str = "CREATE TABLE IF NOT EXISTS pmr_version (
     status INT DEFAULT 0
 )";
 
-/// Exact DDL for `pmr_worlds` (matches `PvPManager-4.1.71.jar`).
+/// Exact DDL for `pmr_worlds` (matches `PvPManager`).
 pub const DDL_PMR_WORLDS: &str = "CREATE TABLE IF NOT EXISTS pmr_worlds (
     uuid CHAR(36) NOT NULL,
     name VARCHAR(255) NOT NULL PRIMARY KEY,

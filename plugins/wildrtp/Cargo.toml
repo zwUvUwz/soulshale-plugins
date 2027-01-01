@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "1:1 native Rust random teleportation plugin (replaces BetterRTP 3.6.13)."
+description = "Native Rust safe random teleportation engine with integrated addons (`wildrtp.v1`)."
 
 [lib]
 name = "wildrtp"

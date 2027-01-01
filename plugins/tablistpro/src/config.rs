@@ -1,7 +1,7 @@
-//! Direct YAML loader and persistence layer for `TAB 6.3.0` configuration files:
+//! YAML configuration loader and persistence layer supporting:
 //! `config.yml`, `groups.yml`, `users.yml`, `animations.yml`, `messages.yml`, `playerdata.yml`.
 //!
-//! Resolves `../TAB/` first (for 1:1 drop-in compatibility with existing Paper/Spigot `TAB`
+//! Resolves `../TAB/` first (for optional compatibility with existing Paper/Spigot `TAB`
 //! installations), falling back to this plugin's `data_dir()`.
 
 use std::collections::{HashMap, HashSet};
@@ -45,7 +45,7 @@ impl TabState {
     }
 
     /// Loads all TAB YAML files from the resolved directory. Missing files fall back to
-    /// 1:1 TAB defaults rather than failing plugin startup.
+    /// TAB defaults rather than failing plugin startup.
     pub fn load_from_disk(data_dir: &Path) -> Self {
         let config_dir = Self::resolve_config_dir(data_dir);
         Self::load_from_dir(&config_dir)
@@ -1077,7 +1077,7 @@ pub fn parse_animations_yaml(root: &Value) -> HashMap<String, AnimationDef> {
     out
 }
 
-/// Parsed `messages.yml` with exact TAB 6.3.0 defaults.
+/// Parsed `messages.yml` with exact TAB defaults.
 #[derive(Clone, Debug)]
 pub struct MessagesConfig {
     pub no_permission: String,

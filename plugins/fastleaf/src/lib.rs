@@ -1,4 +1,4 @@
-//! `fastleaf` — 1:1 native Rust Soulshale replacement for `RHLeafDecay-Paper-1.21_R3.jar`.
+//! `fastleaf` — native Rust Soulshale plugin inspired by `RHLeafDecay-Paper`.
 //!
 //! Features:
 //! - Direct `config.yml` compatibility with sibling `../RHLeafDecay/config.yml`

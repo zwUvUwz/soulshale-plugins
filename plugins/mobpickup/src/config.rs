@@ -1,4 +1,4 @@
-//! Configuration and `lang/*.json` loader for `mobpickup` (1:1 ClickMobs parity).
+//! Configuration and `lang/*.json` loader for `mobpickup` (ClickMobs parity).
 //!
 //! Reads sibling `../ClickMobs/config.yml` and `../ClickMobs/lang/<language>.json` when present,
 //! falling back to the plugin's own data directory and embedded `en_US.json` defaults.

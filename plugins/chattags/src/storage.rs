@@ -1,4 +1,4 @@
-//! Exact 1:1 SQLite WAL storage compatible with `database-alonsotags.db`.
+//! Exact SQLite WAL storage compatible with `database-alonsotags.db`.
 //!
 //! Preserves AlonsoTagsPro's exact table schema (`alonsotags` with columns `uuid`,
 //! `playername`, `selected_tag`, `purchased_tags`, `selected_color`, `selected_filter`,

@@ -1,4 +1,4 @@
-//! `regionedit` — 1:1 native Rust WorldEdit core replacement for Soulshale.
+//! `regionedit` — native Rust WorldEdit core plugin inspired by Soulshale.
 //!
 //! Features:
 //! - Direct compatibility with sibling `../WorldEdit/config.yml` (fallback `data_dir()`).

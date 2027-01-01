@@ -1,4 +1,4 @@
-//! `mcmmo-stats` — 1:1 native Rust RPG stat allocation & hybrid passive progression plugin.
+//! `mcmmo-stats` — native Rust RPG stat allocation & hybrid passive progression plugin.
 //!
 //! Features:
 //! - Direct YAML compatibility with optional sibling `../McMmoStats/` (`config.yml`, `gui.yml`,

@@ -1,4 +1,4 @@
-//! Unified PlayerWarps + Server Warps engine (1:1 AxPlayerWarps integration inside `adminsuite`).
+//! Unified PlayerWarps + Server Warps engine (AxPlayerWarps integration inside `adminsuite`).
 //!
 //! Directly reads sibling `../AxPlayerWarps/` YAML configuration and all 9 `guis/*.yml`
 //! templates (falling back to `data_dir()`), stores both Server Warps (`is_server_warp = true`)

@@ -1,5 +1,5 @@
 //! Configuration, world settings, GUI layout, messages, and per-player last positions
-//! with 1:1 `MyWorldsStandalone` YAML compatibility.
+//! with `MyWorldsStandalone` YAML compatibility.
 
 use std::collections::BTreeMap;
 use std::fs;

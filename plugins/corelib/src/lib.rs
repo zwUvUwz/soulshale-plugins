@@ -1,4 +1,4 @@
-//! `corelib` — 1:1 native Rust replacement for `CMILib`.
+//! `corelib` — native Rust plugin inspired by `CMILib`.
 
 pub mod commands;
 pub mod config;

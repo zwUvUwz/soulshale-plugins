@@ -1,4 +1,4 @@
-//! `econgui` — 1:1 native Rust Soulshale replacement for `EconomyGUI-v2.1.0.jar`.
+//! `econgui` — native Rust Soulshale plugin inspired by `EconomyGUI`.
 //!
 //! - Direct compatibility with sibling `../EconomyGUI/` (`config.yml`, `lang/messages_*.yml`,
 //!   and `database.db` SQLite WAL table `economy_transactions`).

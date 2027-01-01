@@ -204,7 +204,7 @@ impl Default for SavingConfig {
     }
 }
 
-/// WorldEdit `config.yml` representation with 1:1 field compatibility for core settings.
+/// WorldEdit `config.yml` representation with field compatibility for core settings.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct WorldEditConfig {

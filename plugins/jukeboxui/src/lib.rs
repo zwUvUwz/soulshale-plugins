@@ -1,4 +1,4 @@
-//! `jukeboxui` — 1:1 native Rust Soulshale replacement for `jukebox-1.20.15.jar`.
+//! `jukeboxui` — native Rust Soulshale plugin inspired by `jukebox`.
 //!
 //! - Direct YAML compatibility with sibling `../JukeBox/` (`config.yml`, `datas.yml`, `en.yml`)
 //!   and recursive scanning of `songs/**/*.nbs`.

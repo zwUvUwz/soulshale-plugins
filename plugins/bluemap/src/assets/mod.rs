@@ -1,4 +1,4 @@
-//! Layered resource-pack loader (`client.jar` + `packs/*.zip` + optional `Nieko/generated_pack.zip`)
+//! Layered resource-pack loader (`client` + `packs/*.zip` + optional `Nieko/generated_pack.zip`)
 //! producing a compiled [`TextureAtlas`] and [`ModelLibrary`].
 //!
 //! Zero Mojang assets are ever bundled in git or the compiled DLL; packs are read strictly from

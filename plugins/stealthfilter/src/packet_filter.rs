@@ -1,4 +1,4 @@
-//! Native Soulshale packet interceptor (replaces ProtocolLib with ZERO Netty/JVM tax).
+//! Native Soulshale packet interceptor (inspired by ProtocolLib with ZERO Netty/JVM tax).
 //!
 //! Hooks clientbound PLAY packets directly on Soulshale's network threads via
 //! `soulshale_plugin::network::listen`:

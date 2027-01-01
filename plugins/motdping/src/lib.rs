@@ -1,4 +1,4 @@
-//! `motdping` — 1:1 production native Rust replacement for `MiniMOTD 2.2.4`.
+//! `motdping` — native Rust plugin inspired by `MiniMOTD 2.2.4`.
 //!
 //! Features:
 //! - Direct HOCON-compatible parser for `../MiniMOTD/main.conf` & `plugin_settings.conf` (fallback `data_dir()`)

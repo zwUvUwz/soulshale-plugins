@@ -1,7 +1,7 @@
 id = "worldmgr"
 name = "WorldMgr"
 version = "0.1.0"
-description = "1:1 native Rust multi-world & portal manager (replaces MyWorldsStandalone)."
+description = "Native Rust multi-world creation, loading, teleportation, and portal management plugin."
 api = "1.3"
 library = "worldmgr"
 threading = "concurrent"

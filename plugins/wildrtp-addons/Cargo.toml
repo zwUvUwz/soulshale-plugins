@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "1:1 native Rust BetterRTPAddons replacement (zero ProtocolLib) consuming wildrtp.v1."
+description = "Native Rust addon pack for `wildrtp` providing portals, effects, and teleport history (zero ProtocolLib)."
 
 [lib]
 name = "wildrtp_addons"

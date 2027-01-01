@@ -1,4 +1,4 @@
-//! `chatcolor` — 1:1 native Rust Soulshale plugin replacing `ChatColor2-1.16.1.jar`.
+//! `chatcolor` — native Rust Soulshale plugin inspired by `ChatColor2`.
 //!
 //! - Reads and writes exact `ChatColor2` YAML files: `config.yml`, `custom-colors.yml`,
 //!   `groups.yml`, `gui.yml`, `messages.yml`, and `players/<uuid>.yml` (preserving unknown fields).

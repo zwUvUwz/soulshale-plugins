@@ -1,4 +1,4 @@
-//! `bluemap` — 1:1 native Rust interactive web map plugin replacing BlueMap.
+//! `bluemap` — native Rust interactive web map plugin inspired by BlueMap.
 //!
 //! Features:
 //! - HOCON `*.conf` parser compatible with `core.conf`, `plugin.conf`, `webapp.conf`,

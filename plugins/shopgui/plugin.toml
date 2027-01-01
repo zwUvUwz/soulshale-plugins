@@ -1,7 +1,7 @@
 id = "shopgui"
 name = "ShopGui"
 version = "0.1.0"
-description = "1:1 native Rust EconomyShopGUI-Premium replacement with chest GUIs, dynamic pricing, stock/sell limits, and SQLite WAL parity."
+description = "Native Rust shop GUI with dynamic pricing, stock/sell limits, quick-sell, and SQLite WAL persistence."
 api = "1.3"
 library = "shopgui"
 threading = "concurrent"

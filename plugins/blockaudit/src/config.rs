@@ -1,4 +1,4 @@
-//! Configuration and language loading with 1:1 CoreProtect `config.yml` and `language.yml` parity.
+//! Configuration and language loading with CoreProtect `config.yml` and `language.yml` parity.
 
 use std::collections::HashMap;
 use std::fs;
@@ -98,7 +98,7 @@ impl PluginConfig {
     }
 }
 
-/// CoreProtect `config.yml` representation with 1:1 field parity.
+/// CoreProtect `config.yml` representation with field parity.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct CoreProtectConfig {

@@ -1,4 +1,4 @@
-//! `chestsort` — 1:1 native Rust Soulshale plugin replacing `ChestSort-14.2.0.jar`.
+//! `chestsort` — native Rust Soulshale plugin inspired by `ChestSort`.
 //!
 //! Reads sibling `../ChestSort/` (`config.yml`, `gui.yml`, `categories/*.txt`), implements
 //! ChestSort's full stack-merging and category/tiebreaker sorting algorithm, provides an

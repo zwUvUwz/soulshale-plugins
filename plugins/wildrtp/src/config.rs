@@ -1,4 +1,4 @@
-//! Complete 1:1 BetterRTP YAML configuration loader, resolver, and editor.
+//! Complete BetterRTP YAML configuration loader, resolver, and editor.
 //!
 //! Reads directly from sibling `../BetterRTP/` (falling back to `data_dir()`):
 //! - `config.yml` (Settings, Respect, Cooldown, Delay, Queue, Default, BlacklistedBlocks,

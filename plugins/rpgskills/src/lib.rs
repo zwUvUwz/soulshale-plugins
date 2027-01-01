@@ -1,4 +1,4 @@
-//! `rpgskills` — 1:1 native Rust Soulshale replacement for `mcMMO.jar`.
+//! `rpgskills` — native Rust Soulshale plugin inspired by `mcMMO`.
 //!
 //! Features:
 //! - Direct compatibility with sibling `../mcMMO/` (`config.yml`, `experience.yml`, `advanced.yml`,

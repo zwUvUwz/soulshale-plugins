@@ -1,7 +1,7 @@
 id = "stopdroproll"
 name = "StopDropRoll"
 version = "0.1.0"
-description = "1:1 native Rust stop-drop-and-roll fire extinguishing plugin replacing DoomsStopDropNRoll."
+description = "Native Rust stop-drop-and-roll mechanic to extinguish fire by sneaking or rolling."
 api = "1.3"
 library = "stopdroproll"
 threading = "concurrent"

@@ -1,4 +1,4 @@
-//! `blastheal` — 1:1 native Rust Soulshale replacement for `CreeperGuard-1.6.jar`.
+//! `blastheal` — native Rust Soulshale plugin inspired by `CreeperGuard`.
 //!
 //! Features:
 //! - Direct `config.yml` compatibility with sibling `../CreeperGuard/config.yml`

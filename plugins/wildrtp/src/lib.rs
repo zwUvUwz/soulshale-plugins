@@ -1,4 +1,4 @@
-//! `wildrtp` — 1:1 native Rust Soulshale replacement for `BetterRTP-3.6.13.jar` (ZERO ProtocolLib).
+//! `wildrtp` — native Rust Soulshale plugin inspired by `BetterRTP` (ZERO ProtocolLib).
 //!
 //! Features:
 //! - Direct BetterRTP YAML config compatibility (`config.yml`, `economy.yml`, `effects.yml`,

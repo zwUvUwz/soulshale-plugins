@@ -1,4 +1,4 @@
-//! Core statistics model matching `PlayerStats.jar` 1:1.
+//! Core statistics model matching `PlayerStats`.
 
 use std::collections::HashMap;
 
@@ -94,7 +94,7 @@ pub struct PlayerStatistics {
     pub blocks_broken: i64,
     /// Total blocks placed.
     pub blocks_placed: i64,
-    /// Total playtime in milliseconds (matching `PlayerStats.jar` DB).
+    /// Total playtime in milliseconds (matching `PlayerStats` DB).
     pub play_time_ms: i64,
     /// Total death count.
     pub death_count: i64,

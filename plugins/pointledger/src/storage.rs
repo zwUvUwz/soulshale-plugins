@@ -21,7 +21,7 @@ use crate::error::{LedgerResult, PointLedgerError};
 /// Latest `PlayerPoints` SQLite schema migration version verified on `playerpoints.db`.
 pub const MIGRATION_VERSION: i32 = 3;
 
-/// Exact table names required for 1:1 `playerpoints.db` parity.
+/// Exact table names required for `playerpoints.db` parity.
 pub const REQUIRED_TABLES: [&str; 4] = [
     "playerpoints_migrations",
     "playerpoints_points",
@@ -29,7 +29,7 @@ pub const REQUIRED_TABLES: [&str; 4] = [
     "playerpoints_transaction_log",
 ];
 
-/// Exact index names required for 1:1 `playerpoints.db` parity.
+/// Exact index names required for `playerpoints.db` parity.
 pub const REQUIRED_INDEXES: [&str; 2] = [
     "playerpoints_username_cache_username_index",
     "playerpoints_username_cache_uuid_index",

@@ -1,4 +1,4 @@
-//! Exact 5-table SQLite WAL storage engine matching `PlayerStats.jar` 1:1.
+//! Exact 5-table SQLite WAL storage engine matching `PlayerStats`.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;

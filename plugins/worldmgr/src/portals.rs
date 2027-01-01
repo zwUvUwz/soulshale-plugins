@@ -1,5 +1,5 @@
 //! Portal registry and `portals.txt` + portal sign parsing/persistence
-//! (1:1 compatible with `MyWorldsStandalone/portals.txt`).
+//! (compatible with `MyWorldsStandalone/portals.txt`).
 
 use std::collections::BTreeMap;
 use std::fs;

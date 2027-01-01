@@ -1,4 +1,4 @@
-//! 1:1 `config.yml` loader matching `AnvilColors-1.0.5.jar`.
+//! `config.yml` loader matching `AnvilColors`.
 //!
 //! Config keys:
 //! - `require-permissions` (bool, default `false`)
@@ -198,7 +198,7 @@ pub fn load_or_create(data_dir: &Path) -> LoadedConfig {
     load_from_dir(&config_dir)
 }
 
-/// Default `config.yml` matching `AnvilColors-1.0.5.jar` 1:1.
+/// Default `config.yml` matching `AnvilColors`.
 pub const DEFAULT_CONFIG_YML: &str = "\
 ##################
 #   AnvilColors  #

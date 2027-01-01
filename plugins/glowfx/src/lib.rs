@@ -1,4 +1,4 @@
-//! `glowfx` — 1:1 production native Rust Soulshale replacement for `FancyGlow-2.10.3`
+//! `glowfx` — production native Rust Soulshale plugin inspired by `FancyGlow`
 //! with ZERO `packetevents` dependency.
 //!
 //! Features:

@@ -1,4 +1,4 @@
-//! Native Soulshale outbound packet hook replacing `packetevents` (ZERO Netty/JVM tax).
+//! Native Soulshale outbound packet hook inspired by `packetevents` (ZERO Netty/JVM tax).
 //!
 //! Hooks clientbound PLAY packets via `soulshale_plugin::network::listen`:
 //! - `minecraft:add_entity`: rewrites entity type, optional synthetic UUID, and spawn data

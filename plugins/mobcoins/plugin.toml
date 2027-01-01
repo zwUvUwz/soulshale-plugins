@@ -1,7 +1,7 @@
 id = "mobcoins"
 name = "MobCoins"
 version = "0.1.0"
-description = "1:1 native Rust physical coin drop plugin (replaces Coins)."
+description = "Native Rust physical coin drop, pickup, and withdrawal economy plugin."
 api = "1.3"
 library = "mobcoins"
 threading = "concurrent"

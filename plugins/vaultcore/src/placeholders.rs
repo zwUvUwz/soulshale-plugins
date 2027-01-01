@@ -1,4 +1,4 @@
-//! `vault` placeholder namespace implementing all 15+ Vault 2.0 placeholders
+//! `vault` placeholder namespace implementing all 15+ Vault placeholders
 //! plus `%vault_prefix%`, `%vault_suffix%`, and `%vault_rank%` delegating to `Groups`.
 
 use std::sync::Arc;

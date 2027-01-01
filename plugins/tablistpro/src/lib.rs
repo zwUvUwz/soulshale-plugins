@@ -1,4 +1,4 @@
-//! `tablistpro` — 1:1 production native Rust replacement for `TAB 6.3.0`.
+//! `tablistpro` — production native Rust plugin inspired by `TAB`.
 //!
 //! Features:
 //! - Direct YAML loader for `../TAB/{config.yml, groups.yml, users.yml, animations.yml,

@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "1:1 native Rust block/container/session audit & rollback plugin (replaces CoreProtect 23.3)."
+description = "Native Rust block, container, chat, command, and session audit/rollback engine with SQLite WAL storage."
 
 [lib]
 name = "blockaudit"

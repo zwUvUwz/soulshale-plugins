@@ -1,4 +1,4 @@
-//! Unit tests for the merged `tablistpro::nametag` module (migrated 1:1 from `nametagdisplay`).
+//! Unit tests for the merged `tablistpro::nametag` module (migrated from `nametagdisplay`).
 
 use std::ffi::c_void;
 use std::mem::offset_of;

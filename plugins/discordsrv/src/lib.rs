@@ -1,4 +1,4 @@
-//! `discordsrv` — 1:1 native Rust port of `DiscordSRV` for Soulshale.
+//! `discordsrv` — native Rust implementation inspired by `DiscordSRV` for Soulshale.
 //!
 //! Features:
 //! - YAML parity loading `../DiscordSRV/{config.yml, linking.yml, messages.yml, alerts.yml}`

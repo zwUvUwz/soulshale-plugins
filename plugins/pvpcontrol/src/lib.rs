@@ -1,4 +1,4 @@
-//! `pvpcontrol` — 1:1 native Rust Soulshale replacement for `PvPManager-4.1.71.jar`.
+//! `pvpcontrol` — native Rust Soulshale plugin inspired by `PvPManager`.
 //!
 //! Features:
 //! - Direct compatibility with sibling `../PvPManager/` (`config.yml`, `messages.properties`,

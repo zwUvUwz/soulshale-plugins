@@ -1,7 +1,7 @@
 id = "claimcore"
 name = "ClaimCore"
 version = "0.1.0"
-description = "Unified production land-claim plugin synthesizing GriefDefender, GriefPrevention, GP3D v20, GPFlags, GPEasyGUI, GPShop, and add-ons (3D/shaped claims, Flag GUI Studio, Admin Setup Studio, BlueMap, Mobs/Pets & Nieko compat, placeholders, migration)."
+description = "Native Rust land-claim protection suite with 3D/shaped claims, Flag GUI Studio, Admin Setup Studio, BlueMap integration, and migration tools."
 api = "1.3"
 library = "claimcore"
 threading = "concurrent"

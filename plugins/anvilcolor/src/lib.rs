@@ -1,4 +1,4 @@
-//! `anvilcolor` — 1:1 native Rust Soulshale replacement for `AnvilColors-1.0.5.jar`.
+//! `anvilcolor` — native Rust Soulshale plugin inspired by `AnvilColors`.
 //!
 //! Features:
 //! - Direct `config.yml` compatibility with sibling `../AnvilColors/config.yml` (all 5 keys:

@@ -1,4 +1,4 @@
-//! TAB 6.3.0 `display-condition` and `disable-condition` evaluator.
+//! TAB `display-condition` and `disable-condition` evaluator.
 //!
 //! Supports:
 //! - Compound `AND` (`;`) and `OR` (`|`)

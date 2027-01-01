@@ -1,4 +1,4 @@
-//! Configuration loading with 1:1 `BetterRTPAddons/config.yml` parity and `config.toml` overrides.
+//! Configuration loading with `BetterRTPAddons/config.yml` parity and `config.toml` overrides.
 
 use std::collections::BTreeMap;
 use std::fs;

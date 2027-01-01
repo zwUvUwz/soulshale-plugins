@@ -1,4 +1,4 @@
-//! Player count calculation matching MiniMOTD 2.2.4 semantics 1:1.
+//! Player count calculation matching MiniMOTD 2.2.4 semantics.
 
 use crate::config::{FakePlayersMode, PlayerCountSettings};
 

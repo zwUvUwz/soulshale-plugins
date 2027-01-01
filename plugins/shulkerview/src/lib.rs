@@ -1,4 +1,4 @@
-//! `shulkerview` — 1:1 native Rust Soulshale plugin replacing `AxShulkers-1.25.0.jar`.
+//! `shulkerview` — native Rust Soulshale plugin inspired by `AxShulkers`.
 //!
 //! Directly reads sibling `../AxShulkers/` YAML files (`config.yml`, `messages.yml`), recognizes
 //! all 17 shulker box variants, opens a 27-slot chest GUI with strict anti-dupe guards (unique

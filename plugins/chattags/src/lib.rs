@@ -1,9 +1,9 @@
-//! `chattags` — 1:1 native Rust Soulshale replacement for `AlonsoTagsPro-v2.3-BETA-PRO`.
+//! `chattags` — native Rust Soulshale plugin inspired by `AlonsoTagsPro`.
 //!
 //! ZERO `ProtocolLib` & ZERO `NBTAPI`:
 //! - Directly loads sibling `../AlonsoTags/` (`config.yml`, `tags.yml`, `new_tags.yml`,
 //!   `colors.yml`, `books/defaultbook.txt`) and preserves `database-alonsotags.db` SQLite WAL
-//!   schema 1:1 without dropping or corrupting existing player records.
+//!   schema without dropping or corrupting existing player records.
 //! - Native Soulshale 1.3 chest GUIs (`abi_support::menu::OpenMenuTracker`) with `CUSTOM_HEAD`
 //!   base64 textures (`Profile::textures`) and Vanilla 1.21 `minecraft:banner_patterns`.
 //! - Registers `%alonsotags_*%` placeholders at `ServicePriority::Highest`.

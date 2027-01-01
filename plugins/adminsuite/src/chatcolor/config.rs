@@ -1,4 +1,4 @@
-//! Configuration loader & serializer with 1:1 parity for `ChatColor2` YAML files:
+//! Configuration loader & serializer with parity for `ChatColor2` YAML files:
 //! - `config.yml`
 //! - `custom-colors.yml`
 //! - `groups.yml`
@@ -34,7 +34,7 @@ pub struct LoadedBundle {
 
 impl LoadedBundle {
     /// Resolves the live config directory, preferring sibling `../ChatColor2` when present
-    /// so existing lab/production configs & player YAML files are preserved 1:1.
+    /// so existing lab/production configs & player YAML files are preserved.
     #[must_use]
     pub fn resolve_config_dir(data_dir: &Path) -> PathBuf {
         if let Some(parent) = data_dir.parent() {
@@ -172,7 +172,7 @@ pub struct StorageConfig {
     /// Storage backend type (`yaml` or `sql`).
     #[serde(rename = "type")]
     pub storage_type: String,
-    /// SQL database credentials (kept for 1:1 round-trip parity).
+    /// SQL database credentials (kept for round-trip parity).
     pub database: DatabaseConfig,
 }
 
@@ -669,7 +669,7 @@ pub struct MessagesConfig {
     /// Italic display name.
     pub italic: String,
 
-    /// Database messages kept for 1:1 translation parity.
+    /// Database messages kept for translation parity.
     pub failed_to_initialise_db: String,
     /// DB connect failure.
     pub failed_to_connect_to_db: String,

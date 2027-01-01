@@ -1,4 +1,4 @@
-//! 1:1 `config.yml` loader matching `DoomsStopDropNRoll/config.yml`.
+//! `config.yml` loader matching `DoomsStopDropNRoll/config.yml`.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 /// Sibling legacy plugin folder name in `plugins/`.
 pub const LEGACY_DIR_NAME: &str = "DoomsStopDropNRoll";
 
-/// Complete configuration matching every key in `DoomsStopDropNRoll/config.yml` 1:1.
+/// Complete configuration matching every key in `DoomsStopDropNRoll/config.yml`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct StopDropRollConfig {

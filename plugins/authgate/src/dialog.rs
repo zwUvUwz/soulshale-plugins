@@ -1,4 +1,4 @@
-//! 1:1 native Rust pre-join Configuration-phase Dialog flow matching `SparkLogin 2.0.0`.
+//! native Rust pre-join Configuration-phase Dialog flow matching `SparkLogin`.
 //!
 //! Uses Soulshale's `PLAYER_CONFIGURE`, `hold_configuration`/`release_configuration`,
 //! `network::encode("minecraft:show_dialog")`, `network::encode("minecraft:disconnect")`,
@@ -129,7 +129,7 @@ fn build_action_button(label: &Text, action_id: &str) -> Nbt {
     )
 }
 
-/// Builds the 1:1 SparkLogin Login dialog compound (`minecraft:multi_action`).
+/// Builds the SparkLogin Login dialog compound (`minecraft:multi_action`).
 pub fn build_login_dialog(
     locale: &LocaleRegistry,
     username: &str,
@@ -165,7 +165,7 @@ pub fn build_login_dialog(
     Compound::new().with("dialog", dialog)
 }
 
-/// Builds the 1:1 SparkLogin Register dialog compound (`minecraft:multi_action`).
+/// Builds the SparkLogin Register dialog compound (`minecraft:multi_action`).
 pub fn build_register_dialog(
     locale: &LocaleRegistry,
     username: &str,
@@ -208,7 +208,7 @@ pub fn build_register_dialog(
     Compound::new().with("dialog", dialog)
 }
 
-/// Builds the 1:1 SparkLogin Account Reset Detected dialog compound (`minecraft:notice`).
+/// Builds the SparkLogin Account Reset Detected dialog compound (`minecraft:notice`).
 pub fn build_reset_dialog(locale: &LocaleRegistry, username: &str) -> Compound {
     let vars = [("player", username)];
     let title = locale.text("reset.dialog.title", &vars);

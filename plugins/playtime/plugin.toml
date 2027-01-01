@@ -1,7 +1,7 @@
 id = "playtime"
 name = "PlayTime"
 version = "0.1.0"
-description = "1:1 native Rust playtime tracking, leaderboards, streaks, and rewards plugin replacing PlayTime v3.4.1."
+description = "Native Rust playtime tracking, daily streaks, milestone rewards, and leaderboards."
 api = "1.3"
 library = "playtime"
 threading = "concurrent"

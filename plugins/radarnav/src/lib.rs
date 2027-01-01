@@ -1,4 +1,4 @@
-//! `radarnav` — 1:1 native Rust Soulshale replacement for `RadarNavigator.jar`.
+//! `radarnav` — native Rust Soulshale plugin inspired by `RadarNavigator`.
 //!
 //! Provides:
 //! - Lossless read/write compatibility with sibling `../RadarNavigator/{config.yml,lang.yml,playerdata.yml}`

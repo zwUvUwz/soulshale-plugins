@@ -1,7 +1,7 @@
 //! Lock-free asymmetric stealth visibility matrix (`DashMap` / `DashSet`),
 //! identity/entity-ID registry, personal anti-abuse guards, and command stealth interception.
 //!
-//! Semantics (1:1 with `StealthGuard 1.5.0`):
+//! Semantics (with `StealthGuard 1.5.0`):
 //! - `pairs[target]` contains the set of viewers from whom `target` is hidden.
 //!   Example: `pairs["NTTQUIEEN"] = ["+Betu_Sama"]` => `+Betu_Sama` CANNOT see `NTTQUIEEN`,
 //!   while `NTTQUIEEN` CAN still see `+Betu_Sama` (asymmetric!).
@@ -177,7 +177,7 @@ impl StealthMatrix {
         self.enabled.store(on, Ordering::Relaxed);
     }
 
-    /// Loads rules from [`VisibilityData`], replacing all existing in-memory rules cleanly.
+    /// Loads rules from [`VisibilityData`], inspired by all existing in-memory rules cleanly.
     pub fn load_from_data(&self, data: &VisibilityData) {
         self.hidden_from.clear();
         self.hidden_from_all.clear();

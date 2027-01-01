@@ -1,4 +1,4 @@
-//! `mobstats` — 1:1 native Rust Soulshale replacement for `custom-mob-attributes-26.1-1.0.0-paper.jar`.
+//! `mobstats` — native Rust Soulshale plugin inspired by `custom-mob-attributes`.
 //!
 //! Features:
 //! - Direct read compatibility with sibling `../custom-mob-attributes/{config.yml,lang.yml}`.

@@ -1,4 +1,4 @@
-//! 1:1 configuration parsing, alias matching, and persistence for Veinminer
+//! configuration parsing, alias matching, and persistence for Veinminer
 //! (`settings.json`, `groups.json`, `blocks.json`).
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -401,7 +401,7 @@ pub struct BlocksConfig {
     pub categories: BTreeMap<String, Vec<String>>,
     /// Block equivalence groups (e.g. `stone`/`deepslate` ore pairs).
     pub aliases: Vec<Vec<String>>,
-    /// Tracks whether the file was originally an array (`true`) or object (`false`) for 1:1 saving.
+    /// Tracks whether the file was originally an array (`true`) or object (`false`) for saving.
     pub is_array_format: bool,
 }
 
@@ -617,7 +617,7 @@ pub fn resolve_config_dir(data_dir: &Path) -> PathBuf {
     data_dir.to_path_buf()
 }
 
-/// Default `groups.json` matching `veinminer-paper-2.14.1.jar/default_groups.json`.
+/// Default `groups.json` matching `veinminer-paper/default_groups.json`.
 pub fn default_groups() -> Vec<GroupConfig> {
     vec![GroupConfig {
         name: "Ores".to_owned(),

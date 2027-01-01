@@ -1,4 +1,4 @@
-//! `permcore` — 1:1 native Rust replacement for `LuckPerms-Bukkit-5.5.53.jar`
+//! `permcore` — native Rust plugin inspired by `LuckPerms-Bukkit`
 //! with lock-free compiled permission tree, 6-table SQLite WAL storage,
 //! zero-loss importers (`.json.gz`, SQLite, YAML), self-hosted Web Editor,
 //! in-game `/lp gui`, `GroupsSpec`, `luckperms` placeholders, and `permcore.v1` service.

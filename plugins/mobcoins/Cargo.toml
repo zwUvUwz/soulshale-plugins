@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "1:1 native Rust replacement for Coins (physical mob/mining coin drops)."
+description = "Native Rust physical coin drop, pickup, and withdrawal economy plugin."
 
 [lib]
 name = "mobcoins"

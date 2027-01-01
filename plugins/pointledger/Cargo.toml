@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "1:1 native Rust replacement for PlayerPoints providing pointledger.v1 service."
+description = "Native Rust secondary points currency plugin with SQLite WAL persistence (`pointledger.v1`)."
 
 [lib]
 name = "pointledger"

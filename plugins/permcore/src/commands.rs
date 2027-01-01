@@ -1,5 +1,5 @@
 //! Full `/lp` command tree (and aliases: `luckperms`, `perm`, `perms`, `permission`,
-//! `permissions`) matching LuckPerms syntax 1:1.
+//! `permissions`) matching LuckPerms syntax.
 
 use std::sync::Arc;
 

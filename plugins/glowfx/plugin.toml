@@ -1,7 +1,7 @@
 id = "glowfx"
 name = "GlowFx"
 version = "0.1.0"
-description = "1:1 native Rust player glow engine replacing FancyGlow with zero packetevents."
+description = "Native Rust multi-color player glow effects engine with zero packetevents dependency."
 api = "1.3"
 library = "glowfx"
 threading = "concurrent"

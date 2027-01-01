@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "1:1 native Rust replacement for Vault 2.0 owning soulshale.services ECONOMY."
+description = "Native Rust central economy service provider (`vaultcore.v1`) with balance, pay, and admin management."
 
 [lib]
 name = "vaultcore"

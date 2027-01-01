@@ -1,4 +1,4 @@
-//! Commands and permissions for `wildrtp` (1:1 BetterRTP parity):
+//! Commands and permissions for `wildrtp` (BetterRTP parity):
 //! - `/rtp` (aliases `/betterrtp`, `/wild`)
 //!   - bare self-RTP
 //!   - `player <target> [world] [biome]`

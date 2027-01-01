@@ -1,4 +1,4 @@
-//! `backpacks` — 1:1 native Rust Soulshale replacement for `BackpackPlus-3.2.0-all.jar`.
+//! `backpacks` — native Rust Soulshale plugin inspired by `BackpackPlus`.
 //!
 //! - Direct sibling config/localization compatibility with `../BackpackPlus/` (`config.yml`,
 //!   `localization/*.yml`, `backpack.db`, `pack/resourcepack.zip` SHA-1 metadata).

@@ -1,4 +1,4 @@
-//! 1:1 MiniMOTD 2.2.4 HOCON configuration loader (`main.conf`, `plugin_settings.conf`,
+//! MiniMOTD 2.2.4 HOCON configuration loader (`main.conf`, `plugin_settings.conf`,
 //! `extra-configs/*.conf`, and `icons/`).
 
 use std::collections::HashMap;

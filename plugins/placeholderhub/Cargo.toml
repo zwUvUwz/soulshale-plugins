@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "1:1 native Rust replacement for PlaceholderAPI with 25 built-in expansions and relational placeholderhub.v1 service."
+description = "Native Rust placeholder parsing engine and built-in expansion registry (`placeholderhub.v1`)."
 
 [lib]
 name = "placeholderhub"

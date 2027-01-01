@@ -57,9 +57,9 @@ pub struct AdminState {
     pub storage: Arc<CmiStorage>,
     /// Extended metadata SQLite WAL database (`adminsuite_ext.db` -> `home_meta`).
     pub ext_storage: Arc<ExtStorage>,
-    /// Unified PlayerWarps + Server Warps engine (`AxPlayerWarps` 1:1).
+    /// Unified PlayerWarps + Server Warps engine (`AxPlayerWarps`).
     pub playerwarps: Arc<PlayerWarpsState>,
-    /// Integrated ChatColor2 engine (replaces legacy unused `users.ChatColor` formatting).
+    /// Integrated ChatColor2 engine (inspired by legacy unused `users.ChatColor` formatting).
     pub chatcolor: Arc<crate::chatcolor::ChatColorState>,
     /// Homes Chest GUI & description chat prompt manager.
     pub homes_gui: HomesGuiManager,

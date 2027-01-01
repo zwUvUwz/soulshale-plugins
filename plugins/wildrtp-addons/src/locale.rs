@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use serde_yaml::Value as YamlValue;
 use soulshale_plugin::Text;
 
-/// Built-in default English messages matching `BetterRTPAddons/lang/en.yml` 1:1.
+/// Built-in default English messages matching `BetterRTPAddons/lang/en.yml`.
 const DEFAULT_MESSAGES: &[(&str, &str)] = &[
     (
         "Flashback.Warning",

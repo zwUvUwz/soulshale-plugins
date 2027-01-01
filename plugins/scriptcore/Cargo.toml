@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "Sandboxed, hot-reloadable Rhai scripting host plugin replacing Skript and its addons."
+description = "Native Rust sandboxed, hot-reloadable Rhai scripting host for server automation with zero JVM overhead."
 
 [lib]
 name = "scriptcore"

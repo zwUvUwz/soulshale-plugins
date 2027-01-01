@@ -1,4 +1,4 @@
-//! Tick-driven `%animation:<name>%` frame engine matching `TAB 6.3.0`'s `animations.yml`.
+//! Tick-driven `%animation:<name>%` frame engine matching `TAB`'s `animations.yml`.
 
 use std::collections::HashMap;
 

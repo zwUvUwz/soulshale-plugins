@@ -1,7 +1,7 @@
 id = "dropeditor"
 name = "DropEditor"
 version = "0.1.0"
-description = "1:1 native Rust drop table editor replacing DropEdit2-1.1.85-SNAPSHOT.jar."
+description = "Native Rust custom mob and block drop table editor with YAML persistence and GUI controls."
 api = "1.3"
 library = "dropeditor"
 threading = "concurrent"

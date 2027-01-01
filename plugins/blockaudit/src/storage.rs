@@ -1,4 +1,4 @@
-//! SQLite WAL storage engine with 100% CoreProtect 23.3 schema parity and in-memory lookup caches.
+//! SQLite WAL storage engine with 100% CoreProtect schema parity and in-memory lookup caches.
 
 use std::collections::HashMap;
 use std::fs;

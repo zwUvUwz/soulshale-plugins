@@ -1,5 +1,5 @@
 //! `scriptcore` — Sandboxed, hot-reloadable native Rust Rhai scripting host plugin
-//! replacing `Skript` and its addons with zero JVM overhead.
+//! inspired by `Skript` and its addons with zero JVM overhead.
 //!
 //! Features:
 //! - Script discovery in `data_dir()/scripts/*.rhai` (files prefixed with `-` are disabled).

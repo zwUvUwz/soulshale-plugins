@@ -1,6 +1,6 @@
 //! Configuration parsing for `InstantRestock/config.json`.
 //!
-//! Matches every key of `instantrestock_2.6.jar`'s `config.json` 1:1 while also supporting
+//! Matches every key of `instantrestock_2.6.jar`'s `config.json` while also supporting
 //! optional extension keys (`worldBlacklist`, `cooldownMs`, `messages`) via serde defaults.
 
 use std::path::{Path, PathBuf};
@@ -39,7 +39,7 @@ impl Default for MessagesConfig {
     }
 }
 
-/// 1:1 representation of `InstantRestock/config.json`.
+/// Configuration representation matching `InstantRestock/config.json`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct InstantRestockConfig {
@@ -60,10 +60,10 @@ pub struct InstantRestockConfig {
     /// When `true`, applies restock behavior to wandering traders (`minecraft:wandering_trader`).
     #[serde(rename = "allowTravellingMerchants")]
     pub allow_travelling_merchants: bool,
-    /// Original InstantRestock update check toggle (preserved 1:1, never hits the network).
+    /// Original InstantRestock update check toggle (preserved, never hits the network).
     #[serde(rename = "checkUpdate")]
     pub check_update: bool,
-    /// Original InstantRestock metrics toggle (preserved 1:1, never sends telemetry).
+    /// Original InstantRestock metrics toggle (preserved, never sends telemetry).
     #[serde(rename = "allowMetrics")]
     pub allow_metrics: bool,
     /// Original JSON schema reference field.
@@ -116,7 +116,7 @@ pub struct LoadedConfig {
 
 /// Resolves the preferred `config.json` path.
 ///
-/// Prefers the sibling legacy folder `../InstantRestock/config.json` (1:1 drop-in with
+/// Prefers the sibling legacy folder `../InstantRestock/config.json` (optional with
 /// `instantrestock_2.6.jar`), falling back to `<data_dir>/config.json`.
 #[must_use]
 pub fn resolve_config_path(data_dir: &Path) -> PathBuf {

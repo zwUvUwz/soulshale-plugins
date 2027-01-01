@@ -1,7 +1,7 @@
 id = "noteblocklib"
 name = "NoteBlockLib"
 version = "0.1.0"
-description = "1:1 native Rust NoteBlockAPI replacement with NBS v0-v5 decoder and tick-accurate playback."
+description = "Native Rust Note Block Song (NBS v0–v5) decoder and tick-accurate playback service (`noteblocklib.v1`)."
 api = "1.3"
 library = "noteblocklib"
 threading = "concurrent"

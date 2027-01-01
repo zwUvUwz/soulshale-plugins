@@ -429,7 +429,7 @@ impl SitPoseEngine {
         }
     }
 
-    /// Registers a new in-memory session (replacing any previous session for `player`).
+    /// Registers a new in-memory session (inspired by any previous session for `player`).
     pub fn start_session(
         &self,
         player: Uuid,

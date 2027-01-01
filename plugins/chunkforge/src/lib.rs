@@ -1,4 +1,4 @@
-//! `chunkforge` — 1:1 native Rust replacement for `Chunky-Bukkit-1.5.3.jar` with dual GUI
+//! `chunkforge` — native Rust plugin inspired by `Chunky-Bukkit` with dual GUI
 //! (in-game `/chunky gui` + desktop `SoulshaleGUI` telemetry panel).
 
 pub mod commands;

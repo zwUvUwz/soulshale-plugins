@@ -1,7 +1,7 @@
 //! Interactive 54-slot Chest GUI (`minecraft:generic_9x6`) built on `soulshale.inventories`
 //! and `abi_support::OpenMenuTracker`.
 //!
-//! 1:1 port of StealthGuard's `StealthMenuGUI` & `StealthMenuHolder`:
+//! implementation inspired by StealthGuard's `StealthMenuGUI` & `StealthMenuHolder`:
 //! - `MainMenu` (admin): player roster, toggle visibility engine, active pairs, rules overview,
 //!   clear all (two-step confirmation), offline filter, pagination.
 //! - `PersonalMenu` (member `stealthguard.user`): click any player to toggle self-hide,

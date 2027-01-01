@@ -1,7 +1,7 @@
 id = "backpacks"
 name = "Backpacks"
 version = "0.1.0"
-description = "1:1 native Rust backpacks plugin replacing BackpackPlus (SQLite WAL, anti-dupe lock, multi-tier GUIs)."
+description = "Native Rust multi-tier backpacks with SQLite WAL persistence, anti-dupe locking, and chest GUIs."
 api = "1.3"
 library = "backpacks"
 threading = "concurrent"

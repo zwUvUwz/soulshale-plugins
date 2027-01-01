@@ -1,4 +1,4 @@
-//! `shopgui` — 1:1 native Rust Soulshale replacement for `EconomyShopGUI-Premium-6.2.2`.
+//! `shopgui` — native Rust Soulshale plugin inspired by `EconomyShopGUI-Premium`.
 //!
 //! - Direct compatibility with sibling `../EconomyShopGUI-Premium/` (`config.yml`,
 //!   `LanguageFiles/lang-*.yml`, all `sections/*.yml`, all `shops/*.yml`).

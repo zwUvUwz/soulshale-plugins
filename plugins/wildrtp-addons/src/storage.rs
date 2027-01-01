@@ -1,4 +1,4 @@
-//! SQLite storage with exact 1:1 BetterRTPAddons `BRTP_Data` table parity for
+//! SQLite storage with exact BetterRTPAddons `BRTP_Data` table parity for
 //! `data/addon_logger.db` and `data/addon_portals.db`, plus optional `log.txt` logging.
 
 use std::fmt;

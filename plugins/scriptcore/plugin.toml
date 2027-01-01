@@ -1,7 +1,7 @@
 id = "scriptcore"
 name = "ScriptCore"
 version = "0.1.0"
-description = "Sandboxed, hot-reloadable Rhai scripting host replacing Skript and its addons with zero JVM overhead."
+description = "Native Rust sandboxed, hot-reloadable Rhai scripting host for server automation with zero JVM overhead."
 api = "1.3"
 library = "scriptcore"
 threading = "concurrent"

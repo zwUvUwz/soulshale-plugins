@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "1:1 native Rust replacement for DeluxeMenus parsing YAML gui_menus directly."
+description = "Native Rust YAML-driven chest GUI menu builder with actions, requirements, and placeholders."
 
 [lib]
 name = "menucraft"

@@ -1,4 +1,4 @@
-//! `noteblocklib` — 1:1 native Rust replacement for `NoteBlockAPI-1.7.0.jar`.
+//! `noteblocklib` — native Rust plugin inspired by `NoteBlockAPI`.
 
 pub mod commands;
 pub mod engine;

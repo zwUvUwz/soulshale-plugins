@@ -1,4 +1,4 @@
-//! `mobcoins` — 1:1 native Rust replacement for `Coins-1.16.4.jar`.
+//! `mobcoins` — native Rust plugin inspired by `Coins`.
 //!
 //! Pure `soulshale.services::Economy` consumer: never stores player balances itself.
 //! Reads existing `Coins/config.yml` and `Coins/locale/<lang>.json` (sibling to `data_dir()`,

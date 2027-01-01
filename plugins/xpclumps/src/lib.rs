@@ -1,4 +1,4 @@
-//! `xpclumps` — 1:1 native Rust Soulshale plugin replacing `Clumps-6.0.jar`.
+//! `xpclumps` — native Rust Soulshale plugin inspired by `Clumps`.
 //!
 //! Directly reads sibling `../Clumps/config.yml`, merges nearby XP orbs on a per-world interval,
 //! supports instant collection with configurable pickup delay, applies optional XP boost

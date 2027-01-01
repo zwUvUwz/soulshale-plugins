@@ -1,7 +1,7 @@
-//! `stopdroproll` — 1:1 native Rust Soulshale replacement for `DoomsStopDropNRoll-paper-1.0.0.jar`.
+//! `stopdroproll` — native Rust Soulshale plugin inspired by `DoomsStopDropNRoll-paper`.
 //!
 //! Features:
-//! - Direct 1:1 `config.yml` compatibility with sibling `../DoomsStopDropNRoll/config.yml`.
+//! - Direct `config.yml` compatibility with sibling `../DoomsStopDropNRoll/config.yml`.
 //! - Detects rapid sneak/stop-drop-and-roll while burning and reduces or extinguishes fire ticks.
 //! - Configurable progress bar actionbar feedback (`trying`, `fail`, `success`), plus optional
 //!   sound and particle feedback.

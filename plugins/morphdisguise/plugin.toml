@@ -1,7 +1,7 @@
 id = "morphdisguise"
 name = "MorphDisguise"
 version = "0.1.0"
-description = "1:1 native Rust disguise engine replacing LibsDisguises with zero packetevents."
+description = "Native Rust mob and entity disguise engine with zero packetevents dependency."
 api = "1.3"
 library = "morphdisguise"
 threading = "concurrent"

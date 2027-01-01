@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "1:1 native Rust replacement for CMI core admin & essentials (excludes RTP/Warps)."
+description = "Native Rust unified server administration, essentials, player-warps, and utility suite for Soulshale."
 
 [lib]
 name = "adminsuite"

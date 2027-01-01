@@ -1,7 +1,7 @@
 id = "chatcolor"
 name = "ChatColor"
 version = "0.1.0"
-description = "1:1 native Rust Soulshale plugin replacing ChatColor2-1.16.1.jar."
+description = "Native Rust chat message coloring, gradients, groups, and selector GUI."
 api = "1.3"
 library = "chatcolor"
 threading = "concurrent"

@@ -1,4 +1,4 @@
-//! `pointledger` — 1:1 native Rust replacement for `PlayerPoints-3.3.5`.
+//! `pointledger` — native Rust plugin inspired by `PlayerPoints`.
 //!
 //! Standalone `i64` integer currency with exact 4-table SQLite WAL parity (`playerpoints.db`),
 //! versioned `pointledger.v1` C-ABI service, both `playerpoints` & `pointsapi` placeholder

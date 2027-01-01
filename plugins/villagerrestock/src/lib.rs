@@ -1,6 +1,6 @@
-//! `villagerrestock` — 1:1 native Rust Soulshale plugin replacing `instantrestock_2.6.jar`.
+//! `villagerrestock` — native Rust Soulshale plugin replacing `instantrestock_2.6.jar`.
 //!
-//! Directly reads sibling `../InstantRestock/config.json` (matching every key 1:1) and
+//! Directly reads sibling `../InstantRestock/config.json` (matching every key) and
 //! resets villager/wandering-trader recipe uses, optional `maxTrades` overrides, and
 //! optional demand/price-penalty clearing on interaction and trade events.
 

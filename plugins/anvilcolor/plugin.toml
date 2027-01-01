@@ -1,7 +1,7 @@
 id = "anvilcolor"
 name = "AnvilColor"
 version = "0.1.0"
-description = "1:1 native Rust anvil color & formatting plugin replacing AnvilColors-1.0.5."
+description = "Native Rust anvil item renaming with legacy color codes, hex gradients, and formatting support."
 api = "1.3"
 library = "anvilcolor"
 threading = "concurrent"

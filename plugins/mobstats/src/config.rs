@@ -1,7 +1,7 @@
 //! Configuration, rule matching, and language bundle loader for `mobstats`.
 //!
 //! Parses sibling `../custom-mob-attributes/{config.yml,lang.yml}` (or own data directory)
-//! with full 1:1 schema compatibility while also supporting optional extended attributes
+//! with full schema compatibility while also supporting optional extended attributes
 //! (`armor`, `knockback_resistance`, `attack_damage`, `movement_speed`, `health`, `scale`)
 //! and optional `worlds`, `biomes`, `reasons` filters on rules.
 

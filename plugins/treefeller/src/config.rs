@@ -1,4 +1,4 @@
-//! Configuration parser for `TreeFeller/config.yml` (1:1 with TreeFeller 1.30.2).
+//! Configuration parser for `TreeFeller/config.yml` (with TreeFeller 1.30.2).
 
 use std::collections::{HashMap, HashSet};
 use std::fs;

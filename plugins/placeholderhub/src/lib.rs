@@ -1,4 +1,4 @@
-//! `placeholderhub` — 1:1 native Rust replacement for `PlaceholderAPI 2.12.3`
+//! `placeholderhub` — native Rust replacement for `PlaceholderAPI 2.12.3`
 //! with 25 built-in native expansions and the relational `placeholderhub.v1` C-ABI service.
 
 pub mod abi_service;

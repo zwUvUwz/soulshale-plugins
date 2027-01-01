@@ -1,7 +1,7 @@
 id = "safetrade"
 name = "SafeTrade"
 version = "0.1.0"
-description = "1:1 native Rust atomic anti-dupe player-to-player trading plugin (replaces AxTrade)."
+description = "Native Rust atomic anti-dupe player-to-player trading system with confirmation GUI and logging."
 api = "1.3"
 library = "safetrade"
 threading = "concurrent"

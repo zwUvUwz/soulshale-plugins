@@ -1,4 +1,4 @@
-//! Exact 1:1 CoreProtect 23.3 SQLite schema definitions, action constants, and table DDL.
+//! Exact CoreProtect SQLite schema definitions, action constants, and table DDL.
 //!
 //! All DDL uses `CREATE TABLE IF NOT EXISTS` and `CREATE INDEX IF NOT EXISTS` so existing
 //! CoreProtect databases (such as `../CoreProtect/database.db`) are opened and extended
@@ -43,7 +43,7 @@ pub const ROLLED_BACK_NO: i32 = 0;
 /// `rolled_back` flag: entry has been rolled back.
 pub const ROLLED_BACK_YES: i32 = 1;
 
-/// All 18 CoreProtect SQLite table DDL statements (exact column parity with CoreProtect 23.3).
+/// All 18 CoreProtect SQLite table DDL statements (exact column parity with CoreProtect).
 pub const TABLE_DDL: &[&str] = &[
     "CREATE TABLE IF NOT EXISTS co_art_map (id INTEGER, art TEXT)",
     "CREATE TABLE IF NOT EXISTS co_block (time INTEGER, user INTEGER, wid INTEGER, x INTEGER, y INTEGER, z INTEGER, type INTEGER, data INTEGER, meta BLOB, blockdata BLOB, action INTEGER, rolled_back INTEGER)",
@@ -65,7 +65,7 @@ pub const TABLE_DDL: &[&str] = &[
     "CREATE TABLE IF NOT EXISTS co_world (id INTEGER, world TEXT)",
 ];
 
-/// All 30 CoreProtect SQLite index DDL statements (exact index parity with CoreProtect 23.3).
+/// All 30 CoreProtect SQLite index DDL statements (exact index parity with CoreProtect).
 pub const INDEX_DDL: &[&str] = &[
     "CREATE INDEX IF NOT EXISTS art_map_id_index ON co_art_map(id)",
     "CREATE INDEX IF NOT EXISTS block_index ON co_block(wid,x,z,time)",

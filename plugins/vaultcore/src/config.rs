@@ -12,7 +12,7 @@ use soulshale_plugin::Text;
 /// Fixed-point decimal scale: 1.0000 = `10_000` micro-units (`10^-4`).
 pub const MICRO_SCALE: i128 = 10_000;
 
-/// Plugin configuration matching `Vault/config.yml` 1:1.
+/// Plugin configuration matching `Vault/config.yml`.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct VaultConfig {

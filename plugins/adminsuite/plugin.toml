@@ -1,7 +1,7 @@
 id = "adminsuite"
 name = "AdminSuite"
 version = "0.1.0"
-description = "1:1 native Rust unified admin, essentials & player-warps plugin (replaces CMI + AxPlayerWarps)."
+description = "Native Rust unified server administration, essentials, player-warps, and utility suite for Soulshale."
 api = "1.3"
 library = "adminsuite"
 threading = "concurrent"

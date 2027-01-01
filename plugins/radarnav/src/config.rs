@@ -335,7 +335,7 @@ pub struct RadarConfig {
     /// Energy / battery settings and fuel shop.
     #[serde(default)]
     pub energy: EnergyConfig,
-    /// Hologram settings (kept for 1:1 config compatibility and admin GUI).
+    /// Hologram settings (kept for config compatibility and admin GUI).
     #[serde(default)]
     pub hologram: HologramConfig,
     /// Particle effect settings.

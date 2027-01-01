@@ -1,4 +1,4 @@
-//! `sitpose` — 1:1 native Rust Soulshale replacement for `GSit-3.5.1.jar`.
+//! `sitpose` — native Rust Soulshale plugin inspired by `GSit`.
 //!
 //! Features:
 //! - Direct config/lang/DB compatibility with sibling `../GSit/` (`config.yml`, `lang/*.yml`,

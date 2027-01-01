@@ -1,4 +1,4 @@
-//! `blockaudit` — 1:1 native Rust replacement for `CoreProtect 23.3`.
+//! `blockaudit` — native Rust plugin inspired by `CoreProtect`.
 //!
 //! Features:
 //! - Exact 18-table SQLite WAL schema parity reading and writing sibling

@@ -1,4 +1,4 @@
-//! Exact 1:1 SQLite WAL storage compatible with `BackpackPlus/backpack.db`.
+//! Exact SQLite WAL storage compatible with `BackpackPlus/backpack.db`.
 //!
 //! Preserves exact table schemas:
 //! - `backpacks(id, backpackUUID, tier, backpackOwnerUUID, content, last_updated, last_player_uuid, is_open)`

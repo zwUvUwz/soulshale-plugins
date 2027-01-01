@@ -1,7 +1,7 @@
 id = "wildrtp"
 name = "WildRtp"
 version = "0.1.0"
-description = "1:1 native Rust random teleportation plugin with integrated addons (replaces BetterRTP 3.6.13 + BetterRTPAddons 1.8.10)."
+description = "Native Rust safe random teleportation engine with integrated addons (`wildrtp.v1`)."
 api = "1.3"
 library = "wildrtp"
 threading = "concurrent"

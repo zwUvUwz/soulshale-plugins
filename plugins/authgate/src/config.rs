@@ -1,4 +1,4 @@
-//! Configuration loading with 1:1 `SparkLogin/config.yml` parity and `config.toml` overrides.
+//! Configuration loading with `SparkLogin/config.yml` parity and `config.toml` overrides.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -97,7 +97,7 @@ impl PluginConfig {
     }
 }
 
-/// 1:1 representation of `SparkLogin/config.yml` with AuthGate extensions.
+/// Configuration representation matching `SparkLogin/config.yml` with AuthGate extensions.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct SparkLoginConfig {
@@ -254,7 +254,7 @@ pub struct DatabaseConfig {
     pub db_type: String,
     /// SQLite database filename relative to the plugin directory.
     pub file: String,
-    /// HikariCP pool settings (preserved for 1:1 config parity).
+    /// HikariCP pool settings (preserved for config parity).
     pub pool: PoolConfig,
 }
 

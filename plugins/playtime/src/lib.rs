@@ -1,4 +1,4 @@
-//! `playtime` — 1:1 native Rust Soulshale replacement for `PlayTime v3.4.1`.
+//! `playtime` — native Rust Soulshale replacement for `PlayTime v3.4.1`.
 //!
 //! - Exact YAML compatibility with `../PlayTime/`: `config.yml`, `messages.yml`, `data.yml`,
 //!   `daily-playtime.yml`, `streaks-data.yml`, `achieved-rewards.yml`, `exclusions.yml`, and

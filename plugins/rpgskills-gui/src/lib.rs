@@ -1,4 +1,4 @@
-//! `rpgskills-gui` — 1:1 native Rust Soulshale replacement for `McmmoGuiV2-patched.jar`.
+//! `rpgskills-gui` — native Rust Soulshale plugin inspired by `McmmoGuiV2-patched`.
 //!
 //! - Direct YAML compatibility with sibling `../McmmoGuiV2/` (`settings.yml`, `data.yml`,
 //!   `gui/*.yml`, `gui/abilities/*.yml`, `lang/*.yml`).

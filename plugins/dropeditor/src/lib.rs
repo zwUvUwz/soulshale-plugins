@@ -1,4 +1,4 @@
-//! `dropeditor` — 1:1 native Rust Soulshale plugin replacing `DropEdit2-1.1.85-SNAPSHOT.jar`.
+//! `dropeditor` — native Rust Soulshale plugin inspired by `DropEdit2`.
 //!
 //! Directly reads sibling `../DropEdit2/` YAML/JSON files (`config.yml`, `en.yml`,
 //! `data/drops.json`, `data/meta_data.json`, `data/blockTracker.json.gz`), evaluates custom mob

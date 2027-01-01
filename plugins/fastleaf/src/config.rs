@@ -1,4 +1,4 @@
-//! Configuration loader matching `RHLeafDecay/config.yml` 1:1.
+//! Configuration loader matching `RHLeafDecay/config.yml`.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -117,7 +117,7 @@ impl WorldFilters {
     }
 }
 
-/// Complete configuration matching `RHLeafDecay/config.yml` 1:1.
+/// Complete configuration matching `RHLeafDecay/config.yml`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FastLeafConfig {
     /// `settings.decay.mode`: `1` = cluster, `2` = single.

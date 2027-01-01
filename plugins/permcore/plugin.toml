@@ -1,7 +1,7 @@
 id = "permcore"
 name = "PermCore"
 version = "0.1.0"
-description = "1:1 native Rust permissions plugin with self-hosted web editor (replaces LuckPerms)."
+description = "Native Rust permissions, groups, tracks, contexts, and self-hosted web editor plugin (`permcore.v1`)."
 api = "1.3"
 library = "permcore"
 threading = "concurrent"

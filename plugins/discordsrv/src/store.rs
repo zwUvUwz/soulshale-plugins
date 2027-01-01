@@ -105,7 +105,7 @@ impl LinkStore {
         })
     }
 
-    /// Links a Minecraft UUID with a Discord snowflake ID (replacing any prior link for either).
+    /// Links a Minecraft UUID with a Discord snowflake ID (inspired by any prior link for either).
     pub fn link(&self, mc_uuid: &str, discord_id: &str, source: &str) -> rusqlite::Result<()> {
         let now = Utc::now().timestamp();
         let mut conn = self.conn.lock();

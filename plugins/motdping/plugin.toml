@@ -1,7 +1,7 @@
 id = "motdping"
 name = "MotdPing"
 version = "0.1.0"
-description = "1:1 native Rust server list MOTD & favicon plugin (replaces MiniMOTD)."
+description = "Native Rust server list MOTD (MiniMessage), player count formatting, and favicon manager."
 api = "1.3"
 library = "motdping"
 threading = "concurrent"

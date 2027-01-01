@@ -1,5 +1,5 @@
-//! `adminsuite` — Unified 1:1 native Rust admin, essentials, and player-warps plugin
-//! replacing `CMI-9.8.9.5.jar` + `AxPlayerWarps-1.19.0.jar` in a single Soulshale DLL.
+//! `adminsuite` — Unified native Rust admin, essentials, and player-warps plugin
+//! inspired by `CMI` + `AxPlayerWarps` in a single Soulshale DLL.
 //!
 //! Features:
 //! - Direct compatibility with sibling `../CMI/cmi.sqlite.db` (56-column `users` table plus
@@ -7,7 +7,7 @@
 //!   `Worth.yml`, `Warps.yml`, `Holograms.yml`, `DisabledEnchants.yml`, `Homes.yml`, `Afk.yml`,
 //!   `Chat.yml`, `ChatFilter.yml`, `Ranks.yml`, `Schedules.yml`, `CustomText/rules.txt`,
 //!   `CustomAlias.yml`).
-//! - Full 1:1 `AxPlayerWarps` integration (`src/playerwarps/`): direct reading of sibling
+//! - Integrated `AxPlayerWarps` integration (`src/playerwarps/`): direct reading of sibling
 //!   `../AxPlayerWarps/` configs and all 9 Chest GUIs, multi-currency (`Vault`, `PlayerPoints`,
 //!   `Level`, `Experience`, custom placeholders), SQLite WAL `playerwarps.db` unified with Server
 //!   Warps (`is_server_warp`), and auto-import of legacy CMI `Saves/Warps.yml`.

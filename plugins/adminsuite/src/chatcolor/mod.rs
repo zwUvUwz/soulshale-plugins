@@ -1,4 +1,4 @@
-//! Integrated ChatColor2 engine inside `adminsuite` (replaces standalone `chatcolor`).
+//! Integrated ChatColor2 engine inside `adminsuite` (inspired by standalone `chatcolor`).
 //!
 //! Reads and writes exact `../ChatColor2/` YAML configs and `players/<uuid>.yml`, exposes
 //! `/cc`, `/chatcolor`, `/chatcolors`, Chest GUIs from `gui.yml`, and `%chatcolor_*%` placeholders,

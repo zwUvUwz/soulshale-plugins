@@ -1,4 +1,4 @@
-//! `statboard` — 1:1 native Rust Soulshale replacement for `PlayerStats.jar`.
+//! `statboard` — native Rust Soulshale plugin inspired by `PlayerStats`.
 //!
 //! Features:
 //! - Exact 5-table SQLite WAL parity with `../PlayerStats/playerstats.db`:

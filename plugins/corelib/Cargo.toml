@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "1:1 native Rust replacement for CMILib providing corelib.v1 C-ABI service."
+description = "Native Rust shared core utility library and cross-plugin service (`corelib.v1`) for Soulshale."
 
 [lib]
 name = "corelib"

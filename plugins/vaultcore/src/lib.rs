@@ -1,4 +1,4 @@
-//! `vaultcore` — 1:1 native Rust replacement for `Vault 2.0`.
+//! `vaultcore` — native Rust plugin inspired by `Vault`.
 //!
 //! Owns `soulshale.services::ECONOMY` (`ServicePriority::Highest`, `fractional_digits = 2`)
 //! and the `vault` placeholder namespace, backed by fixed-point `i128` micro-units (`10^-4`),

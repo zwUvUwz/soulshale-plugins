@@ -1,4 +1,4 @@
-//! `mobpickup` — 1:1 native Rust Soulshale replacement for `ClickMobs-paper-1.3.1.jar`.
+//! `mobpickup` — native Rust Soulshale plugin inspired by `ClickMobs-paper`.
 //!
 //! Features:
 //! - Direct read-only compatibility with sibling `../ClickMobs/config.yml` and

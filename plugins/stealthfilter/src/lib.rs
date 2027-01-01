@@ -1,4 +1,4 @@
-//! `stealthfilter` — 1:1 production native Rust replacement for `StealthGuard 1.5.0`
+//! `stealthfilter` — native Rust plugin inspired by `StealthGuard 1.5.0`
 //! with ZERO `ProtocolLib` and ZERO Netty JVM tax.
 //!
 //! Subsystems:
@@ -7,7 +7,7 @@
 //! - Native Soulshale player hiding (`PlayerView::hide_entity` / `list_player`) + native network
 //!   packet filters (`soulshale_plugin::network::listen`) suppressing sounds, particles, entity
 //!   updates, and tablist entries emitted by hidden players ONLY for viewers who cannot see them.
-//! - Trap-safety & grief mitigation engine (`ITrapSafetyManager` 1:1) + hidden-player trigger guards.
+//! - Trap-safety & grief mitigation engine (`ITrapSafetyManager`) + hidden-player trigger guards.
 //! - Full StealthGuard command & alias suite + 54-slot Chest GUI via `abi_support::OpenMenuTracker`.
 //! - Exported `stealthfilter.v1` C-ABI service via `abi_support::service::provide`.
 

@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "1:1 native Rust replacement for LuckPerms with self-hosted web editor and SQLite storage."
+description = "Native Rust permissions, groups, tracks, contexts, and self-hosted web editor plugin (`permcore.v1`)."
 
 [lib]
 name = "permcore"

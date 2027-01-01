@@ -1,4 +1,4 @@
-//! `authgate` — 1:1 native Rust replacement for `SparkLogin 2.0.0`.
+//! `authgate` — native Rust plugin inspired by `SparkLogin`.
 //!
 //! Features:
 //! - Exact 2-table SQLite WAL parity (`spark_accounts`, `spark_ip_index`) reading sibling

@@ -627,7 +627,7 @@ fn preprocess_minedown_and_legacy_to_mini(input: &str, opts: &ColorOptions) -> S
 
 /// Translates legacy `&`/`§` codes, Bungee hex `&x&r&r&g&g&b&b`, quirky `&#rrggbb`, and
 /// `corelib-api` `{#hex}` / `{#start>}...{#end<}` tokens outside `<...>` MiniMessage tags into
-/// MiniMessage markup so mixed production strings render 1:1 via `Text::mini`.
+/// MiniMessage markup so mixed production strings render via `Text::mini`.
 #[must_use]
 pub fn preprocess_universal_to_mini(input: &str, opts: &ColorOptions) -> String {
     // Fast path: pure MiniMessage without legacy codes or brace color tokens

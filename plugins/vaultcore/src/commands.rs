@@ -1,4 +1,4 @@
-//! Command registrations matching Vault 2.0 1:1:
+//! Command registrations matching Vault:
 //! - `/balance [player]` (`vault.balance`)
 //! - `/pay [player] [amount]` + alias `/pagar` (`vault.pay`, `vault.pay.bypass_min`/`bypass_max`)
 //! - `/vaultop [page]` (`vault.top`)
@@ -58,7 +58,7 @@ fn suggest_online_names(plugin: &VaultCore) -> Vec<String> {
     names
 }
 
-/// Registers all Vault 2.0 commands and permissions.
+/// Registers all Vault commands and permissions.
 pub fn register_all(load: &mut Load<VaultCore, Concurrent>) -> Result<()> {
     // Permissions
     load.permission("vault.balance", PermissionDefault::True)?;

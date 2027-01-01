@@ -1,4 +1,4 @@
-//! `treefeller` — 1:1 native Rust Soulshale replacement for `TreeFeller-1.30.2.jar`.
+//! `treefeller` — native Rust Soulshale plugin inspired by `TreeFeller`.
 //!
 //! Features:
 //! - Direct read-only compatibility with sibling `../TreeFeller/config.yml` (fallback `data_dir`).

@@ -1,4 +1,4 @@
-//! Full 1:1 StealthGuard 1.5.0 command suite, aliases, and permission nodes.
+//! Integrated StealthGuard 1.5.0 command suite, aliases, and permission nodes.
 //!
 //! Commands & aliases registered:
 //! - `/hide` (`sg-hide`, `stealthhide`)

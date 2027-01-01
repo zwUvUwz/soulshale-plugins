@@ -1,4 +1,4 @@
-//! `invrestore` — 1:1 native Rust replacement for `AxInventoryRestore 3.20.0`.
+//! `invrestore` — native Rust replacement for `AxInventoryRestore 3.20.0`.
 //!
 //! Features:
 //! - Direct YAML config compatibility with sibling `../AxInventoryRestore/` (`config.yml`,

@@ -1,4 +1,4 @@
-//! Text formatting matching `PlayerStats.jar` 1:1 (summary, detail views, help, top).
+//! Text formatting matching `PlayerStats` (summary, detail views, help, top).
 
 use std::collections::HashMap;
 
@@ -17,7 +17,7 @@ pub struct DetailOption {
     pub aliases: &'static [&'static str],
 }
 
-/// All supported detail keys matching `PlayerStats.jar`.
+/// All supported detail keys matching `PlayerStats`.
 pub const DETAIL_OPTIONS: &[DetailOption] = &[
     DetailOption {
         key: "movement",

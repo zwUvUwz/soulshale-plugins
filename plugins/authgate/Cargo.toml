@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "1:1 native Rust offline-mode authentication plugin (replaces SparkLogin 2.0.0)."
+description = "Native Rust offline-mode authentication with hashed passwords, IP sessions, and login protection."
 
 [lib]
 name = "authgate"

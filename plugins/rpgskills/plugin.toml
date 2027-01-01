@@ -1,7 +1,7 @@
 id = "rpgskills"
 name = "RpgSkills"
 version = "0.1.0"
-description = "1:1 native Rust RPG skills, XP, abilities, and party engine replacing mcMMO."
+description = "Native Rust RPG skills, XP, active abilities, treasures, and party engine (`rpgskills.v1`)."
 api = "1.3"
 library = "rpgskills"
 threading = "concurrent"

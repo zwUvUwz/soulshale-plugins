@@ -1,4 +1,4 @@
-//! Commands and permissions for `authgate` (1:1 `SparkLogin 2.0.0` parity):
+//! Commands and permissions for `authgate` (`SparkLogin` parity):
 //! - `/sparklogin [reload|unregister <user>|resetpassword <user> [newpass]|info <user>|migrate]` (`sparklogin.admin`)
 //!   (plus aliases `/ag`, `/authgate`)
 //! - `/changepassword <old> <new> <confirm>` (`sparklogin.player`)
@@ -814,7 +814,7 @@ fn handle_admin_unregister(plugin: &AuthGate, inv: &Invocation<'_>) -> Result<i3
     }
 }
 
-/// 1:1 SparkLogin `/sparklogin resetpassword <user>` — clears password and sets `requires_registration = 1`,
+/// SparkLogin `/sparklogin resetpassword <user>` — clears password and sets `requires_registration = 1`,
 /// so the player sees the "Account Reset Detected" pre-join dialog on reconnect.
 fn handle_admin_resetpassword_flag(plugin: &AuthGate, inv: &Invocation<'_>) -> Result<i32> {
     let rt = plugin.runtime();

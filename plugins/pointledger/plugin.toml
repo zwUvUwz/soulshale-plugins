@@ -1,7 +1,7 @@
 id = "pointledger"
 name = "PointLedger"
 version = "0.1.0"
-description = "1:1 native Rust points currency plugin (replaces PlayerPoints)."
+description = "Native Rust secondary points currency plugin with SQLite WAL persistence (`pointledger.v1`)."
 api = "1.3"
 library = "pointledger"
 threading = "concurrent"

@@ -1,4 +1,4 @@
-//! 1:1 FancyGlow `config.yml` loader with sibling `../FancyGlow/` discovery and fallback to
+//! FancyGlow `config.yml` loader with sibling `../FancyGlow/` discovery and fallback to
 //! `data_dir()`.
 
 use std::fs;

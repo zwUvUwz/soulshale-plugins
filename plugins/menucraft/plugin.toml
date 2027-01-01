@@ -1,7 +1,7 @@
 id = "menucraft"
 name = "MenuCraft"
 version = "0.1.0"
-description = "1:1 native Rust YAML GUI menu plugin (replaces DeluxeMenus)."
+description = "Native Rust YAML-driven chest GUI menu builder with actions, requirements, and placeholders."
 api = "1.3"
 library = "menucraft"
 threading = "concurrent"

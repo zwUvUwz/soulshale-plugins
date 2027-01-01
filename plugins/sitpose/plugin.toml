@@ -1,7 +1,7 @@
 id = "sitpose"
 name = "SitPose"
 version = "0.1.0"
-description = "1:1 native Rust sitting, posing, and crawling engine replacing GSit."
+description = "Native Rust sitting, laying, bellyflopping, spinning, and crawling pose engine."
 api = "1.3"
 library = "sitpose"
 threading = "concurrent"

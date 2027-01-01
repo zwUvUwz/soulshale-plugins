@@ -1,4 +1,4 @@
-//! `veinminer` — 1:1 native Rust Soulshale replacement for `veinminer-paper-2.14.1.jar`.
+//! `veinminer` — native Rust Soulshale plugin inspired by `veinminer-paper`.
 //!
 //! Features:
 //! - Direct `settings.json`, `groups.json`, and `blocks.json` compatibility with sibling

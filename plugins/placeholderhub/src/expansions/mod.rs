@@ -1,4 +1,4 @@
-//! All 25 built-in native Rust expansions providing 1:1 parity with every
+//! All 25 built-in native Rust expansions providing parity with every
 //! `Expansion-*.jar` installed on production.
 
 pub mod bridges;
@@ -39,7 +39,7 @@ pub const BUILTIN_EXPANSION_IDS: [&str; 25] = [
     "worldguard",
 ];
 
-/// Bridge namespaces owned by separate 1:1 plugins (`permcore`, `vaultcore`,
+/// Bridge namespaces owned by separate plugins (`permcore`, `vaultcore`,
 /// `pointledger`, `chunkforge`). Registered at `ServicePriority::Low` on
 /// `soulshale.services` so dedicated plugins take precedence when loaded while
 /// still responding cleanly through `placeholderhub` when absent.

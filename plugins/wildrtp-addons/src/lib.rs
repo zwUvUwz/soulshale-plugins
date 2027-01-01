@@ -1,4 +1,4 @@
-//! `wildrtp-addons` — 1:1 native Rust replacement for `BetterRTPAddons 1.8.10` (zero ProtocolLib).
+//! `wildrtp-addons` — native Rust replacement for `BetterRTPAddons 1.8.10` (zero ProtocolLib).
 //!
 //! Features:
 //! - Direct compatibility with sibling `../BetterRTPAddons/` (`config.yml`, `lang/*.yml`,

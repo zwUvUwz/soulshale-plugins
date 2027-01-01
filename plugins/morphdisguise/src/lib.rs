@@ -1,4 +1,4 @@
-//! `morphdisguise` — 1:1 native Rust Soulshale replacement for `LibsDisguises`
+//! `morphdisguise` — native Rust Soulshale plugin inspired by `LibsDisguises`
 //! with ZERO `packetevents` dependency.
 //!
 //! Subsystems:

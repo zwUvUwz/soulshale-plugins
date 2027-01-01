@@ -19,7 +19,7 @@ pub struct MigrationReport {
     pub dry_run: bool,
 }
 
-/// 1:1 `PlayerPoints` `storage.yml` YAML schema.
+/// `PlayerPoints` `storage.yml` YAML schema.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct StorageYml {
     #[serde(rename = "Points", alias = "points", default)]

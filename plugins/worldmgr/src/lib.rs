@@ -1,4 +1,4 @@
-//! `worldmgr` — 1:1 native Rust replacement for `MyWorldsStandalone`.
+//! `worldmgr` — native Rust plugin inspired by `MyWorldsStandalone`.
 //!
 //! Directly reads and persists `../MyWorldsStandalone/` (`config.yml`, `worlds.yml`,
 //! `portals.txt`, `gui.yml`, `messages.yml`, `last_positions.yml`), provides full `/mw`

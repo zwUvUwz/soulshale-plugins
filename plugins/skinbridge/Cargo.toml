@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "Native Rust skin management plugin for Soulshale with async Mojang/Ely.by/MineSkin v2 fetching, SQLite WAL cache, /skins GUI, /skull, and optional legacy data importer."
+description = "Native Rust skin management plugin (/skin, /skins, /skull, /skinbridge) with SQLite WAL cache and optional legacy importer."
 
 [lib]
 name = "skinbridge"

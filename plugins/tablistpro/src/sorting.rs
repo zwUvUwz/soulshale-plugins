@@ -1,4 +1,4 @@
-//! TAB 6.3.0 scoreboard team sorting engine (`sorting-types`).
+//! TAB scoreboard team sorting engine (`sorting-types`).
 //!
 //! Generates lexicographically ordered Minecraft scoreboard team names (and 1.21.2+ `list_order`
 //! ranks) for:

@@ -1,4 +1,4 @@
-//! Exact 1:1 SQLite WAL storage for `economy_transactions`.
+//! Exact SQLite WAL storage for `economy_transactions`.
 //!
 //! Schema matches legacy `EconomyGUI/database.db` exactly:
 //! ```sql

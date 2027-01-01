@@ -1,4 +1,4 @@
-//! 1:1 SQLite WAL storage matching `SparkLogin` (`spark_accounts` + `spark_ip_index`).
+//! SQLite WAL storage matching `SparkLogin` (`spark_accounts` + `spark_ip_index`).
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -12,7 +12,7 @@ use uuid::Uuid as StdUuid;
 use crate::config::CacheConfig;
 use crate::error::AuthGateError;
 
-/// Exact DDL matching `SparkLogin 2.0.0` (`database.db`).
+/// Exact DDL matching `SparkLogin` (`database.db`).
 pub const SCHEMA_SQL: &str = r"
 CREATE TABLE IF NOT EXISTS spark_accounts (
     uuid TEXT PRIMARY KEY,
@@ -414,7 +414,7 @@ impl AuthStorage {
     }
 
     /// Clears an account's password hash and session and sets `requires_registration = 1`
-    /// (1:1 SparkLogin `/sparklogin resetpassword <name>` behavior).
+    /// (SparkLogin `/sparklogin resetpassword <name>` behavior).
     pub fn reset_account_for_reregistration(
         &self,
         username: &str,

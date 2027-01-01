@@ -1,7 +1,7 @@
 id = "chattags"
 name = "ChatTags"
 version = "0.1.0"
-description = "1:1 native Rust chat tags plugin replacing AlonsoTagsPro (zero ProtocolLib, zero NBTAPI)."
+description = "Native Rust chat tags, selector GUI, categories, and economy shop (zero ProtocolLib/NBTAPI)."
 api = "1.3"
 library = "chattags"
 threading = "concurrent"

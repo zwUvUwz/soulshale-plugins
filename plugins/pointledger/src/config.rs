@@ -55,7 +55,7 @@ impl PluginConfig {
     }
 }
 
-/// 1:1 `PlayerPoints/config.yml` representation.
+/// `PlayerPoints/config.yml` representation.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct PointsConfig {
@@ -241,7 +241,7 @@ pub struct SubcommandConfig {
     pub subcommands: BTreeMap<String, SubcommandConfig>,
 }
 
-/// 1:1 `PlayerPoints/commands/points.yml` representation.
+/// `PlayerPoints/commands/points.yml` representation.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(default)]
 pub struct CommandsConfig {

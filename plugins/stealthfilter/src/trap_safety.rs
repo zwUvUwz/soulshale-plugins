@@ -1,4 +1,4 @@
-//! Trap safety & grief mitigation engine (1:1 port of StealthGuard's `ITrapSafetyManager`)
+//! Trap safety & grief mitigation engine (implementation inspired by StealthGuard's `ITrapSafetyManager`)
 //! plus anti-leak / trap-trigger guards for hidden players.
 
 use std::sync::atomic::{AtomicBool, Ordering};

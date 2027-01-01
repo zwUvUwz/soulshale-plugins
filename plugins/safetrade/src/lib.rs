@@ -1,5 +1,5 @@
-//! `safetrade` — 1:1 native Rust atomic anti-dupe player-to-player trading plugin
-//! replacing `AxTrade-1.30.0.jar`.
+//! `safetrade` — native Rust atomic anti-dupe player-to-player trading plugin
+//! inspired by `AxTrade`.
 
 pub mod commands;
 pub mod config;

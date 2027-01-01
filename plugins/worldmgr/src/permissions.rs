@@ -1,5 +1,5 @@
 //! Permission nodes, wildcard hierarchy evaluation, and Soulshale registration
-//! (1:1 compatible with `MyWorldsStandalone` permission scheme).
+//! (compatible with `MyWorldsStandalone` permission scheme).
 
 use soulshale_plugin::{Concurrent, Load, PermissionDefault, Player, Result, Sender, Uuid};
 

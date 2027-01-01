@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
-/// Default `config.yml` matching `PlayerStats.jar` 1:1.
+/// Default `config.yml` matching `PlayerStats`.
 pub const DEFAULT_CONFIG_YAML: &str = r#"storage:
   # Relative path within the plugin folder
   file: playerstats.db

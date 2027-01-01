@@ -1,4 +1,4 @@
-//! Configuration loader matching `../Clumps/config.yml` 1:1.
+//! Configuration loader matching `../Clumps/config.yml`.
 //!
 //! Global keys:
 //! - `merge-radius`
@@ -15,7 +15,7 @@
 //!
 //! Also supports optional extension keys (`max-orb-value`, `pickup-delay-ticks`,
 //! `world-blacklist`, `messages`) with sensible defaults so servers can tune caps or
-//! blacklists without breaking 1:1 compatibility with stock `Clumps/config.yml`.
+//! blacklists without breaking compatibility with stock `Clumps/config.yml`.
 
 use std::collections::BTreeMap;
 use std::fs;

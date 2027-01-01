@@ -1,4 +1,4 @@
-//! Direct 1:1 YAML reader/writer for `StealthGuard` (`../StealthGuard/config.yml` & `data.yml`,
+//! Direct YAML reader/writer for `StealthGuard` (`../StealthGuard/config.yml` & `data.yml`,
 //! falling back to Soulshale's `data_dir()`).
 //!
 //! Preserves all existing asymmetric visibility rules (`pairs`, `all-hidden`, `blind`),
@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 /// Canonical sibling directory name of legacy Java `StealthGuard`.
 pub const LEGACY_DIR_NAME: &str = "StealthGuard";
 
-/// Complete 1:1 mirror of `StealthGuard/config.yml` (v2).
+/// Complete mirror of `StealthGuard/config.yml` (v2).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct StealthConfig {
@@ -54,7 +54,7 @@ impl Default for StealthConfig {
 pub struct VisibilityConfig {
     /// Master switch for the asymmetric visibility engine.
     pub enabled: bool,
-    /// Native packet-level stealth toggles (replaces ProtocolLib).
+    /// Native packet-level stealth toggles (inspired by ProtocolLib).
     pub protocol: ProtocolStealthConfig,
     /// Delayed synchronization ticks after join/respawn/world-change.
     pub lifecycle: LifecycleConfig,
@@ -70,7 +70,7 @@ impl Default for VisibilityConfig {
     }
 }
 
-/// Native Soulshale packet suppression settings (1:1 with `visibility.protocol` + extensions).
+/// Native Soulshale packet suppression settings (with `visibility.protocol` + extensions).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct ProtocolStealthConfig {
@@ -309,7 +309,7 @@ impl Default for PrefixConfig {
     }
 }
 
-/// Complete 1:1 mirror of `StealthGuard/data.yml` (v1).
+/// Complete mirror of `StealthGuard/data.yml` (v1).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct StealthData {
@@ -374,7 +374,7 @@ pub struct LoadedStorage {
 }
 
 /// Resolves the storage directory: prefers `../StealthGuard` next to `data_dir` when it exists
-/// (seamless 1:1 drop-in migration), falling back to `data_dir`.
+/// (seamless optional migration), falling back to `data_dir`.
 pub fn resolve_storage_dir(data_dir: &Path) -> PathBuf {
     if let Some(parent) = data_dir.parent() {
         let legacy = parent.join(LEGACY_DIR_NAME);

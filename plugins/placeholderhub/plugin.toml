@@ -1,7 +1,7 @@
 id = "placeholderhub"
 name = "PlaceholderHub"
 version = "0.1.0"
-description = "1:1 native Rust placeholder engine and expansion registry (replaces PlaceholderAPI)."
+description = "Native Rust placeholder parsing engine and built-in expansion registry (`placeholderhub.v1`)."
 api = "1.3"
 library = "placeholderhub"
 threading = "concurrent"

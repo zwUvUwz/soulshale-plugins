@@ -1,4 +1,4 @@
-//! Configuration loader matching `CreeperGuard/config.yml` 1:1.
+//! Configuration loader matching `CreeperGuard/config.yml`.
 
 use std::fs;
 use std::path::{Path, PathBuf};

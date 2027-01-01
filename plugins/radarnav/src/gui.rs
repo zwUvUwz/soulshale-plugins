@@ -1,4 +1,4 @@
-//! Interactive Chest GUIs matching Java `RadarNavigator` 1:1 slots, icons, and Vietnamese
+//! Interactive Chest GUIs matching Java `RadarNavigator` slots, icons, and Vietnamese
 //! `lang.yml` titles/lore.
 //!
 //! Uses `abi_support::menu::OpenMenuTracker` + `LockedSlots::top(size)` so items cannot be

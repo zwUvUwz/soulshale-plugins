@@ -1,4 +1,4 @@
-//! AlonsoTagsPro 1:1 YAML & book configuration loader.
+//! AlonsoTagsPro YAML & book configuration loader.
 //!
 //! Reads directly from sibling `../AlonsoTags/` (falling back to `data_dir()`):
 //! - `config.yml`

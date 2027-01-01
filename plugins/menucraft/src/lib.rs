@@ -1,4 +1,4 @@
-//! `menucraft` — 1:1 native Rust replacement for `DeluxeMenus`.
+//! `menucraft` — native Rust plugin inspired by `DeluxeMenus`.
 //!
 //! Directly loads `DeluxeMenus/config.yml` and `gui_menus/**/*.yml` without edits, evaluates
 //! requirements including a fast zero-overhead built-in JS expression engine, executes all 18

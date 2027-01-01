@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "1:1 native Rust WorldEdit core replacement for Soulshale (replaces worldedit-bukkit-7.4.4.jar)."
+description = "Native Rust cuboid region editor with selections, patterns, masks, clipboard, undo/redo, and Sponge schematics (`regionedit.v1`)."
 
 [lib]
 name = "regionedit"

@@ -1,7 +1,7 @@
 id = "radarnav"
 name = "RadarNavigator"
 version = "1.0.0"
-description = "1:1 native Rust RadarNavigator replacement with 360° compass BossBar/ActionBar, ore & player tracking, Vault fuel shop, and interactive chest GUIs."
+description = "Native Rust 360° compass BossBar/ActionBar radar for ore and player tracking with fuel shop and chest GUIs."
 api = "1.3"
 library = "radarnav"
 threading = "concurrent"

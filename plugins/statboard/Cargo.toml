@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "1:1 native Rust player statistics & leaderboard plugin (replaces PlayerStats.jar)."
+description = "Native Rust player statistics tracker, detail views, chest GUI, and leaderboards."
 
 [lib]
 name = "statboard"

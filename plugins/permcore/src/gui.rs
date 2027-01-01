@@ -74,7 +74,7 @@ impl GuiManager {
         self.render_page(ctx, engine, player, GuiPage::Groups)
     }
 
-    /// Renders and opens a page for `player`, replacing any previous session cleanly.
+    /// Renders and opens a page for `player`, inspired by any previous session cleanly.
     pub fn render_page(
         &self,
         ctx: &Ctx<'_>,
