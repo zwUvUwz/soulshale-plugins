@@ -5,9 +5,9 @@
 //!   `require-permissions`, `italics`, `level-cost`, `cost-per-color`, `debug`).
 //! - Legacy `&` color & formatting codes, hex `&#RRGGBB` / `<#RRGGBB>` / `&x&R&R&G&G&B&B`,
 //!   and MiniMessage tags & `<gradient:...>...</gradient>`.
-//! - Permission enforcement matching `anvilcolors.color.*`, `anvilcolors.color.<code>`,
-//!   `anvilcolors.color.hex` / `anvilcolors.hex`, `anvilcolors.format.*`,
-//!   `anvilcolors.format.<code>`, and `anvilcolors.admin`.
+//! - Permission enforcement matching `anvilcolor.color.*`, `anvilcolor.color.<code>`,
+//!   `anvilcolor.color.hex` / `anvilcolor.hex`, `anvilcolor.format.*`,
+//!   `anvilcolor.format.<code>`, and `anvilcolor.admin`.
 //! - `AnvilPrepare` event hook that applies formatted `minecraft:custom_name` and optional
 //!   `level-cost` (flat or per-code).
 //! - Commands: `/anvilcolors` and alias `/anvilcolor` (`reload`, `status`, `version`).
@@ -34,17 +34,17 @@ const VI_YML: &str = include_str!("../lang/vi.yml");
 pub const PLUGIN_ID: &str = "anvilcolor";
 
 /// Admin permission node (`default: op`).
-pub const PERM_ADMIN: &str = "anvilcolors.admin";
+pub const PERM_ADMIN: &str = "anvilcolor.admin";
 /// Reload permission node (`default: op`, matching `AnvilColors/plugin.yml`).
-pub const PERM_RELOAD: &str = "anvilcolors.reload";
-/// Hex color permission node (alias accepted alongside `anvilcolors.color.hex`).
-pub const PERM_HEX: &str = "anvilcolors.hex";
+pub const PERM_RELOAD: &str = "anvilcolor.reload";
+/// Hex color permission node (alias accepted alongside `anvilcolor.color.hex`).
+pub const PERM_HEX: &str = "anvilcolor.hex";
 /// Legacy/canonical hex color permission node.
-pub const PERM_COLOR_HEX: &str = "anvilcolors.color.hex";
+pub const PERM_COLOR_HEX: &str = "anvilcolor.color.hex";
 /// Wildcard color permission node.
-pub const PERM_COLOR_ALL: &str = "anvilcolors.color.*";
+pub const PERM_COLOR_ALL: &str = "anvilcolor.color.*";
 /// Wildcard formatting permission node.
-pub const PERM_FORMAT_ALL: &str = "anvilcolors.format.*";
+pub const PERM_FORMAT_ALL: &str = "anvilcolor.format.*";
 
 struct PlayerPerms {
     player: Uuid,
@@ -137,10 +137,10 @@ fn register_permissions(load: &mut Load<AnvilColor, soulshale_plugin::Concurrent
     load.permission(PERM_COLOR_HEX, PermissionDefault::True)?;
     load.permission(PERM_HEX, PermissionDefault::True)?;
     for ch in "0123456789abcdef".chars() {
-        load.permission(&format!("anvilcolors.color.{ch}"), PermissionDefault::True)?;
+        load.permission(&format!("anvilcolor.color.{ch}"), PermissionDefault::True)?;
     }
     for ch in "klmnor".chars() {
-        load.permission(&format!("anvilcolors.format.{ch}"), PermissionDefault::True)?;
+        load.permission(&format!("anvilcolor.format.{ch}"), PermissionDefault::True)?;
     }
     Ok(())
 }
@@ -388,7 +388,7 @@ mod tests {
 
     #[test]
     fn permission_filtering_and_cost_calculation() {
-        let perms = SetPerms::of(&["anvilcolors.color.a", "anvilcolors.format.l"]);
+        let perms = SetPerms::of(&["anvilcolor.color.a", "anvilcolor.format.l"]);
         let res = format_anvil_name("&aGreen &cRed &lBold &nUnder &#123456Hex", ItalicsMode::Remove, true, &perms);
         // Allowed: &a, &l (2). Denied: &c, &n, &#123456 (kept literally).
         assert_eq!(res.codes_used, 2);
@@ -398,7 +398,7 @@ mod tests {
         assert!(json.contains("&nUnder "), "json={json}");
         assert!(json.contains("&#123456Hex"), "json={json}");
 
-        let hex_perm = SetPerms::of(&["anvilcolors.hex"]);
+        let hex_perm = SetPerms::of(&["anvilcolor.hex"]);
         let hex_ok = format_anvil_name("<#ABCDEF>Glow", ItalicsMode::Remove, true, &hex_perm);
         assert_eq!(hex_ok.codes_used, 1);
         assert!(hex_ok.component.to_json().contains("#ABCDEF"));

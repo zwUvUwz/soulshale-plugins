@@ -34,8 +34,8 @@ Native Rust offline-mode authentication with hashed passwords, IP sessions, and 
 
 | Node |
 | :--- |
-| `sparklogin.admin` |
-| `sparklogin.player` |
+| `authgate.admin` |
+| `authgate.player` |
 
 ## Configuration & Data Files
 

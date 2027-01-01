@@ -16,7 +16,7 @@ pub const CORE_PERMISSIONS: &[(&str, PermissionDefault)] = &[
     (PERM_RELOAD, PermissionDefault::Op),
 ];
 
-/// Registers `clumps.admin` and `clumps.reload`.
+/// Registers `xpclumps.admin` and `xpclumps.reload`.
 pub fn register_permissions(load: &mut Load<XpClumps, Concurrent>) -> Result<()> {
     for &(node, default) in CORE_PERMISSIONS {
         load.permission(node, default)?;

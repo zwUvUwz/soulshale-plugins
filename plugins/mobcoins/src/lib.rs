@@ -385,37 +385,37 @@ fn run_guarded(scope: &str, f: impl FnOnce() -> Result<()>) -> Result<()> {
 
 fn register_permissions(load: &mut Load<MobCoins, Concurrent>) -> Result<()> {
     const OP_PERMS: &[&str] = &[
-        "coins.command.reload",
-        "coins.command.settings",
-        "coins.command.drop",
-        "coins.command.remove",
-        "coins.command.language",
-        "coins.command.version",
-        "coins.command.toggle",
-        "coins.bypass.lose_on_death",
-        "coins.bypass.percentage_hit",
-        "coins.bypass.location_limit",
-        "coins.drop.spawner_mobs",
-        "coins.drop.split_mobs",
+        "mobcoins.command.reload",
+        "mobcoins.command.settings",
+        "mobcoins.command.drop",
+        "mobcoins.command.remove",
+        "mobcoins.command.language",
+        "mobcoins.command.version",
+        "mobcoins.command.toggle",
+        "mobcoins.bypass.lose_on_death",
+        "mobcoins.bypass.percentage_hit",
+        "mobcoins.bypass.location_limit",
+        "mobcoins.drop.spawner_mobs",
+        "mobcoins.drop.split_mobs",
     ];
     for node in OP_PERMS {
         load.permission(node, PermissionDefault::Op)?;
     }
 
     const TRUE_PERMS: &[&str] = &[
-        "coins.command",
-        "coins.withdraw",
-        "coins.drop.hostile_mobs",
-        "coins.drop.passive_mobs",
-        "coins.drop.players",
+        "mobcoins.command",
+        "mobcoins.withdraw",
+        "mobcoins.drop.hostile_mobs",
+        "mobcoins.drop.passive_mobs",
+        "mobcoins.drop.players",
     ];
     for node in TRUE_PERMS {
         load.permission(node, PermissionDefault::True)?;
     }
 
-    load.permission("coins.disable", PermissionDefault::False)?;
+    load.permission("mobcoins.disable", PermissionDefault::False)?;
     for &lvl in mechanics::MULTIPLIER_LEVELS {
-        load.permission(&format!("coins.multiplier.{lvl}"), PermissionDefault::False)?;
+        load.permission(&format!("mobcoins.multiplier.{lvl}"), PermissionDefault::False)?;
     }
     Ok(())
 }
@@ -520,7 +520,7 @@ fn subscribe_events(load: &mut Load<MobCoins, Concurrent>) -> Result<()> {
 
                 // Damage attribution check (>= percentage-player-hit).
                 if has_player_killer
-                    && !MobCoins::has_perm(killer, "coins.bypass.percentage_hit")
+                    && !MobCoins::has_perm(killer, "mobcoins.bypass.percentage_hit")
                     && cfg.percentage_player_hit > 0.0
                 {
                     let meets = damage_record
@@ -539,11 +539,11 @@ fn subscribe_events(load: &mut Load<MobCoins, Concurrent>) -> Result<()> {
                     cfg.spawner_drop,
                     cfg.prevent_splits,
                     cfg.mob_multiplier_for(&normalized),
-                    has_player_killer && MobCoins::has_perm(killer, "coins.drop.spawner_mobs"),
-                    has_player_killer && MobCoins::has_perm(killer, "coins.drop.split_mobs"),
-                    has_player_killer && MobCoins::has_perm(killer, "coins.drop.hostile_mobs"),
-                    has_player_killer && MobCoins::has_perm(killer, "coins.drop.passive_mobs"),
-                    has_player_killer && MobCoins::has_perm(killer, "coins.disable"),
+                    has_player_killer && MobCoins::has_perm(killer, "mobcoins.drop.spawner_mobs"),
+                    has_player_killer && MobCoins::has_perm(killer, "mobcoins.drop.split_mobs"),
+                    has_player_killer && MobCoins::has_perm(killer, "mobcoins.drop.hostile_mobs"),
+                    has_player_killer && MobCoins::has_perm(killer, "mobcoins.drop.passive_mobs"),
+                    has_player_killer && MobCoins::has_perm(killer, "mobcoins.disable"),
                 ) else {
                     return Ok(());
                 };
@@ -560,7 +560,7 @@ fn subscribe_events(load: &mut Load<MobCoins, Concurrent>) -> Result<()> {
 
                 // Enforce rolling location rate limit unless bypassed.
                 if cfg.limit_for_location > 0
-                    && !(has_player_killer && MobCoins::has_perm(killer, "coins.bypass.location_limit"))
+                    && !(has_player_killer && MobCoins::has_perm(killer, "mobcoins.bypass.location_limit"))
                 {
                     let wname = this.world_name(world).unwrap_or_else(|| "world".to_owned());
                     let key = LocationKey::from_pos(wname, drop_pos.x, drop_pos.y, drop_pos.z);
@@ -622,7 +622,7 @@ fn subscribe_events(load: &mut Load<MobCoins, Concurrent>) -> Result<()> {
                 if this.is_world_disabled(world, &cfg) || cfg.mine_percentage <= 0.0 {
                     return Ok(());
                 }
-                if MobCoins::has_perm(player_uuid, "coins.disable") {
+                if MobCoins::has_perm(player_uuid, "mobcoins.disable") {
                     return Ok(());
                 }
 
@@ -895,7 +895,7 @@ fn subscribe_events(load: &mut Load<MobCoins, Concurrent>) -> Result<()> {
                 let mut rng = rand::rng();
 
                 // (a) Apply `lose-on-death` balance deduction.
-                if cfg.lose_on_death && !MobCoins::has_perm(victim, "coins.bypass.lose_on_death")
+                if cfg.lose_on_death && !MobCoins::has_perm(victim, "mobcoins.bypass.lose_on_death")
                     && let Ok(bal) = economy::balance(victim)
                 {
                     let loss = compute_death_loss(
@@ -928,8 +928,8 @@ fn subscribe_events(load: &mut Load<MobCoins, Concurrent>) -> Result<()> {
                 if killer.to_u128() != 0
                     && killer.to_u128() != victim_id
                     && MobCoins::is_online_player(killer)
-                    && (cfg.player_drop || MobCoins::has_perm(killer, "coins.drop.players"))
-                    && !MobCoins::has_perm(killer, "coins.disable")
+                    && (cfg.player_drop || MobCoins::has_perm(killer, "mobcoins.drop.players"))
+                    && !MobCoins::has_perm(killer, "mobcoins.disable")
                 {
                     let is_alt = cfg.prevent_alts
                         && match (this.player_ip(victim), this.player_ip(killer)) {
@@ -976,25 +976,25 @@ impl ConcurrentPlugin for MobCoins {
     }
 
     fn enable(&self, _ctx: &Ctx<'_>) -> Result<()> {
-        abi_support::perms::register_perm_meta("coins.disable", "Tắt nhận coin khi giết mob/người chơi", "Disable coin drops from killing mobs/players", "/mcoins", 0);
-        abi_support::perms::register_perm_meta("coins.command", "Sử dụng lệnh xem và quản lý coin cơ bản", "Use basic coin command", "/mcoins", 1);
-        abi_support::perms::register_perm_meta("coins.command.reload", "Tải lại cấu hình và ngôn ngữ MobCoins", "Reload MobCoins config and locale", "/mcoins", 2);
-        abi_support::perms::register_perm_meta("coins.command.settings", "Xem và chỉnh cài đặt MobCoins", "View and edit MobCoins settings", "/mcoins", 2);
-        abi_support::perms::register_perm_meta("coins.command.drop", "Thả coin thủ công xuống thế giới", "Manually drop coins into the world", "/mcoins", 2);
-        abi_support::perms::register_perm_meta("coins.command.remove", "Xóa coin đang rơi trên thế giới", "Remove dropped coins from the world", "/mcoins", 2);
-        abi_support::perms::register_perm_meta("coins.command.language", "Đổi ngôn ngữ hiển thị MobCoins", "Change MobCoins display language", "/mcoins", 2);
-        abi_support::perms::register_perm_meta("coins.command.version", "Xem phiên bản plugin MobCoins", "View MobCoins plugin version", "/mcoins", 2);
-        abi_support::perms::register_perm_meta("coins.command.toggle", "Bật/tắt hệ thống rơi coin toàn máy chủ", "Toggle global coin drop system", "/mcoins", 2);
-        abi_support::perms::register_perm_meta("coins.withdraw", "Rút coin thành vật phẩm trong túi đồ", "Withdraw coins as inventory items", "/withdraw", 1);
-        abi_support::perms::register_perm_meta("coins.bypass.lose_on_death", "Không bị mất coin khi chết", "Bypass losing coins on death", "/mcoins", 2);
-        abi_support::perms::register_perm_meta("coins.bypass.percentage_hit", "Bỏ qua trừ phần trăm coin khi trúng đòn", "Bypass coin percentage loss on hit", "/mcoins", 2);
-        abi_support::perms::register_perm_meta("coins.bypass.location_limit", "Bỏ qua giới hạn rơi coin theo khu vực", "Bypass location-based coin drop limit", "/mcoins", 2);
-        abi_support::perms::register_perm_meta("coins.drop.hostile_mobs", "Cho phép mob thù địch rơi coin", "Allow hostile mobs to drop coins", "/mcoins", 1);
-        abi_support::perms::register_perm_meta("coins.drop.passive_mobs", "Cho phép mob hiền lành rơi coin", "Allow passive mobs to drop coins", "/mcoins", 1);
-        abi_support::perms::register_perm_meta("coins.drop.players", "Cho phép người chơi rơi coin khi bị hạ", "Allow players to drop coins on death", "/mcoins", 1);
-        abi_support::perms::register_perm_meta("coins.drop.spawner_mobs", "Cho phép mob từ lồng spawn rơi coin", "Allow spawner mobs to drop coins", "/mcoins", 2);
-        abi_support::perms::register_perm_meta("coins.drop.split_mobs", "Cho phép mob tách đôi (Slime/Magma) rơi coin", "Allow split mobs (Slime/Magma) to drop coins", "/mcoins", 2);
-        abi_support::perms::register_perm_meta("coins.multiplier.*", "Hệ số nhân coin nhận được (mức động)", "Coin drop multiplier level (dynamic pattern)", "/mcoins", 0);
+        abi_support::perms::register_perm_meta("mobcoins.disable", "Tắt nhận coin khi giết mob/người chơi", "Disable coin drops from killing mobs/players", "/mcoins", 0);
+        abi_support::perms::register_perm_meta("mobcoins.command", "Sử dụng lệnh xem và quản lý coin cơ bản", "Use basic coin command", "/mcoins", 1);
+        abi_support::perms::register_perm_meta("mobcoins.command.reload", "Tải lại cấu hình và ngôn ngữ MobCoins", "Reload MobCoins config and locale", "/mcoins", 2);
+        abi_support::perms::register_perm_meta("mobcoins.command.settings", "Xem và chỉnh cài đặt MobCoins", "View and edit MobCoins settings", "/mcoins", 2);
+        abi_support::perms::register_perm_meta("mobcoins.command.drop", "Thả coin thủ công xuống thế giới", "Manually drop coins into the world", "/mcoins", 2);
+        abi_support::perms::register_perm_meta("mobcoins.command.remove", "Xóa coin đang rơi trên thế giới", "Remove dropped coins from the world", "/mcoins", 2);
+        abi_support::perms::register_perm_meta("mobcoins.command.language", "Đổi ngôn ngữ hiển thị MobCoins", "Change MobCoins display language", "/mcoins", 2);
+        abi_support::perms::register_perm_meta("mobcoins.command.version", "Xem phiên bản plugin MobCoins", "View MobCoins plugin version", "/mcoins", 2);
+        abi_support::perms::register_perm_meta("mobcoins.command.toggle", "Bật/tắt hệ thống rơi coin toàn máy chủ", "Toggle global coin drop system", "/mcoins", 2);
+        abi_support::perms::register_perm_meta("mobcoins.withdraw", "Rút coin thành vật phẩm trong túi đồ", "Withdraw coins as inventory items", "/withdraw", 1);
+        abi_support::perms::register_perm_meta("mobcoins.bypass.lose_on_death", "Không bị mất coin khi chết", "Bypass losing coins on death", "/mcoins", 2);
+        abi_support::perms::register_perm_meta("mobcoins.bypass.percentage_hit", "Bỏ qua trừ phần trăm coin khi trúng đòn", "Bypass coin percentage loss on hit", "/mcoins", 2);
+        abi_support::perms::register_perm_meta("mobcoins.bypass.location_limit", "Bỏ qua giới hạn rơi coin theo khu vực", "Bypass location-based coin drop limit", "/mcoins", 2);
+        abi_support::perms::register_perm_meta("mobcoins.drop.hostile_mobs", "Cho phép mob thù địch rơi coin", "Allow hostile mobs to drop coins", "/mcoins", 1);
+        abi_support::perms::register_perm_meta("mobcoins.drop.passive_mobs", "Cho phép mob hiền lành rơi coin", "Allow passive mobs to drop coins", "/mcoins", 1);
+        abi_support::perms::register_perm_meta("mobcoins.drop.players", "Cho phép người chơi rơi coin khi bị hạ", "Allow players to drop coins on death", "/mcoins", 1);
+        abi_support::perms::register_perm_meta("mobcoins.drop.spawner_mobs", "Cho phép mob từ lồng spawn rơi coin", "Allow spawner mobs to drop coins", "/mcoins", 2);
+        abi_support::perms::register_perm_meta("mobcoins.drop.split_mobs", "Cho phép mob tách đôi (Slime/Magma) rơi coin", "Allow split mobs (Slime/Magma) to drop coins", "/mcoins", 2);
+        abi_support::perms::register_perm_meta("mobcoins.multiplier.*", "Hệ số nhân coin nhận được (mức động)", "Coin drop multiplier level (dynamic pattern)", "/mcoins", 0);
         if let Ok(dir) = soulshale_plugin::data_dir() {
             *self.data_dir.write() = Some(dir);
         }
@@ -1138,7 +1138,7 @@ mod tests {
 
     #[test]
     fn spawner_and_split_mob_filtering_respects_config_and_perms() {
-        // Spawner mob blocked by default, allowed with `coins.drop.spawner_mobs`.
+        // Spawner mob blocked by default, allowed with `mobcoins.drop.spawner_mobs`.
         let spawner = MobOrigin {
             spawner: true,
             split: false,
@@ -1158,7 +1158,7 @@ mod tests {
             Some(1.0)
         );
 
-        // Split slime blocked when `prevent-splits=true`, allowed with `coins.drop.split_mobs`.
+        // Split slime blocked when `prevent-splits=true`, allowed with `mobcoins.drop.split_mobs`.
         let split = MobOrigin {
             spawner: false,
             split: true,
@@ -1178,7 +1178,7 @@ mod tests {
             Some(1.0)
         );
 
-        // Explicit multiplier of 0 disables mob; `coins.disable` disables everything.
+        // Explicit multiplier of 0 disables mob; `mobcoins.disable` disables everything.
         assert_eq!(
             should_mob_drop_coins(
                 "minecraft:bat", MobOrigin::default(), true, true, true, false, Some(0.0),
@@ -1271,7 +1271,7 @@ mod tests {
             })
         );
 
-        let mult = resolve_permission_multiplier(|n| n == "coins.multiplier.3" || n == "coins.multiplier.5");
+        let mult = resolve_permission_multiplier(|n| n == "mobcoins.multiplier.3" || n == "mobcoins.multiplier.5");
         assert!((mult - 5.0).abs() < 1e-9);
         assert!((resolve_permission_multiplier(|_| false) - 1.0).abs() < 1e-9);
     }

@@ -25,7 +25,7 @@ Native Rust accelerated natural leaf decay engine with configurable timing and p
 - Strictly ignores persistent player-placed leaves (`persistent=true`).
 - Executes in tick-budgeted `Owner::World` tasks keeping TPS at 20.0.
 - Spawns vanilla sapling/propagule, stick, and apple drops plus optional particles/sounds.
-- Exposes `/rhleafdecay` and `/fastleaf` (`reload`, `status`, `version`) with `rhleafdecay.admin` and `rhleafdecay.reload`.
+- Exposes `/rhleafdecay` and `/fastleaf` (`reload`, `status`, `version`) with `fastleaf.admin` and `fastleaf.reload`.
 
 ## Commands
 
@@ -35,8 +35,8 @@ Native Rust accelerated natural leaf decay engine with configurable timing and p
 
 | Node |
 | :--- |
-| `rhleafdecay.admin` |
-| `rhleafdecay.reload` |
+| `fastleaf.admin` |
+| `fastleaf.reload` |
 
 ## Configuration & Data Files
 

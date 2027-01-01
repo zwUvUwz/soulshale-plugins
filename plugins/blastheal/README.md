@@ -24,7 +24,7 @@ Native Rust explosion interception and bottom-up block regeneration engine.
 - Intercepts `EntityExplode` events for configurable sources (creeper, TNT, wither, ghast).
 - Schedules bottom-up (ascending Y) block regeneration via `Owner::World` tasks with optional restore sound and particle effects.
 - Flushes all pending blocks cleanly on plugin disable so no blast holes remain.
-- Exposes `/creeperguard <reload|status|version>` and `creeperguard.admin` / `creeperguard.reload`.
+- Exposes `/creeperguard <reload|status|version>` and `blastheal.admin` / `blastheal.reload`.
 
 ## Commands
 
@@ -34,8 +34,8 @@ Native Rust explosion interception and bottom-up block regeneration engine.
 
 | Node |
 | :--- |
-| `creeperguard.admin` |
-| `creeperguard.reload` |
+| `blastheal.admin` |
+| `blastheal.reload` |
 
 ## Configuration & Data Files
 

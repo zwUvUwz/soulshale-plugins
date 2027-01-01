@@ -8,9 +8,9 @@
 //!   `<italic>`, `<i>`, `<underlined>`, `<u>`, `<strikethrough>`, `<st>`, `<obfuscated>`, `<obf>`,
 //!   `<reset>`), closing tags (`</...>`), and `<gradient:#RRGGBB:#RRGGBB>text</gradient>`
 //!   (including multi-stop and named-color gradients)
-//! - Permission checks matching AnvilColors (`anvilcolors.color.*`, `anvilcolors.color.<code>`,
-//!   `anvilcolors.color.hex`, `anvilcolors.hex`, `anvilcolors.format.*`, `anvilcolors.format.<code>`,
-//!   `anvilcolors.admin`)
+//! - Permission checks matching AnvilColors (`anvilcolor.color.*`, `anvilcolor.color.<code>`,
+//!   `anvilcolor.color.hex`, `anvilcolor.hex`, `anvilcolor.format.*`, `anvilcolor.format.<code>`,
+//!   `anvilcolor.admin`)
 //! - Italics policy (`force`, `remove`, `none`) matching `AnvilColors/config.yml`
 
 use soulshale_plugin::{Color, Component, Decoration, TextColor};
@@ -91,29 +91,29 @@ const fn dec_index(dec: Decoration) -> usize {
 
 /// Returns `true` if `perms` allows using legacy color code `ch` (`0`–`f`).
 pub fn can_use_color(perms: &impl PermissionCheck, require_permissions: bool, ch: char) -> bool {
-    if !require_permissions || perms.has("anvilcolors.admin") || perms.has("anvilcolors.color.*") {
+    if !require_permissions || perms.has("anvilcolor.admin") || perms.has("anvilcolor.color.*") {
         return true;
     }
     let lower = ch.to_ascii_lowercase();
-    perms.has(&format!("anvilcolors.color.{lower}"))
+    perms.has(&format!("anvilcolor.color.{lower}"))
 }
 
 /// Returns `true` if `perms` allows using legacy format code `ch` (`k`–`o`, `r`).
 pub fn can_use_format(perms: &impl PermissionCheck, require_permissions: bool, ch: char) -> bool {
-    if !require_permissions || perms.has("anvilcolors.admin") || perms.has("anvilcolors.format.*") {
+    if !require_permissions || perms.has("anvilcolor.admin") || perms.has("anvilcolor.format.*") {
         return true;
     }
     let lower = ch.to_ascii_lowercase();
-    perms.has(&format!("anvilcolors.format.{lower}"))
+    perms.has(&format!("anvilcolor.format.{lower}"))
 }
 
 /// Returns `true` if `perms` allows using hex colors (`&#RRGGBB`, `<#RRGGBB>`, gradients).
 pub fn can_use_hex(perms: &impl PermissionCheck, require_permissions: bool) -> bool {
     !require_permissions
-        || perms.has("anvilcolors.admin")
-        || perms.has("anvilcolors.color.*")
-        || perms.has("anvilcolors.color.hex")
-        || perms.has("anvilcolors.hex")
+        || perms.has("anvilcolor.admin")
+        || perms.has("anvilcolor.color.*")
+        || perms.has("anvilcolor.color.hex")
+        || perms.has("anvilcolor.hex")
 }
 
 /// Maximum input length (chars) processed by the anvil formatter to prevent DoS.

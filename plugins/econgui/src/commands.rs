@@ -39,7 +39,7 @@ pub fn register_permissions(load: &mut Load<EconGui, Concurrent>) -> Result<()> 
     Ok(())
 }
 
-/// Registers metadata for all `economygui.*` permission nodes with `permcore`.
+/// Registers metadata for all `econgui.*` permission nodes with `permcore`.
 pub fn register_perm_meta() {
     use abi_support::perms::register_perm_meta as reg;
     reg(PERM_USE, "Mở giao diện quản lý tiền tệ", "Open the economy dashboard GUI", "/eg", 1);

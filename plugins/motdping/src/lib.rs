@@ -8,7 +8,7 @@
 //! - Zero-allocation hot path on Soulshale's `SERVER_LIST_PING` event for static MOTDs & favicons
 //! - Full player count customization (`max-players`, `just-x-more`, `fake-players`, `allow-exceeding-maximum`,
 //!   `disable-player-list-hover`, `hide-player-count`)
-//! - `/mp` (`/motdping`, `/motd`) `[reload|about|help]` gated by `minimotd.admin`
+//! - `/mp` (`/motdping`, `/motd`) `[reload|about|help]` gated by `motdping.admin`
 
 pub mod commands;
 pub mod config;
@@ -168,7 +168,7 @@ impl ConcurrentPlugin for MotdPing {
     }
 
     fn enable(&self, _ctx: &Ctx<'_>) -> Result<()> {
-        abi_support::perms::register_perm_meta("minimotd.admin", "Quản trị và tải lại cấu hình MOTD máy chủ", "Administer and reload server MOTD config", "/mp", 2);
+        abi_support::perms::register_perm_meta("motdping.admin", "Quản trị và tải lại cấu hình MOTD máy chủ", "Administer and reload server MOTD config", "/mp", 2);
         let st = self.state();
         for warn in &st.warnings {
             soulshale_plugin::warn!("{PLUGIN_ID}: {warn}");
@@ -201,6 +201,6 @@ mod tests {
     #[test]
     fn plugin_id_and_permission_constants_match() {
         assert_eq!(PLUGIN_ID, "motdping");
-        assert_eq!(commands::PERM_ADMIN, "minimotd.admin");
+        assert_eq!(commands::PERM_ADMIN, "motdping.admin");
     }
 }

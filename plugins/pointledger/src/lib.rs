@@ -2,7 +2,7 @@
 //!
 //! Standalone `i64` integer currency with exact 4-table SQLite WAL parity (`playerpoints.db`),
 //! versioned `pointledger.v1` C-ABI service, both `playerpoints` & `pointsapi` placeholder
-//! namespaces (`ServicePriority::Highest`), and all 17 `playerpoints.*` permissions.
+//! namespaces (`ServicePriority::Highest`), and all 17 `pointledger.*` permissions.
 //!
 //! Never registers on `contract::ECONOMY` so it never competes with `vaultcore`.
 
@@ -164,23 +164,23 @@ impl ConcurrentPlugin for PointLedger {
     }
 
     fn enable(&self, _ctx: &Ctx<'_>) -> Result<()> {
-        abi_support::perms::register_perm_meta("playerpoints.me", "Xem số điểm hiện có của bản thân", "Check your own point balance", "/points", 1);
-        abi_support::perms::register_perm_meta("playerpoints.give", "Cộng điểm cho người chơi", "Give points to a player", "/points", 2);
-        abi_support::perms::register_perm_meta("playerpoints.giveall", "Cộng điểm cho tất cả người chơi đang online", "Give points to all online players", "/points", 2);
-        abi_support::perms::register_perm_meta("playerpoints.take", "Trừ điểm của người chơi", "Take points from a player", "/points", 2);
-        abi_support::perms::register_perm_meta("playerpoints.set", "Đặt chính xác số điểm của người chơi", "Set a players exact point balance", "/points", 2);
-        abi_support::perms::register_perm_meta("playerpoints.reset", "Đặt lại số điểm của người chơi về 0", "Reset a players point balance", "/points", 2);
-        abi_support::perms::register_perm_meta("playerpoints.look", "Xem số điểm của người chơi khác", "View another players point balance", "/points", 2);
-        abi_support::perms::register_perm_meta("playerpoints.pay", "Chuyển điểm cho người chơi khác", "Pay points to another player", "/points", 1);
-        abi_support::perms::register_perm_meta("playerpoints.lead", "Xem bảng xếp hạng điểm", "View points leaderboard", "/points", 1);
-        abi_support::perms::register_perm_meta("playerpoints.broadcast", "Phát thông báo số điểm của người chơi", "Broadcast a players point balance", "/points", 2);
-        abi_support::perms::register_perm_meta("playerpoints.reload", "Tải lại cấu hình PointLedger", "Reload PointLedger configuration", "/points", 2);
-        abi_support::perms::register_perm_meta("playerpoints.version", "Xem phiên bản PointLedger", "View PointLedger version", "/points", 1);
-        abi_support::perms::register_perm_meta("playerpoints.export", "Xuất dữ liệu điểm ra tệp", "Export point data to file", "/points", 2);
-        abi_support::perms::register_perm_meta("playerpoints.import", "Nhập dữ liệu điểm từ tệp", "Import point data from file", "/points", 2);
-        abi_support::perms::register_perm_meta("playerpoints.convert", "Chuyển đổi dữ liệu điểm từ plugin/DB khác", "Convert point data from another plugin/DB", "/points", 2);
-        abi_support::perms::register_perm_meta("playerpoints.account", "Quản lý tài khoản điểm trực tiếp", "Manage point accounts directly", "/points", 2);
-        abi_support::perms::register_perm_meta("playerpoints.help", "Xem trợ giúp lệnh điểm", "View points command help", "/points", 1);
+        abi_support::perms::register_perm_meta("pointledger.me", "Xem số điểm hiện có của bản thân", "Check your own point balance", "/points", 1);
+        abi_support::perms::register_perm_meta("pointledger.give", "Cộng điểm cho người chơi", "Give points to a player", "/points", 2);
+        abi_support::perms::register_perm_meta("pointledger.giveall", "Cộng điểm cho tất cả người chơi đang online", "Give points to all online players", "/points", 2);
+        abi_support::perms::register_perm_meta("pointledger.take", "Trừ điểm của người chơi", "Take points from a player", "/points", 2);
+        abi_support::perms::register_perm_meta("pointledger.set", "Đặt chính xác số điểm của người chơi", "Set a players exact point balance", "/points", 2);
+        abi_support::perms::register_perm_meta("pointledger.reset", "Đặt lại số điểm của người chơi về 0", "Reset a players point balance", "/points", 2);
+        abi_support::perms::register_perm_meta("pointledger.look", "Xem số điểm của người chơi khác", "View another players point balance", "/points", 2);
+        abi_support::perms::register_perm_meta("pointledger.pay", "Chuyển điểm cho người chơi khác", "Pay points to another player", "/points", 1);
+        abi_support::perms::register_perm_meta("pointledger.lead", "Xem bảng xếp hạng điểm", "View points leaderboard", "/points", 1);
+        abi_support::perms::register_perm_meta("pointledger.broadcast", "Phát thông báo số điểm của người chơi", "Broadcast a players point balance", "/points", 2);
+        abi_support::perms::register_perm_meta("pointledger.reload", "Tải lại cấu hình PointLedger", "Reload PointLedger configuration", "/points", 2);
+        abi_support::perms::register_perm_meta("pointledger.version", "Xem phiên bản PointLedger", "View PointLedger version", "/points", 1);
+        abi_support::perms::register_perm_meta("pointledger.export", "Xuất dữ liệu điểm ra tệp", "Export point data to file", "/points", 2);
+        abi_support::perms::register_perm_meta("pointledger.import", "Nhập dữ liệu điểm từ tệp", "Import point data from file", "/points", 2);
+        abi_support::perms::register_perm_meta("pointledger.convert", "Chuyển đổi dữ liệu điểm từ plugin/DB khác", "Convert point data from another plugin/DB", "/points", 2);
+        abi_support::perms::register_perm_meta("pointledger.account", "Quản lý tài khoản điểm trực tiếp", "Manage point accounts directly", "/points", 2);
+        abi_support::perms::register_perm_meta("pointledger.help", "Xem trợ giúp lệnh điểm", "View points command help", "/points", 1);
         let rt = self.runtime();
         if let Some(warn) = &rt.load_warning {
             soulshale_plugin::warn!("{PLUGIN_ID}: {warn}");

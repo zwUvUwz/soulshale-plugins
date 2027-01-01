@@ -214,7 +214,7 @@ impl LoadedBundle {
             get_bool(&root, "keep-backpacks-after-death").unwrap_or(false);
         let keep_backpacks_after_death_permission =
             get_str(&root, "keep-backpacks-after-death-permission")
-                .unwrap_or("backpackplus.keep.backpacks")
+                .unwrap_or("backpacks.keep.backpacks")
                 .to_owned();
         let permissions_to_use_backpack =
             get_bool(&root, "permissions-to-use-backpack").unwrap_or(false);
@@ -346,10 +346,10 @@ fn parse_tier(id: i32, v: &Value) -> BackpackTierConfig {
     let skull_hash = get_str(v, "backpack-skull-hash").unwrap_or("").to_owned();
     let permission_craft = get_str(v, "permission-craft")
         .map(str::to_owned)
-        .unwrap_or_else(|| format!("backpackplus.craft.{id}"));
+        .unwrap_or_else(|| format!("backpacks.craft.{id}"));
     let permission_use = get_str(v, "permission-use")
         .map(str::to_owned)
-        .unwrap_or_else(|| format!("backpackplus.use.{id}"));
+        .unwrap_or_else(|| format!("backpacks.use.{id}"));
     let kind = get_str(v, "type")
         .map(BackpackType::parse)
         .unwrap_or(BackpackType::Default);
@@ -459,8 +459,8 @@ fn default_tiers() -> BTreeMap<i32, BackpackTierConfig> {
                 display_name: name.to_owned(),
                 gui_title: String::new(),
                 skull_hash: String::new(),
-                permission_craft: format!("backpackplus.craft.{id}"),
-                permission_use: format!("backpackplus.use.{id}"),
+                permission_craft: format!("backpacks.craft.{id}"),
+                permission_use: format!("backpacks.use.{id}"),
                 kind: BackpackType::Default,
                 can_be_crafted: true,
                 is_skull: false,

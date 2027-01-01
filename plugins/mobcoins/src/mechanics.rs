@@ -480,15 +480,15 @@ pub fn extract_enchant_level(snbt: &str, enchantment_id: &str) -> u32 {
     0
 }
 
-/// Candidate integer permission multipliers checked in descending order (`coins.multiplier.<n>`).
+/// Candidate integer permission multipliers checked in descending order (`mobcoins.multiplier.<n>`).
 pub const MULTIPLIER_LEVELS: &[u32] = &[
     100, 75, 50, 25, 20, 15, 12, 10, 9, 8, 7, 6, 5, 4, 3, 2,
 ];
 
-/// Resolves the highest `coins.multiplier.<n>` permission held by a player (defaults to `1.0`).
+/// Resolves the highest `mobcoins.multiplier.<n>` permission held by a player (defaults to `1.0`).
 pub fn resolve_permission_multiplier(has_perm: impl Fn(&str) -> bool) -> f64 {
     for &lvl in MULTIPLIER_LEVELS {
-        let node = format!("coins.multiplier.{lvl}");
+        let node = format!("mobcoins.multiplier.{lvl}");
         if has_perm(&node) {
             return f64::from(lvl);
         }
@@ -623,12 +623,12 @@ pub fn should_mob_drop_coins(
         return None;
     }
 
-    // Spawner check (overridden by `coins.drop.spawner_mobs`).
+    // Spawner check (overridden by `mobcoins.drop.spawner_mobs`).
     if origin.spawner && !spawner_drop_cfg && !has_spawner_perm {
         return None;
     }
 
-    // Slime/magma-cube split check (overridden by `coins.drop.split_mobs`).
+    // Slime/magma-cube split check (overridden by `mobcoins.drop.split_mobs`).
     if origin.split && prevent_splits_cfg && !has_split_perm {
         return None;
     }

@@ -22,13 +22,13 @@ use crate::chatcolor::placeholders::{
 
 /// Static core permissions registered by `chatcolor`.
 pub const CORE_PERMISSIONS: &[(&str, PermissionDefault)] = &[
-    ("chatcolor.use", PermissionDefault::True),
-    ("chatcolor.gui", PermissionDefault::True),
-    ("chatcolor.color.*", PermissionDefault::Op),
-    ("chatcolor.hex", PermissionDefault::Op),
-    ("chatcolor.modifier.*", PermissionDefault::Op),
-    ("chatcolor.custom.*", PermissionDefault::Op),
-    ("chatcolor.admin", PermissionDefault::Op),
+    ("adminsuite.chatcolor.use", PermissionDefault::True),
+    ("adminsuite.chatcolor.gui", PermissionDefault::True),
+    ("adminsuite.chatcolor.color.*", PermissionDefault::Op),
+    ("adminsuite.chatcolor.hex", PermissionDefault::Op),
+    ("adminsuite.chatcolor.modifier.*", PermissionDefault::Op),
+    ("adminsuite.chatcolor.custom.*", PermissionDefault::Op),
+    ("adminsuite.chatcolor.admin", PermissionDefault::Op),
 ];
 
 /// Registers static and dynamic permission nodes.
@@ -40,31 +40,31 @@ pub fn register_permissions(
         load.permission(node, default)?;
     }
     for &(code, _, _) in STANDARD_COLORS {
-        let _ = load.permission(&format!("chatcolor.color.{code}"), PermissionDefault::True);
+        let _ = load.permission(&format!("adminsuite.chatcolor.color.{code}"), PermissionDefault::True);
     }
     for &(code, _) in STANDARD_MODIFIERS {
-        let _ = load.permission(&format!("chatcolor.modifier.{code}"), PermissionDefault::Op);
+        let _ = load.permission(&format!("adminsuite.chatcolor.modifier.{code}"), PermissionDefault::Op);
     }
     for name in bundle.custom_colors.keys() {
-        let _ = load.permission(&format!("chatcolor.custom.{name}"), PermissionDefault::Op);
+        let _ = load.permission(&format!("adminsuite.chatcolor.custom.{name}"), PermissionDefault::Op);
     }
     for group in bundle.groups.keys() {
-        let _ = load.permission(&format!("chatcolor.group.{group}"), PermissionDefault::Op);
+        let _ = load.permission(&format!("adminsuite.chatcolor.group.{group}"), PermissionDefault::Op);
     }
     Ok(())
 }
 
-/// Registers metadata for all `chatcolor.*` permission nodes with `permcore`.
+/// Registers metadata for all `adminsuite.chatcolor.*` permission nodes with `permcore`.
 pub fn register_perm_meta() {
     use abi_support::perms::register_perm_meta as reg;
-    reg("chatcolor.use", "Sử dụng lệnh đổi màu chat", "Use chat color commands", "/cc", 1);
-    reg("chatcolor.gui", "Mở giao diện chọn màu chat", "Open the chat color GUI", "/cc", 1);
-    reg("chatcolor.color.*", "Dùng mọi màu chat cơ bản", "Use all standard chat colors", "/cc", 2);
-    reg("chatcolor.hex", "Dùng màu chat hex (#RRGGBB)", "Use hex chat colors (#RRGGBB)", "/cc", 2);
-    reg("chatcolor.modifier.*", "Dùng mọi định dạng chữ chat", "Use all chat text modifiers", "/cc", 2);
-    reg("chatcolor.custom.*", "Dùng mọi màu chat tùy chỉnh", "Use all custom chat colors", "/cc", 2);
-    reg("chatcolor.group.*", "Dùng màu chat theo nhóm", "Use group chat color presets", "/cc", 2);
-    reg("chatcolor.admin", "Toàn quyền quản trị ChatColor", "Full ChatColor administrator access", "/cc", 2);
+    reg("adminsuite.chatcolor.use", "Sử dụng lệnh đổi màu chat", "Use chat color commands", "/cc", 1);
+    reg("adminsuite.chatcolor.gui", "Mở giao diện chọn màu chat", "Open the chat color GUI", "/cc", 1);
+    reg("adminsuite.chatcolor.color.*", "Dùng mọi màu chat cơ bản", "Use all standard chat colors", "/cc", 2);
+    reg("adminsuite.chatcolor.hex", "Dùng màu chat hex (#RRGGBB)", "Use hex chat colors (#RRGGBB)", "/cc", 2);
+    reg("adminsuite.chatcolor.modifier.*", "Dùng mọi định dạng chữ chat", "Use all chat text modifiers", "/cc", 2);
+    reg("adminsuite.chatcolor.custom.*", "Dùng mọi màu chat tùy chỉnh", "Use all custom chat colors", "/cc", 2);
+    reg("adminsuite.chatcolor.group.*", "Dùng màu chat theo nhóm", "Use group chat color presets", "/cc", 2);
+    reg("adminsuite.chatcolor.admin", "Toàn quyền quản trị ChatColor", "Full ChatColor administrator access", "/cc", 2);
 }
 
 /// Registers `/cc`, `/chatcolor`, and `/chatcolors`.
@@ -98,7 +98,7 @@ fn has_perm(inv: &Invocation<'_>, node: &str) -> bool {
     match inv.sender() {
         Sender::Player(uuid) => {
             raw::commands::has_permission(uuid, node).unwrap_or(false)
-                || raw::commands::has_permission(uuid, "chatcolor.admin").unwrap_or(false)
+                || raw::commands::has_permission(uuid, "adminsuite.chatcolor.admin").unwrap_or(false)
         }
         _ => true,
     }
@@ -108,12 +108,12 @@ fn handle_bare(state: &Arc<RuntimeState>, inv: &Invocation<'_>) {
     let bundle = state.bundle();
     match inv.sender() {
         Sender::Player(uuid) => {
-            if !has_perm(inv, "chatcolor.use") {
+            if !has_perm(inv, "adminsuite.chatcolor.use") {
                 let msg = bundle.messages.with_prefix(&bundle.messages.no_permissions);
                 let _ = inv.reply(&to_text(&msg));
                 return;
             }
-            if bundle.config.settings.command_opens_gui && has_perm(inv, "chatcolor.gui") {
+            if bundle.config.settings.command_opens_gui && has_perm(inv, "adminsuite.chatcolor.gui") {
                 let main_inv = bundle.gui.config.main_inventory.clone();
                 let st = Arc::clone(state);
                 if let Err(e) = scheduler::run_on(Owner::of_entity(uuid), 0, move |pctx| {
@@ -126,7 +126,7 @@ fn handle_bare(state: &Arc<RuntimeState>, inv: &Invocation<'_>) {
                     let _ = inv.reply(&to_text(&format!("&cFailed to open GUI: {e}")));
                 }
             } else {
-                let _ = inv.reply(&to_text(&format_usage(&bundle, has_perm(inv, "chatcolor.admin"))));
+                let _ = inv.reply(&to_text(&format_usage(&bundle, has_perm(inv, "adminsuite.chatcolor.admin"))));
             }
         }
         _ => {
@@ -138,7 +138,7 @@ fn handle_bare(state: &Arc<RuntimeState>, inv: &Invocation<'_>) {
 fn dispatch(state: &Arc<RuntimeState>, inv: &Invocation<'_>, raw_args: &str) -> String {
     let parts: Vec<&str> = raw_args.split_whitespace().collect();
     let Some(&first) = parts.first() else {
-        return format_usage(&state.bundle(), has_perm(inv, "chatcolor.admin"));
+        return format_usage(&state.bundle(), has_perm(inv, "adminsuite.chatcolor.admin"));
     };
     let sub = first.to_ascii_lowercase();
     let bundle = state.bundle();
@@ -150,7 +150,7 @@ fn dispatch(state: &Arc<RuntimeState>, inv: &Invocation<'_>, raw_args: &str) -> 
         "pause" => cmd_pause(state, inv, &bundle),
         "reload" => cmd_reload(state, inv, &bundle),
         "status" => {
-            if !has_perm(inv, "chatcolor.admin") {
+            if !has_perm(inv, "adminsuite.chatcolor.admin") {
                 return bundle.messages.with_prefix(&bundle.messages.no_permissions);
             }
             format_status(state)
@@ -159,10 +159,10 @@ fn dispatch(state: &Arc<RuntimeState>, inv: &Invocation<'_>, raw_args: &str) -> 
             "ChatColor &fv{} &7(Native Rust Soulshale 1:1 ChatColor2 replacement)",
             env!("CARGO_PKG_VERSION")
         )),
-        "help" | "?" => format_usage(&bundle, has_perm(inv, "chatcolor.admin")),
+        "help" | "?" => format_usage(&bundle, has_perm(inv, "adminsuite.chatcolor.admin")),
         _ => {
             // Two args: `/chatcolor <player> <color>`
-            if parts.len() >= 2 && has_perm(inv, "chatcolor.admin") {
+            if parts.len() >= 2 && has_perm(inv, "adminsuite.chatcolor.admin") {
                 return cmd_set_other(state, inv, &bundle, parts[0], parts[1]);
             }
             // Single arg: `/chatcolor <color|modifier|hex|custom_name>`
@@ -180,7 +180,7 @@ fn cmd_gui(
     let Sender::Player(uuid) = inv.sender() else {
         return "&cOnly players can open the ChatColor GUI.".to_owned();
     };
-    if !has_perm(inv, "chatcolor.gui") {
+    if !has_perm(inv, "adminsuite.chatcolor.gui") {
         return bundle.messages.with_prefix(&bundle.messages.no_permissions);
     }
     let inv_name = args
@@ -256,7 +256,7 @@ fn cmd_clear(
     let Sender::Player(uuid) = inv.sender() else {
         return "&cOnly players can clear their own color.".to_owned();
     };
-    if !has_perm(inv, "chatcolor.use") {
+    if !has_perm(inv, "adminsuite.chatcolor.use") {
         return bundle.messages.with_prefix(&bundle.messages.no_permissions);
     }
     let std_uuid = StdUuid::from_bytes(uuid_to_bytes(uuid));
@@ -287,7 +287,7 @@ fn cmd_reload(
     inv: &Invocation<'_>,
     bundle: &LoadedBundle,
 ) -> String {
-    if !has_perm(inv, "chatcolor.admin") {
+    if !has_perm(inv, "adminsuite.chatcolor.admin") {
         return bundle.messages.with_prefix(&bundle.messages.no_permissions);
     }
     match state.reload() {
@@ -312,7 +312,7 @@ fn cmd_set_self(
     let Sender::Player(uuid) = inv.sender() else {
         return format_usage(bundle, true);
     };
-    if !has_perm(inv, "chatcolor.use") {
+    if !has_perm(inv, "adminsuite.chatcolor.use") {
         return bundle.messages.with_prefix(&bundle.messages.no_permissions);
     }
 

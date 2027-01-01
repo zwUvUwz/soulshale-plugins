@@ -40,7 +40,7 @@ pub struct ClickMobsConfig {
     /// Update check flag (preserved for parity; unused at runtime).
     #[serde(default = "default_true")]
     pub check_update: bool,
-    /// Require `clickmobs.pickup.<mob>` in addition to `clickmobs.pickup`.
+    /// Require `mobpickup.pickup.<mob>` in addition to `mobpickup.pickup`.
     #[serde(default)]
     pub per_mob_permissions: bool,
     /// Allow dispensers to release picked-up mobs.

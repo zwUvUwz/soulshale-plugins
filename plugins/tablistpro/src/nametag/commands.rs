@@ -1,4 +1,4 @@
-//! `/ntd` (`/nametagdisplay`, `/nametag`) command tree and `unt.*` permission registration.
+//! `/ntd` (`/nametagdisplay`, `/nametag`) command tree and `tablistpro.nametags.*` permission registration.
 
 use soulshale_plugin::prelude::*;
 use soulshale_plugin::{Invocation, Sender};
@@ -10,14 +10,14 @@ use crate::{PLUGIN_ID, TabListPro};
 /// Command aliases for `nametagdisplay`.
 pub const COMMAND_ALIASES: &[&str] = &["ntd", "nametagdisplay", "nametag"];
 
-/// Exact `unt.*` permission nodes.
-pub const PERM_RELOAD: &str = "unt.reload";
-pub const PERM_DEBUG: &str = "unt.debug";
-pub const PERM_HIDE: &str = "unt.hide";
-pub const PERM_SHOW: &str = "unt.show";
-pub const PERM_REFRESH: &str = "unt.refresh";
+/// Exact `tablistpro.nametags.*` permission nodes.
+pub const PERM_RELOAD: &str = "tablistpro.nametags.reload";
+pub const PERM_DEBUG: &str = "tablistpro.nametags.debug";
+pub const PERM_HIDE: &str = "tablistpro.nametags.hide";
+pub const PERM_SHOW: &str = "tablistpro.nametags.show";
+pub const PERM_REFRESH: &str = "tablistpro.nametags.refresh";
 
-/// Registers all `unt.*` permissions and profile permission nodes from `settings.yml`.
+/// Registers all `tablistpro.nametags.*` permissions and profile permission nodes from `settings.yml`.
 pub fn register_permissions(
     load: &mut Load<TabListPro, soulshale_plugin::Concurrent>,
     settings: &NameTagSettings,

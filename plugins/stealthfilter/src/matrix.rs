@@ -7,7 +7,7 @@
 //!   while `NTTQUIEEN` CAN still see `+Betu_Sama` (asymmetric!).
 //! - `all_hidden` contains targets hidden from EVERYONE (except bypass admins).
 //! - `blind` contains viewers who CANNOT see ANY other player (except themselves).
-//! - `bypass` (`stealthguard.bypass` / `stealthguard.see`) lets authorized admins see through
+//! - `bypass` (`stealthfilter.bypass` / `stealthfilter.see`) lets authorized admins see through
 //!   all stealth rules unless they toggle bypass off.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -104,7 +104,7 @@ pub struct StealthMatrix {
     uuid_hidden_from: DashMap<UuidKey, DashSet<UuidKey>>,
     uuid_hidden_from_all: DashSet<UuidKey>,
     uuid_blinded: DashSet<UuidKey>,
-    /// Online admins currently exercising bypass vision (`stealthguard.bypass` / `stealthguard.see`).
+    /// Online admins currently exercising bypass vision (`stealthfilter.bypass` / `stealthfilter.see`).
     bypassing: DashSet<UuidKey>,
 
     /// Online player identity maps (`uuid <-> lower_name`) for O(1) resolution.

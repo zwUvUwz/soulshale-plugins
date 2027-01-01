@@ -6,7 +6,7 @@ errors:
   only_player_bypass: "<red>Chỉ người chơi mới có thể bật/tắt chế độ bypass."
   only_player_gui: "<red>Chỉ người chơi trong game mới có thể mở GUI."
   missing_player: "<red>Thiếu tên người chơi."
-  need_user_all: "<red>Bạn cần quyền <white>stealthguard.user.all</white> để ẩn khỏi tất cả mọi người."
+  need_user_all: "<red>Bạn cần quyền <white>stealthfilter.user.all</white> để ẩn khỏi tất cả mọi người."
   cooldown: "<red>Vui lòng chờ {secs}s trước khi ẩn lại."
   combat_tagged: "<red>Bạn đang trong giao tranh! Chờ {secs}s."
   max_self_hides: "<red>Đã đạt giới hạn ẩn đồng thời ({max})."

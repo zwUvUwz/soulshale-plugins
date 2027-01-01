@@ -1,4 +1,4 @@
-//! Commands and `rhleafdecay.*` permissions for `fastleaf`.
+//! Commands and `fastleaf.*` permissions for `fastleaf`.
 
 use soulshale_plugin::abi::Uuid;
 use soulshale_plugin::prelude::*;
@@ -7,18 +7,18 @@ use soulshale_plugin::{Invocation, Sender};
 use crate::FastLeaf;
 
 /// Admin permission (`default: op`).
-pub const PERM_ADMIN: &str = "rhleafdecay.admin";
+pub const PERM_ADMIN: &str = "fastleaf.admin";
 /// Reload permission (`default: op`).
-pub const PERM_RELOAD: &str = "rhleafdecay.reload";
+pub const PERM_RELOAD: &str = "fastleaf.reload";
 
-/// Registers all `rhleafdecay.*` permission nodes.
+/// Registers all `fastleaf.*` permission nodes.
 pub fn register_permissions(load: &mut Load<FastLeaf, soulshale_plugin::Concurrent>) -> Result<()> {
     load.permission(PERM_ADMIN, PermissionDefault::Op)?;
     load.permission(PERM_RELOAD, PermissionDefault::Op)?;
     Ok(())
 }
 
-/// Registers metadata for all `rhleafdecay.*` permission nodes with `permcore`.
+/// Registers metadata for all `fastleaf.*` permission nodes with `permcore`.
 pub fn register_perm_meta() {
     use abi_support::perms::register_perm_meta as reg;
     reg(PERM_ADMIN, "Toàn quyền quản trị FastLeaf", "Full FastLeaf administrator access", "/fl", 2);

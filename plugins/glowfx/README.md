@@ -25,7 +25,7 @@ Native Rust multi-color player glow effects engine with zero packetevents depend
 - Native Soulshale 1.3 glow engine using `scoreboard::Team` colors + `EntityMut::set_glowing` supporting all 16 Minecraft team colors, `rainbow`, `flashing`, and optional `flashing_rainbow`.
 - Disabled-world enforcement on join, world change, and command/GUI activation.
 - Interactive 45-slot Glow Selector Chest GUI built with `abi_support::menu::OpenMenuTracker`.
-- Full `/glow` (`/fancyglow`, `/fg`, `/eglow`) command suite & `fancyglow.*` permission matrix, including shorthand `/glow <color>` compatibility with DeluxeMenus `GLOWSHOP` menus.
+- Full `/glow` (`/fancyglow`, `/fg`, `/eglow`) command suite & `glowfx.*` permission matrix, including shorthand `/glow <color>` compatibility with DeluxeMenus `GLOWSHOP` menus.
 - `%fancyglow_*%` placeholder expansion registered via `soulshale_plugin::services`.
 - Exported `glowfx.v1` C-ABI service via `abi_support::service::provide`.
 
@@ -38,16 +38,16 @@ Native Rust multi-color player glow effects engine with zero packetevents depend
 
 | Node |
 | :--- |
-| `fancyglow.admin` |
-| `fancyglow.all_colors` |
-| `fancyglow.disable` |
-| `fancyglow.disable.everyone` |
-| `fancyglow.disable.others` |
-| `fancyglow.flashing` |
-| `fancyglow.gui` |
-| `fancyglow.rainbow` |
-| `fancyglow.reload` |
-| `fancyglow.set` |
+| `glowfx.admin` |
+| `glowfx.all_colors` |
+| `glowfx.disable` |
+| `glowfx.disable.everyone` |
+| `glowfx.disable.others` |
+| `glowfx.flashing` |
+| `glowfx.gui` |
+| `glowfx.rainbow` |
+| `glowfx.reload` |
+| `glowfx.set` |
 
 ## Configuration & Data Files
 

@@ -46,19 +46,19 @@ Native Rust tablist, scoreboard, bossbar, team sorting, and multi-line text-disp
 | `tablistpro.cpu` |
 | `tablistpro.debug` |
 | `tablistpro.dump` |
+| `tablistpro.nametags.debug` |
+| `tablistpro.nametags.hide` |
+| `tablistpro.nametags.refresh` |
+| `tablistpro.nametags.reload` |
+| `tablistpro.nametags.show` |
+| `tablistpro.nametags.shownametags` |
+| `tablistpro.nametags.showownnametag` |
 | `tablistpro.parse` |
 | `tablistpro.reload` |
 | `tablistpro.scoreboard.show` |
 | `tablistpro.scoreboard.toggle` |
 | `tablistpro.scoreboard.toggle.other` |
 | `tablistpro.staff` |
-| `unt.debug` |
-| `unt.hide` |
-| `unt.refresh` |
-| `unt.reload` |
-| `unt.show` |
-| `unt.shownametags` |
-| `unt.showownnametag` |
 
 ## Configuration & Data Files
 

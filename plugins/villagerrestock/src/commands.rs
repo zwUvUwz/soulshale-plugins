@@ -17,7 +17,7 @@ pub const CORE_PERMISSIONS: &[(&str, PermissionDefault)] = &[
 /// Primary command label and alias.
 pub const ROOT_COMMANDS: &[&str] = &["vr", "villagerrestock"];
 
-/// Registers `instantrestock.admin` and `instantrestock.reload`.
+/// Registers `villagerrestock.admin` and `villagerrestock.reload`.
 pub fn register_permissions(load: &mut Load<VillagerRestock, Concurrent>) -> Result<()> {
     for &(node, default) in CORE_PERMISSIONS {
         load.permission(node, default)?;

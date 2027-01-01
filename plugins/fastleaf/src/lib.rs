@@ -10,7 +10,7 @@
 //! - Executes in tick-budgeted `Owner::World` tasks keeping TPS at 20.0.
 //! - Spawns vanilla sapling/propagule, stick, and apple drops plus optional particles/sounds.
 //! - Exposes `/rhleafdecay` and `/fastleaf` (`reload`, `status`, `version`) with
-//!   `rhleafdecay.admin` and `rhleafdecay.reload`.
+//!   `fastleaf.admin` and `fastleaf.reload`.
 
 pub mod commands;
 pub mod config;

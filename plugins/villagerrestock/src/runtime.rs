@@ -24,9 +24,9 @@ use crate::restock::{
 };
 
 /// Admin permission node for `/instantrestock`.
-pub const PERM_ADMIN: &str = "instantrestock.admin";
+pub const PERM_ADMIN: &str = "villagerrestock.admin";
 /// Reload permission node for `/instantrestock reload`.
-pub const PERM_RELOAD: &str = "instantrestock.reload";
+pub const PERM_RELOAD: &str = "villagerrestock.reload";
 
 /// Shared concurrent state for `villagerrestock`.
 #[derive(Debug)]

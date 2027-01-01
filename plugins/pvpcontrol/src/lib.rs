@@ -92,15 +92,15 @@ impl ConcurrentPlugin for PvPControl {
     }
 
     fn enable(&self, _ctx: &Ctx<'_>) -> Result<()> {
-        abi_support::perms::register_perm_meta("pvpmanager.user", "Quyền người dùng PvPControl cơ bản", "Basic PvPControl user permission", "/pvpc", 1);
-        abi_support::perms::register_perm_meta("pvpmanager.pvpstatus.change", "Tự bật/tắt trạng thái PvP của bản thân", "Toggle your own PvP status", "/pvp", 1);
-        abi_support::perms::register_perm_meta("pvpmanager.nocombatlog", "Không bị phạt khi thoát game lúc đang giao tranh", "Bypass combat logout penalty", "/pvpc", 2);
-        abi_support::perms::register_perm_meta("pvpmanager.exempt.*", "Miễn trừ toàn bộ giới hạn PvPControl", "Exempt from all PvPControl restrictions", "/pvpc", 2);
-        abi_support::perms::register_perm_meta("pvpmanager.exempt.cooldown", "Miễn thời gian chờ đổi trạng thái PvP", "Exempt from PvP toggle cooldown", "/pvpc", 2);
-        abi_support::perms::register_perm_meta("pvpmanager.exempt.tag", "Không bị gắn thẻ giao tranh (combat tag)", "Exempt from combat tagging", "/pvpc", 2);
-        abi_support::perms::register_perm_meta("pvpmanager.exempt.blockcmd", "Không bị chặn lệnh khi đang giao tranh", "Exempt from blocked commands in combat", "/pvpc", 2);
-        abi_support::perms::register_perm_meta("pvpmanager.admin", "Quyền quản trị PvPControl", "Administer PvPControl", "/pvpc", 2);
-        abi_support::perms::register_perm_meta("pvpmanager.reload", "Tải lại cấu hình PvPControl", "Reload PvPControl configuration", "/pvpc", 2);
+        abi_support::perms::register_perm_meta("pvpcontrol.user", "Quyền người dùng PvPControl cơ bản", "Basic PvPControl user permission", "/pvpc", 1);
+        abi_support::perms::register_perm_meta("pvpcontrol.pvpstatus.change", "Tự bật/tắt trạng thái PvP của bản thân", "Toggle your own PvP status", "/pvp", 1);
+        abi_support::perms::register_perm_meta("pvpcontrol.nocombatlog", "Không bị phạt khi thoát game lúc đang giao tranh", "Bypass combat logout penalty", "/pvpc", 2);
+        abi_support::perms::register_perm_meta("pvpcontrol.exempt.*", "Miễn trừ toàn bộ giới hạn PvPControl", "Exempt from all PvPControl restrictions", "/pvpc", 2);
+        abi_support::perms::register_perm_meta("pvpcontrol.exempt.cooldown", "Miễn thời gian chờ đổi trạng thái PvP", "Exempt from PvP toggle cooldown", "/pvpc", 2);
+        abi_support::perms::register_perm_meta("pvpcontrol.exempt.tag", "Không bị gắn thẻ giao tranh (combat tag)", "Exempt from combat tagging", "/pvpc", 2);
+        abi_support::perms::register_perm_meta("pvpcontrol.exempt.blockcmd", "Không bị chặn lệnh khi đang giao tranh", "Exempt from blocked commands in combat", "/pvpc", 2);
+        abi_support::perms::register_perm_meta("pvpcontrol.admin", "Quyền quản trị PvPControl", "Administer PvPControl", "/pvpc", 2);
+        abi_support::perms::register_perm_meta("pvpcontrol.reload", "Tải lại cấu hình PvPControl", "Reload PvPControl configuration", "/pvpc", 2);
         for warn in self.engine.warnings() {
             soulshale_plugin::warn!("{PLUGIN_ID}: {warn}");
         }

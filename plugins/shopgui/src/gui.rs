@@ -682,7 +682,7 @@ pub fn execute_transaction(
     };
     if let Some(ref perm) = item.permission
         && !raw::commands::has_permission(viewer, perm).unwrap_or(false)
-        && !raw::commands::has_permission(viewer, "economyshopgui.admin").unwrap_or(false)
+        && !raw::commands::has_permission(viewer, "shopgui.admin").unwrap_or(false)
     {
         return "&cYou do not have permission for this item.".to_owned();
     }
@@ -1046,7 +1046,7 @@ fn process_sell_gui_close(
         // Enforce item-level permission just like execute_transaction.
         if let Some(ref perm) = shop_item.permission
             && !raw::commands::has_permission(viewer, perm).unwrap_or(false)
-            && !raw::commands::has_permission(viewer, "economyshopgui.admin").unwrap_or(false)
+            && !raw::commands::has_permission(viewer, "shopgui.admin").unwrap_or(false)
         {
             to_return.push(stack);
             continue;

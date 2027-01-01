@@ -33,10 +33,10 @@ Native Rust `.nbs` music player with interactive chest GUI, playlists, and favor
 
 | Node |
 | :--- |
-| `music.admin` |
-| `music.command` |
-| `music.others` |
-| `music.reload` |
+| `jukeboxui.admin` |
+| `jukeboxui.command` |
+| `jukeboxui.others` |
+| `jukeboxui.reload` |
 
 ## Configuration & Data Files
 

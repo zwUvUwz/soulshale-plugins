@@ -26,7 +26,7 @@ Native Rust server list MOTD (MiniMessage), player count formatting, and favicon
 - `<online_players>`, `<max_players>`, and optional `soulshale.services` placeholder resolution
 - Zero-allocation hot path on Soulshale's `SERVER_LIST_PING` event for static MOTDs & favicons
 - Full player count customization (`max-players`, `just-x-more`, `fake-players`, `allow-exceeding-maximum`, `disable-player-list-hover`, `hide-player-count`)
-- `/mp` (`/motdping`, `/motd`) `[reload|about|help]` gated by `minimotd.admin`
+- `/mp` (`/motdping`, `/motd`) `[reload|about|help]` gated by `motdping.admin`
 
 ## Commands
 
@@ -36,7 +36,7 @@ Native Rust server list MOTD (MiniMessage), player count formatting, and favicon
 
 | Node |
 | :--- |
-| `minimotd.admin` |
+| `motdping.admin` |
 
 ## Configuration & Data Files
 

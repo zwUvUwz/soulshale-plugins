@@ -27,16 +27,16 @@ pub fn register_commands(load: &mut Load<MobCoins, Concurrent>) -> Result<()> {
 
 fn build_coins_tree(root: &str) -> Command<MobCoins, Concurrent> {
     Command::literal(root)
-        .requires("coins.command")
+        .requires("mobcoins.command")
         .executes(cmd_coins_help)
         .then(
             Command::literal("reload")
-                .requires("coins.command.reload")
+                .requires("mobcoins.command.reload")
                 .executes(cmd_reload),
         )
         .then(
             Command::literal("settings")
-                .requires("coins.command.settings")
+                .requires("mobcoins.command.settings")
                 .executes(|this, _ctx, inv| cmd_settings(this, inv, 1))
                 .then(
                     Command::argument("page", ArgType::Integer { min: Some(1), max: None })
@@ -48,17 +48,17 @@ fn build_coins_tree(root: &str) -> Command<MobCoins, Concurrent> {
         )
         .then(
             Command::literal("version")
-                .requires("coins.command.version")
+                .requires("mobcoins.command.version")
                 .executes(cmd_version),
         )
         .then(
             Command::literal("toggle")
-                .requires("coins.command.toggle")
+                .requires("mobcoins.command.toggle")
                 .executes(cmd_toggle),
         )
         .then(
             Command::literal("language")
-                .requires("coins.command.language")
+                .requires("mobcoins.command.language")
                 .then(
                     Command::argument("lang", ArgType::Word)
                         .suggests(|this: &MobCoins, _ctx, _req| {
@@ -69,7 +69,7 @@ fn build_coins_tree(root: &str) -> Command<MobCoins, Concurrent> {
         )
         .then(
             Command::literal("remove")
-                .requires("coins.command.remove")
+                .requires("mobcoins.command.remove")
                 .executes(|this, ctx, inv| cmd_remove(this, ctx, inv, None))
                 .then(
                     Command::argument("radius", ArgType::Double { min: Some(1.0), max: Some(512.0) })
@@ -80,7 +80,7 @@ fn build_coins_tree(root: &str) -> Command<MobCoins, Concurrent> {
         )
         .then(
             Command::literal("drop")
-                .requires("coins.command.drop")
+                .requires("mobcoins.command.drop")
                 .then(
                     Command::argument("target", ArgType::Word)
                         .executes(|this, ctx, inv| cmd_drop(this, ctx, inv, 1, 2.0, None))
@@ -114,7 +114,7 @@ fn build_coins_tree(root: &str) -> Command<MobCoins, Concurrent> {
 
 fn build_withdraw_tree() -> Command<MobCoins, Concurrent> {
     Command::literal("withdraw")
-        .requires("coins.withdraw")
+        .requires("mobcoins.withdraw")
         .executes(|this: &MobCoins, _ctx, inv| {
             let locale = this.locale();
             inv.reply(&locale.text("command.withdraw.usage", &[]))?;

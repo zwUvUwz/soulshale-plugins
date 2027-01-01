@@ -215,7 +215,7 @@ impl RpgEngine {
         let config_dir = resolve_config_dir(&data_dir);
         let cfg = load_from_dir(&config_dir);
         let flatfile_dir = config_dir.join("flatfile");
-        let users_path = flatfile_dir.join("mcmmo.users");
+        let users_path = flatfile_dir.join("rpgskills.users");
         let parties_path = flatfile_dir.join("parties.yml");
 
         let mut load_failed = false;
@@ -331,7 +331,7 @@ impl RpgEngine {
         self.parties.read().len()
     }
 
-    /// Persists `mcmmo.users` and `parties.yml` to `flatfile/`.
+    /// Persists `rpgskills.users` and `parties.yml` to `flatfile/`.
     pub fn save_all(&self) -> Result<(), String> {
         if self.load_failed.load(std::sync::atomic::Ordering::Acquire) {
             return Err("refusing to overwrite flatfile after initial load failure".to_owned());
@@ -339,7 +339,7 @@ impl RpgEngine {
         let _io = self.save_lock.lock();
         let snap_gen = *self.dirty_gen.lock();
         let flatfile_dir = self.config_dir.join("flatfile");
-        let users_path = flatfile_dir.join("mcmmo.users");
+        let users_path = flatfile_dir.join("rpgskills.users");
         let parties_path = flatfile_dir.join("parties.yml");
 
         let comments = self.user_comments.read().clone();

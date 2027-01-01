@@ -81,13 +81,13 @@ impl ConcurrentPlugin for ShopGui {
     }
 
     fn enable(&self, _ctx: &Ctx<'_>) -> Result<()> {
-        abi_support::perms::register_perm_meta("economyshopgui.shop", "Mở giao diện cửa hàng chính", "Open the main shop GUI", "/shop", 1);
-        abi_support::perms::register_perm_meta("economyshopgui.shop.*", "Truy cập mọi danh mục trong cửa hàng", "Access all shop categories", "/shop", 1);
-        abi_support::perms::register_perm_meta("economyshopgui.sellall", "Bán toàn bộ vật phẩm trong túi đồ", "Sell all items in inventory", "/sellall", 1);
-        abi_support::perms::register_perm_meta("economyshopgui.sellallhand", "Bán tất cả vật phẩm cùng loại trên tay", "Sell all matching items in hand", "/sellall", 1);
-        abi_support::perms::register_perm_meta("economyshopgui.sellgui", "Mở giao diện bán đồ nhanh (Sell GUI)", "Open quick sell GUI", "/sellgui", 1);
-        abi_support::perms::register_perm_meta("economyshopgui.reload", "Tải lại cấu hình cửa hàng ShopGUI", "Reload ShopGUI configuration", "/shop", 2);
-        abi_support::perms::register_perm_meta("economyshopgui.admin", "Quyền quản trị ShopGUI", "Administer ShopGUI plugin", "/shop", 2);
+        abi_support::perms::register_perm_meta("shopgui.shop", "Mở giao diện cửa hàng chính", "Open the main shop GUI", "/shop", 1);
+        abi_support::perms::register_perm_meta("shopgui.shop.*", "Truy cập mọi danh mục trong cửa hàng", "Access all shop categories", "/shop", 1);
+        abi_support::perms::register_perm_meta("shopgui.sellall", "Bán toàn bộ vật phẩm trong túi đồ", "Sell all items in inventory", "/sellall", 1);
+        abi_support::perms::register_perm_meta("shopgui.sellallhand", "Bán tất cả vật phẩm cùng loại trên tay", "Sell all matching items in hand", "/sellall", 1);
+        abi_support::perms::register_perm_meta("shopgui.sellgui", "Mở giao diện bán đồ nhanh (Sell GUI)", "Open quick sell GUI", "/sellgui", 1);
+        abi_support::perms::register_perm_meta("shopgui.reload", "Tải lại cấu hình cửa hàng ShopGUI", "Reload ShopGUI configuration", "/shop", 2);
+        abi_support::perms::register_perm_meta("shopgui.admin", "Quyền quản trị ShopGUI", "Administer ShopGUI plugin", "/shop", 2);
         let b = self.state.bundle();
         for w in &b.warnings {
             soulshale_plugin::warn!("{PLUGIN_ID}: {w}");

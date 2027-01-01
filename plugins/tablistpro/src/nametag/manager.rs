@@ -41,8 +41,8 @@ const SYNTHETIC_ENTITY_ID_BASE: i32 = 1_900_000_000;
 const SYNTHETIC_ENTITY_ID_WRAP: i32 = 2_050_000_000;
 
 /// Permission nodes matching `UnlimitedNameTags 2.0.1`.
-pub const PERM_SHOW_NAMETAGS: &str = "unt.shownametags";
-pub const PERM_SHOW_OWN_NAMETAG: &str = "unt.showownnametag";
+pub const PERM_SHOW_NAMETAGS: &str = "tablistpro.nametags.shownametags";
+pub const PERM_SHOW_OWN_NAMETAG: &str = "tablistpro.nametags.showownnametag";
 
 /// Snapshot of metadata sent to a viewer for a single `minecraft:text_display` entity.
 #[derive(Clone, Debug, PartialEq)]

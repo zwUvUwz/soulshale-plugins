@@ -295,8 +295,8 @@ fn open_music_gui_for(
                 noteblock::is_available(),
             )
         };
-    let is_admin_item = raw::commands::has_permission(viewer, "music.adminItem").unwrap_or(false)
-        || raw::commands::has_permission(viewer, "music.admin").unwrap_or(false);
+    let is_admin_item = raw::commands::has_permission(viewer, "jukeboxui.adminItem").unwrap_or(false)
+        || raw::commands::has_permission(viewer, "jukeboxui.admin").unwrap_or(false);
 
     let all_songs = state.songs();
     let filtered: Vec<&SongEntry> = if favorites_only {

@@ -295,7 +295,7 @@ impl GlowColor {
     /// Permission node granting this specific color (`fancyglow.<color>`).
     #[must_use]
     pub fn permission_node(self) -> String {
-        format!("fancyglow.{}", self.canonical_name())
+        format!("glowfx.{}", self.canonical_name())
     }
 
     /// Parses a color name (case-insensitive) including FancyGlow and DeluxeMenus aliases

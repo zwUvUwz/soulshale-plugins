@@ -657,8 +657,8 @@ pub fn apply_to_chat(state: &Arc<RuntimeState>, e: &mut event::PlayerTextEvent<'
     if effective.is_empty() {
         return;
     }
-    let sanitized = if perms.has_permission("chatcolor.admin")
-        || perms.has_permission("chatcolor.color.*")
+    let sanitized = if perms.has_permission("adminsuite.chatcolor.admin")
+        || perms.has_permission("adminsuite.chatcolor.color.*")
     {
         msg.to_owned()
     } else {

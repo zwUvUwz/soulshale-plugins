@@ -13,13 +13,13 @@ use crate::songs;
 use crate::text::to_text;
 
 /// Permission node to use `/music` and open the GUI.
-pub const PERM_COMMAND: &str = "music.command";
+pub const PERM_COMMAND: &str = "jukeboxui.command";
 /// Permission node for admin actions.
-pub const PERM_ADMIN: &str = "music.admin";
+pub const PERM_ADMIN: &str = "jukeboxui.admin";
 /// Permission node for `/music reload`.
-pub const PERM_RELOAD: &str = "music.reload";
+pub const PERM_RELOAD: &str = "jukeboxui.reload";
 /// Permission node to control other players' music.
-pub const PERM_OTHERS: &str = "music.others";
+pub const PERM_OTHERS: &str = "jukeboxui.others";
 
 /// Core permission nodes registered by `jukeboxui`.
 pub const CORE_PERMISSIONS: &[(&str, PermissionDefault)] = &[
@@ -27,16 +27,16 @@ pub const CORE_PERMISSIONS: &[(&str, PermissionDefault)] = &[
     (PERM_ADMIN, PermissionDefault::Op),
     (PERM_RELOAD, PermissionDefault::Op),
     (PERM_OTHERS, PermissionDefault::Op),
-    ("music.random", PermissionDefault::True),
-    ("music.radio", PermissionDefault::True),
-    ("music.favorites", PermissionDefault::True),
-    ("music.particles", PermissionDefault::True),
-    ("music.play-on-join", PermissionDefault::True),
-    ("music.shuffle", PermissionDefault::True),
-    ("music.loop", PermissionDefault::True),
-    ("music.save-datas", PermissionDefault::True),
-    ("music.command.admin", PermissionDefault::Op),
-    ("music.adminItem", PermissionDefault::Op),
+    ("jukeboxui.random", PermissionDefault::True),
+    ("jukeboxui.radio", PermissionDefault::True),
+    ("jukeboxui.favorites", PermissionDefault::True),
+    ("jukeboxui.particles", PermissionDefault::True),
+    ("jukeboxui.play-on-join", PermissionDefault::True),
+    ("jukeboxui.shuffle", PermissionDefault::True),
+    ("jukeboxui.loop", PermissionDefault::True),
+    ("jukeboxui.save-datas", PermissionDefault::True),
+    ("jukeboxui.command.admin", PermissionDefault::Op),
+    ("jukeboxui.adminItem", PermissionDefault::Op),
 ];
 
 /// Root command label and aliases (matches JukeBox `plugin.yml`).
@@ -50,7 +50,7 @@ pub fn register_permissions(load: &mut Load<JukeBoxUi, Concurrent>) -> Result<()
     Ok(())
 }
 
-/// Registers metadata for all `music.*` permission nodes with `permcore`.
+/// Registers metadata for all `jukeboxui.*` permission nodes with `permcore`.
 pub fn register_perm_meta() {
     use abi_support::perms::register_perm_meta as reg;
     reg(PERM_COMMAND, "Mở giao diện và phát nhạc JukeboxUI", "Open the JukeboxUI music menu", "/jui", 1);

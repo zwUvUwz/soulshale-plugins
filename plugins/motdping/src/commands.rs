@@ -1,13 +1,13 @@
-//! `/mp` (`/motdping`, `/motd`) `[reload|about|help]` command tree and permission registration (`minimotd.admin`).
+//! `/mp` (`/motdping`, `/motd`) `[reload|about|help]` command tree and permission registration (`motdping.admin`).
 
 use soulshale_plugin::prelude::*;
 
 use crate::{MotdPing, PLUGIN_ID};
 
 /// Admin permission node matching MiniMOTD 2.2.4.
-pub const PERM_ADMIN: &str = "minimotd.admin";
+pub const PERM_ADMIN: &str = "motdping.admin";
 
-/// Registers the `minimotd.admin` permission node.
+/// Registers the `motdping.admin` permission node.
 pub fn register_permissions(load: &mut Load<MotdPing, soulshale_plugin::Concurrent>) -> Result<()> {
     load.permission(PERM_ADMIN, PermissionDefault::Op)?;
     Ok(())

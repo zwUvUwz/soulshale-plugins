@@ -335,13 +335,13 @@ pub(crate) fn register_permission_meta() {
         ("tablistpro.bossbar.toggle", "Bật/tắt thanh bossbar cá nhân", "Toggle own bossbar", "/tlp bossbar", 1),
         ("tablistpro.bossbar.toggle.other", "Bật/tắt thanh bossbar cho người khác", "Toggle another player's bossbar", "/tlp bossbar", 2),
         ("tablistpro.staff", "Đánh dấu là nhân viên (staff) trong tablist", "Mark player as staff in tablist", "/tlp", 2),
-        ("unt.shownametags", "Hiển thị nametag trên đầu người chơi khác", "See nametags above other players", "/ntd", 1),
-        ("unt.showownnametag", "Hiển thị nametag trên đầu chính mình", "See your own nametag", "/ntd", 2),
-        ("unt.reload", "Tải lại cấu hình nametag", "Reload nametag configuration", "/ntd reload", 2),
-        ("unt.debug", "Xem thông tin gỡ lỗi nametag", "View nametag debug information", "/ntd debug", 2),
-        ("unt.hide", "Ẩn nametag của người chơi", "Hide player nametags", "/ntd hide", 2),
-        ("unt.show", "Hiện lại nametag của người chơi", "Show player nametags", "/ntd show", 2),
-        ("unt.refresh", "Làm mới toàn bộ nametag đang hiển thị", "Refresh all active nametags", "/ntd refresh", 2),
+        ("tablistpro.nametags.shownametags", "Hiển thị nametag trên đầu người chơi khác", "See nametags above other players", "/ntd", 1),
+        ("tablistpro.nametags.showownnametag", "Hiển thị nametag trên đầu chính mình", "See your own nametag", "/ntd", 2),
+        ("tablistpro.nametags.reload", "Tải lại cấu hình nametag", "Reload nametag configuration", "/ntd reload", 2),
+        ("tablistpro.nametags.debug", "Xem thông tin gỡ lỗi nametag", "View nametag debug information", "/ntd debug", 2),
+        ("tablistpro.nametags.hide", "Ẩn nametag của người chơi", "Hide player nametags", "/ntd hide", 2),
+        ("tablistpro.nametags.show", "Hiện lại nametag của người chơi", "Show player nametags", "/ntd show", 2),
+        ("tablistpro.nametags.refresh", "Làm mới toàn bộ nametag đang hiển thị", "Refresh all active nametags", "/ntd refresh", 2),
     ];
     for &(node, desc_vi, desc_en, command, default_val) in META {
         abi_support::perms::register_perm_meta(node, desc_vi, desc_en, command, default_val);

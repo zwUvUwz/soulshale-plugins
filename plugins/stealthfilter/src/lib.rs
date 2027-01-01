@@ -638,19 +638,19 @@ soulshale_plugin::export_plugin!(concurrent StealthFilter);
 /// Submits permission metadata to `permcore.meta.v1` when available.
 pub(crate) fn register_permission_meta() {
     const META: &[(&str, &str, &str, &str, u32)] = &[
-        ("stealthguard.user", "Quyền người chơi cơ bản dùng StealthFilter", "Basic player access to StealthFilter", "/hide", 1),
-        ("stealthguard.user.all", "Ẩn/hiện toàn bộ người chơi (tùy chọn nâng cao)", "Hide/show all players (advanced)", "/hide", 0),
-        ("stealthguard.admin", "Quản trị toàn bộ StealthFilter", "Administer StealthFilter", "/sf", 2),
-        ("stealthguard.bypass", "Bỏ qua hiệu ứng ẩn/mù của StealthFilter", "Bypass StealthFilter hide/blind effects", "/sf", 2),
-        ("stealthguard.see", "Nhìn thấy người chơi đang bị ẩn", "See hidden players", "/sf", 2),
-        ("stealthguard.command.hide", "Sử dụng lệnh ẩn người chơi", "Use the hide command", "/hide", 2),
-        ("stealthguard.command.blind", "Sử dụng lệnh làm mù người chơi", "Use the blind command", "/blind", 2),
-        ("stealthguard.command.show", "Sử dụng lệnh hiện lại người chơi", "Use the show command", "/show", 2),
-        ("stealthguard.command.unblind", "Sử dụng lệnh bỏ mù người chơi", "Use the unblind command", "/unblind", 2),
-        ("stealthguard.command.hidelist", "Xem danh sách đang ẩn", "View hidden players list", "/hidelist", 2),
-        ("stealthguard.command.hidemenu", "Mở menu quản lý ẩn người chơi", "Open hide management menu", "/hidemenu", 2),
-        ("stealthguard.command.trapsafety", "Bật/tắt chế độ an toàn bẫy", "Toggle trap safety mode", "/trapsafety", 2),
-        ("stealthguard.command.reload", "Tải lại cấu hình StealthFilter", "Reload StealthFilter configuration", "/sf reload", 2),
+        ("stealthfilter.user", "Quyền người chơi cơ bản dùng StealthFilter", "Basic player access to StealthFilter", "/hide", 1),
+        ("stealthfilter.user.all", "Ẩn/hiện toàn bộ người chơi (tùy chọn nâng cao)", "Hide/show all players (advanced)", "/hide", 0),
+        ("stealthfilter.admin", "Quản trị toàn bộ StealthFilter", "Administer StealthFilter", "/sf", 2),
+        ("stealthfilter.bypass", "Bỏ qua hiệu ứng ẩn/mù của StealthFilter", "Bypass StealthFilter hide/blind effects", "/sf", 2),
+        ("stealthfilter.see", "Nhìn thấy người chơi đang bị ẩn", "See hidden players", "/sf", 2),
+        ("stealthfilter.command.hide", "Sử dụng lệnh ẩn người chơi", "Use the hide command", "/hide", 2),
+        ("stealthfilter.command.blind", "Sử dụng lệnh làm mù người chơi", "Use the blind command", "/blind", 2),
+        ("stealthfilter.command.show", "Sử dụng lệnh hiện lại người chơi", "Use the show command", "/show", 2),
+        ("stealthfilter.command.unblind", "Sử dụng lệnh bỏ mù người chơi", "Use the unblind command", "/unblind", 2),
+        ("stealthfilter.command.hidelist", "Xem danh sách đang ẩn", "View hidden players list", "/hidelist", 2),
+        ("stealthfilter.command.hidemenu", "Mở menu quản lý ẩn người chơi", "Open hide management menu", "/hidemenu", 2),
+        ("stealthfilter.command.trapsafety", "Bật/tắt chế độ an toàn bẫy", "Toggle trap safety mode", "/trapsafety", 2),
+        ("stealthfilter.command.reload", "Tải lại cấu hình StealthFilter", "Reload StealthFilter configuration", "/sf reload", 2),
     ];
     for &(node, desc_vi, desc_en, command, default_val) in META {
         abi_support::perms::register_perm_meta(node, desc_vi, desc_en, command, default_val);
@@ -665,7 +665,7 @@ mod tests {
     fn plugin_id_and_service_constants_match() {
         assert_eq!(PLUGIN_ID, "stealthfilter");
         assert_eq!(service::SERVICE_STEALTHFILTER_V1, "stealthfilter.v1");
-        assert_eq!(commands::PERM_BYPASS, "stealthguard.bypass");
-        assert_eq!(commands::PERM_SEE, "stealthguard.see");
+        assert_eq!(commands::PERM_BYPASS, "stealthfilter.bypass");
+        assert_eq!(commands::PERM_SEE, "stealthfilter.see");
     }
 }

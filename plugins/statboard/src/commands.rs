@@ -1,8 +1,8 @@
 //! Command registration for `statboard`:
 //! - `/stb`, `/statboard`, `/stats` `[player] [detail|gui|top|reload|status]`
 //! - `/statboardhelp`
-//! - Permissions: `playerstats.view.self` (default: true), `playerstats.view.other` (default: op),
-//!   `playerstats.admin` (default: op).
+//! - Permissions: `statboard.view.self` (default: true), `statboard.view.other` (default: op),
+//!   `statboard.admin` (default: op).
 
 use std::sync::Arc;
 
@@ -38,14 +38,14 @@ const TOP_METRICS: &[&str] = &[
     "joins",
 ];
 
-/// Registers `statboard.*` (and legacy `playerstats.*` compat) permissions.
+/// Registers `statboard.*` (and legacy `statboard.*` compat) permissions.
 pub fn register_permissions(load: &mut Load<StatBoard, Concurrent>) -> Result<()> {
     load.permission(PERM_VIEW_SELF, PermissionDefault::True)?;
     load.permission(PERM_VIEW_OTHER, PermissionDefault::Op)?;
     load.permission(PERM_ADMIN, PermissionDefault::Op)?;
-    load.permission("playerstats.view.self", PermissionDefault::True)?;
-    load.permission("playerstats.view.other", PermissionDefault::Op)?;
-    load.permission("playerstats.admin", PermissionDefault::Op)?;
+    load.permission("statboard.view.self", PermissionDefault::True)?;
+    load.permission("statboard.view.other", PermissionDefault::Op)?;
+    load.permission("statboard.admin", PermissionDefault::Op)?;
     Ok(())
 }
 
@@ -90,9 +90,9 @@ fn has_perm(inv: &Invocation<'_>, node: &str) -> bool {
             let p = Player::new(u);
             let legacy = node
                 .strip_prefix("statboard.")
-                .map(|rest| format!("playerstats.{rest}"));
+                .map(|rest| format!("statboard.{rest}"));
             p.has_permission(PERM_ADMIN).unwrap_or(false)
-                || p.has_permission("playerstats.admin").unwrap_or(false)
+                || p.has_permission("statboard.admin").unwrap_or(false)
                 || p.has_permission(node).unwrap_or(false)
                 || legacy
                     .as_deref()

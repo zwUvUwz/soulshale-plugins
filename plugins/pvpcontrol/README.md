@@ -37,21 +37,21 @@ Native Rust PvP toggle, combat tagging, anti-combat-log, and PvP management engi
 
 | Node |
 | :--- |
-| `pvpmanager.admin` |
-| `pvpmanager.command.announce` |
-| `pvpmanager.command.pvpglobal` |
-| `pvpmanager.command.pvpgrant` |
-| `pvpmanager.command.pvpungrant` |
-| `pvpmanager.command.soup` |
-| `pvpmanager.command.untag` |
-| `pvpmanager.exempt.*` |
-| `pvpmanager.exempt.blockcmd` |
-| `pvpmanager.exempt.cooldown` |
-| `pvpmanager.exempt.tag` |
-| `pvpmanager.nocombatlog` |
-| `pvpmanager.pvpstatus.change` |
-| `pvpmanager.reload` |
-| `pvpmanager.user` |
+| `pvpcontrol.admin` |
+| `pvpcontrol.command.announce` |
+| `pvpcontrol.command.pvpglobal` |
+| `pvpcontrol.command.pvpgrant` |
+| `pvpcontrol.command.pvpungrant` |
+| `pvpcontrol.command.soup` |
+| `pvpcontrol.command.untag` |
+| `pvpcontrol.exempt.*` |
+| `pvpcontrol.exempt.blockcmd` |
+| `pvpcontrol.exempt.cooldown` |
+| `pvpcontrol.exempt.tag` |
+| `pvpcontrol.nocombatlog` |
+| `pvpcontrol.pvpstatus.change` |
+| `pvpcontrol.reload` |
+| `pvpcontrol.user` |
 
 ## Configuration & Data Files
 

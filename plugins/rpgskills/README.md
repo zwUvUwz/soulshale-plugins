@@ -34,10 +34,10 @@ Native Rust RPG skills, XP, active abilities, treasures, and party engine (`rpgs
 
 | Node |
 | :--- |
-| `mcmmo.ability.*` |
-| `mcmmo.admin` |
-| `mcmmo.commands.*` |
-| `mcmmo.skills.*` |
+| `rpgskills.ability.*` |
+| `rpgskills.admin` |
+| `rpgskills.commands.*` |
+| `rpgskills.skills.*` |
 
 ## Configuration & Data Files
 

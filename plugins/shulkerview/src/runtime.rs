@@ -31,15 +31,15 @@ pub const SHULKER_UUID_PDC_KEY: &str = "axshulkers:uuid";
 pub const SHULKER_MENU_TYPE: &str = "minecraft:generic_9x3";
 
 /// Permission node to open shulker boxes.
-pub const PERM_USE: &str = "axshulkers.use";
+pub const PERM_USE: &str = "shulkerview.use";
 /// Permission node to modify contents inside opened shulker boxes.
-pub const PERM_MODIFY: &str = "axshulkers.modify";
+pub const PERM_MODIFY: &str = "shulkerview.modify";
 /// Permission node to bypass blacklisted worlds.
-pub const PERM_BYPASS_WORLDS: &str = "axshulkers.bypass.worlds";
+pub const PERM_BYPASS_WORLDS: &str = "shulkerview.bypass.worlds";
 /// Permission node for admin subcommands.
-pub const PERM_ADMIN: &str = "axshulkers.admin";
+pub const PERM_ADMIN: &str = "shulkerview.admin";
 /// Permission node to reload configuration.
-pub const PERM_RELOAD: &str = "axshulkers.reload";
+pub const PERM_RELOAD: &str = "shulkerview.reload";
 
 /// Per-player open shulker session stored in [`OpenMenuTracker`].
 #[derive(Clone, Debug)]

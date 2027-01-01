@@ -34,12 +34,11 @@ Native Rust addon pack for `wildrtp` providing portals, effects, and teleport hi
 
 | Node |
 | :--- |
-| `wildrtp.addon.portals` |
-| `wildrtp.addons.*` |
-| `wildrtp.addons.admin` |
-| `wildrtp.addons.flashback` |
-| `wildrtp.addons.magicstick` |
-| `wildrtp.addons.portals` |
+| `wildrtp-addons.*` |
+| `wildrtp-addons.admin` |
+| `wildrtp-addons.flashback` |
+| `wildrtp-addons.magicstick` |
+| `wildrtp-addons.portals` |
 
 ## Configuration & Data Files
 

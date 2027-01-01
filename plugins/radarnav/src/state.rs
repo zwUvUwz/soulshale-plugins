@@ -26,9 +26,9 @@ use crate::permissions::{ResolvedPermissions, resolve_permissions};
 use crate::stealth;
 
 /// Permission node to use `/radar` and open GUIs.
-pub const PERM_USE: &str = "radar.use";
+pub const PERM_USE: &str = "radarnav.use";
 /// Permission node for admin panel and admin commands.
-pub const PERM_ADMIN: &str = "radar.admin";
+pub const PERM_ADMIN: &str = "radarnav.admin";
 
 /// Active custom waypoint or shared-location target.
 #[derive(Clone, Debug, PartialEq)]

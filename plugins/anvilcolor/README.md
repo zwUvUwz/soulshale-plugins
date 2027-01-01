@@ -22,7 +22,7 @@ Native Rust anvil item renaming with legacy color codes, hex gradients, and form
 
 - Direct `config.yml` compatibility with sibling `../AnvilColors/config.yml` (all 5 keys: `require-permissions`, `italics`, `level-cost`, `cost-per-color`, `debug`).
 - Legacy `&` color & formatting codes, hex `&#RRGGBB` / `<#RRGGBB>` / `&x&R&R&G&G&B&B`, and MiniMessage tags & `<gradient:...>...</gradient>`.
-- Permission enforcement matching `anvilcolors.color.*`, `anvilcolors.color.<code>`, `anvilcolors.color.hex` / `anvilcolors.hex`, `anvilcolors.format.*`, `anvilcolors.format.<code>`, and `anvilcolors.admin`.
+- Permission enforcement matching `anvilcolor.color.*`, `anvilcolor.color.<code>`, `anvilcolor.color.hex` / `anvilcolor.hex`, `anvilcolor.format.*`, `anvilcolor.format.<code>`, and `anvilcolor.admin`.
 - `AnvilPrepare` event hook that applies formatted `minecraft:custom_name` and optional `level-cost` (flat or per-code).
 - Commands: `/anvilcolors` and alias `/anvilcolor` (`reload`, `status`, `version`).
 
@@ -34,12 +34,12 @@ Native Rust anvil item renaming with legacy color codes, hex gradients, and form
 
 | Node |
 | :--- |
-| `anvilcolors.admin` |
-| `anvilcolors.color.*` |
-| `anvilcolors.color.hex` |
-| `anvilcolors.format.*` |
-| `anvilcolors.hex` |
-| `anvilcolors.reload` |
+| `anvilcolor.admin` |
+| `anvilcolor.color.*` |
+| `anvilcolor.color.hex` |
+| `anvilcolor.format.*` |
+| `anvilcolor.hex` |
+| `anvilcolor.reload` |
 
 ## Configuration & Data Files
 

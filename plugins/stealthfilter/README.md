@@ -35,19 +35,19 @@ Native Rust asymmetric player stealth and packet filtering engine (`stealthfilte
 
 | Node |
 | :--- |
-| `stealthguard.admin` |
-| `stealthguard.bypass` |
-| `stealthguard.command.blind` |
-| `stealthguard.command.hide` |
-| `stealthguard.command.hidelist` |
-| `stealthguard.command.hidemenu` |
-| `stealthguard.command.reload` |
-| `stealthguard.command.show` |
-| `stealthguard.command.trapsafety` |
-| `stealthguard.command.unblind` |
-| `stealthguard.see` |
-| `stealthguard.user` |
-| `stealthguard.user.all` |
+| `stealthfilter.admin` |
+| `stealthfilter.bypass` |
+| `stealthfilter.command.blind` |
+| `stealthfilter.command.hide` |
+| `stealthfilter.command.hidelist` |
+| `stealthfilter.command.hidemenu` |
+| `stealthfilter.command.reload` |
+| `stealthfilter.command.show` |
+| `stealthfilter.command.trapsafety` |
+| `stealthfilter.command.unblind` |
+| `stealthfilter.see` |
+| `stealthfilter.user` |
+| `stealthfilter.user.all` |
 
 ## Configuration & Data Files
 

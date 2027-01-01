@@ -24,7 +24,7 @@ pub const CORE_PERMISSIONS: &[(&str, PermissionDefault)] = &[
 /// Primary command label and aliases.
 pub const ROOT_COMMANDS: &[&str] = &["sv", "shulkerview", "shulker", "shulkers"];
 
-/// Registers all `axshulkers.*` permission nodes.
+/// Registers all `shulkerview.*` permission nodes.
 pub fn register_permissions(load: &mut Load<ShulkerView, Concurrent>) -> Result<()> {
     for &(node, default) in CORE_PERMISSIONS {
         load.permission(node, default)?;

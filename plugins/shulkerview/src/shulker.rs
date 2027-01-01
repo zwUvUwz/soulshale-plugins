@@ -256,7 +256,7 @@ pub struct ShulkerLock {
     pub source_slot: ShulkerSourceSlot,
     /// Item ID of the locked shulker box (e.g. `minecraft:purple_shulker_box`).
     pub shulker_item_id: String,
-    /// Whether the player has permission to modify contents (`axshulkers.modify`).
+    /// Whether the player has permission to modify contents (`shulkerview.modify`).
     pub can_modify: bool,
     /// Whether the player was in creative mode when opened.
     pub creative_mode: bool,
@@ -304,7 +304,7 @@ pub enum ItemInsertVerdict {
     BlockedNestedShulker,
     /// Blocked because the item matches a rule in `config.yml -> blacklisted-items`.
     BlockedBlacklisted,
-    /// Blocked because the viewer lacks `axshulkers.modify`.
+    /// Blocked because the viewer lacks `shulkerview.modify`.
     BlockedReadOnly,
 }
 

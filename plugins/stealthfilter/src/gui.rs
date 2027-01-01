@@ -4,8 +4,8 @@
 //! implementation inspired by StealthGuard's `StealthMenuGUI` & `StealthMenuHolder`:
 //! - `MainMenu` (admin): player roster, toggle visibility engine, active pairs, rules overview,
 //!   clear all (two-step confirmation), offline filter, pagination.
-//! - `PersonalMenu` (member `stealthguard.user`): click any player to toggle self-hide,
-//!   self-hide from all (if `stealthguard.user.all`), show to all.
+//! - `PersonalMenu` (member `stealthfilter.user`): click any player to toggle self-hide,
+//!   self-hide from all (if `stealthfilter.user.all`), show to all.
 //! - `PlayerMatrix`: asymmetric per-subject visibility matrix (toggle pair, Hide All, Blind, Mutual).
 //! - `ActivePairs`: lists all active `(target -> viewer)` pairs; click to unhide.
 //! - `RulesOverview` & `RulesSubGrid`: inspect by Target or Observer perspective.
@@ -49,7 +49,7 @@ impl Perspective {
 pub enum GuiView {
     /// Admin main menu listing players + global controls.
     MainMenu,
-    /// Member personal self-stealth menu (`stealthguard.user`).
+    /// Member personal self-stealth menu (`stealthfilter.user`).
     PersonalMenu,
     /// Per-subject matrix: click observers to hide/show `subject` from them.
     PlayerMatrix {
@@ -94,7 +94,7 @@ pub struct GuiSession {
     pub mutual_mode: bool,
     /// Whether the viewer has admin privileges.
     pub is_admin: bool,
-    /// Whether the viewer has `stealthguard.user.all`.
+    /// Whether the viewer has `stealthfilter.user.all`.
     pub can_hide_all: bool,
     /// Viewer's display name.
     pub viewer_name: String,

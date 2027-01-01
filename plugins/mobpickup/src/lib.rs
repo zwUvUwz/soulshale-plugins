@@ -10,7 +10,7 @@
 //!   custom name, custom name visibility, health, age/baby, silent, tamed).
 //! - Right-click block release respecting `services::may(Action::Place, ...)`.
 //! - Commands: `/clickmobs` (`reload`, `status`, `version`).
-//! - Permissions: `clickmobs.pickup`, `clickmobs.place`, `clickmobs.admin`, `clickmobs.reload`.
+//! - Permissions: `mobpickup.pickup`, `mobpickup.place`, `mobpickup.admin`, `mobpickup.reload`.
 
 pub mod config;
 pub mod pdc;
@@ -36,15 +36,15 @@ use crate::rules::{
 /// Plugin identifier matching `plugin.toml`.
 pub const PLUGIN_ID: &str = "mobpickup";
 /// Permission to pick up mobs (`default: true`).
-pub const PERM_PICKUP: &str = "clickmobs.pickup";
+pub const PERM_PICKUP: &str = "mobpickup.pickup";
 /// Permission to place picked-up mobs (`default: true`).
-pub const PERM_PLACE: &str = "clickmobs.place";
+pub const PERM_PLACE: &str = "mobpickup.place";
 /// Admin permission (`default: op`).
-pub const PERM_ADMIN: &str = "clickmobs.admin";
+pub const PERM_ADMIN: &str = "mobpickup.admin";
 /// Legacy ClickMobs config/reload permission (`default: op`, matching `ClickMobs/plugin.yml`).
-pub const PERM_CONFIG: &str = "clickmobs.config";
+pub const PERM_CONFIG: &str = "mobpickup.config";
 /// Reload permission (`default: op`).
-pub const PERM_RELOAD: &str = "clickmobs.reload";
+pub const PERM_RELOAD: &str = "mobpickup.reload";
 
 const INTERACT_USE_ON_BLOCK: u32 = 0;
 
@@ -141,11 +141,11 @@ impl ConcurrentPlugin for MobPickup {
     }
 
     fn enable(&self, _ctx: &Ctx<'_>) -> Result<()> {
-        abi_support::perms::register_perm_meta("clickmobs.pickup", "Nhặt mob bằng tay vào túi đồ", "Pick up mobs into inventory", "/mpick", 1);
-        abi_support::perms::register_perm_meta("clickmobs.place", "Thả mob đã nhặt xuống thế giới", "Place picked-up mobs into the world", "/mpick", 1);
-        abi_support::perms::register_perm_meta("clickmobs.admin", "Quyền quản trị plugin MobPickup", "Administer MobPickup plugin", "/mpick", 2);
-        abi_support::perms::register_perm_meta("clickmobs.config", "Cấu hình và tải lại ClickMobs", "Configure and reload ClickMobs", "/clickmobs", 2);
-        abi_support::perms::register_perm_meta("clickmobs.reload", "Tải lại cấu hình MobPickup", "Reload MobPickup configuration", "/mpick", 2);
+        abi_support::perms::register_perm_meta("mobpickup.pickup", "Nhặt mob bằng tay vào túi đồ", "Pick up mobs into inventory", "/mpick", 1);
+        abi_support::perms::register_perm_meta("mobpickup.place", "Thả mob đã nhặt xuống thế giới", "Place picked-up mobs into the world", "/mpick", 1);
+        abi_support::perms::register_perm_meta("mobpickup.admin", "Quyền quản trị plugin MobPickup", "Administer MobPickup plugin", "/mpick", 2);
+        abi_support::perms::register_perm_meta("mobpickup.config", "Cấu hình và tải lại ClickMobs", "Configure and reload ClickMobs", "/clickmobs", 2);
+        abi_support::perms::register_perm_meta("mobpickup.reload", "Tải lại cấu hình MobPickup", "Reload MobPickup configuration", "/mpick", 2);
         let snap = self.state.snapshot();
         for warn in &snap.warnings {
             soulshale_plugin::warn!("{PLUGIN_ID}: {warn}");

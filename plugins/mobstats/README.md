@@ -23,7 +23,7 @@ Native Rust configurable mob attribute multiplier engine (health, damage, speed,
 - Direct read compatibility with sibling `../custom-mob-attributes/{config.yml,lang.yml}`.
 - `ENTITY_SPAWN` attribute modifier application honoring `adultsAlsoAffectBabies`, `all_mobs`, `all_baby_mobs`, per-mob adult/baby overrides, and optional world/biome/reason filters.
 - Commands: `/cma` and `/custommobattributes` (`reload`, `status`, `list`, `info <mob>`, `version`).
-- Permissions: `custommobattributes.admin`, `custommobattributes.reload`.
+- Permissions: `mobstats.admin`, `mobstats.reload`.
 
 ## Commands
 
@@ -33,8 +33,8 @@ Native Rust configurable mob attribute multiplier engine (health, damage, speed,
 
 | Node |
 | :--- |
-| `custommobattributes.admin` |
-| `custommobattributes.reload` |
+| `mobstats.admin` |
+| `mobstats.reload` |
 
 ## Configuration & Data Files
 

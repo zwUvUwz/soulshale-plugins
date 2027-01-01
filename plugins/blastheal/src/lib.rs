@@ -7,7 +7,7 @@
 //! - Schedules bottom-up (ascending Y) block regeneration via `Owner::World` tasks with optional
 //!   restore sound and particle effects.
 //! - Flushes all pending blocks cleanly on plugin disable so no blast holes remain.
-//! - Exposes `/creeperguard <reload|status|version>` and `creeperguard.admin` / `creeperguard.reload`.
+//! - Exposes `/creeperguard <reload|status|version>` and `blastheal.admin` / `blastheal.reload`.
 
 pub mod commands;
 pub mod config;

@@ -16,11 +16,11 @@ pub mod text;
 /// Submits permission metadata to `permcore.meta.v1` when available.
 pub(crate) fn register_permission_meta() {
     const META: &[(&str, &str, &str, &str, u32)] = &[
-        ("axshulkers.use", "Mở và xem nội dung hộp shulker từ túi đồ", "Open and view shulker boxes from inventory", "/sv", 1),
-        ("axshulkers.modify", "Chỉnh sửa vật phẩm bên trong hộp shulker", "Modify items inside shulker boxes", "/sv", 1),
-        ("axshulkers.bypass.worlds", "Bỏ qua giới hạn thế giới khi mở hộp shulker", "Bypass world restrictions for shulker boxes", "/sv", 2),
-        ("axshulkers.admin", "Quản trị toàn bộ ShulkerView", "Administer ShulkerView", "/sv", 2),
-        ("axshulkers.reload", "Tải lại cấu hình ShulkerView", "Reload ShulkerView configuration", "/sv reload", 2),
+        ("shulkerview.use", "Mở và xem nội dung hộp shulker từ túi đồ", "Open and view shulker boxes from inventory", "/sv", 1),
+        ("shulkerview.modify", "Chỉnh sửa vật phẩm bên trong hộp shulker", "Modify items inside shulker boxes", "/sv", 1),
+        ("shulkerview.bypass.worlds", "Bỏ qua giới hạn thế giới khi mở hộp shulker", "Bypass world restrictions for shulker boxes", "/sv", 2),
+        ("shulkerview.admin", "Quản trị toàn bộ ShulkerView", "Administer ShulkerView", "/sv", 2),
+        ("shulkerview.reload", "Tải lại cấu hình ShulkerView", "Reload ShulkerView configuration", "/sv reload", 2),
     ];
     for &(node, desc_vi, desc_en, command, default_val) in META {
         abi_support::perms::register_perm_meta(node, desc_vi, desc_en, command, default_val);

@@ -1,5 +1,5 @@
 //! `/gfx` (`/glowfx`, `/glow`) command tree, subcommands, tab completion, and
-//! `fancyglow.*` permission matrix.
+//! `glowfx.*` permission matrix.
 
 use std::sync::Arc;
 
@@ -13,31 +13,31 @@ use crate::engine::{SetGlowOutcome, player_world_name};
 use crate::gui;
 
 /// Permission to open the Glow Selector GUI (`default: true`).
-pub const PERM_GUI: &str = "fancyglow.gui";
+pub const PERM_GUI: &str = "glowfx.gui";
 /// Permission granting all 16 static glow colors (`default: op`).
-pub const PERM_ALL_COLORS: &str = "fancyglow.all_colors";
+pub const PERM_ALL_COLORS: &str = "glowfx.all_colors";
 /// Permission for Rainbow animated glow (`default: op`).
-pub const PERM_RAINBOW: &str = "fancyglow.rainbow";
+pub const PERM_RAINBOW: &str = "glowfx.rainbow";
 /// Permission for Flashing animated glow (`default: op`).
-pub const PERM_FLASHING: &str = "fancyglow.flashing";
+pub const PERM_FLASHING: &str = "glowfx.flashing";
 /// Full admin wildcard permission (`default: op`).
-pub const PERM_ADMIN: &str = "fancyglow.admin";
+pub const PERM_ADMIN: &str = "glowfx.admin";
 /// Permission to set another player's glow via `/glow set` (`default: op`).
-pub const PERM_SET: &str = "fancyglow.set";
+pub const PERM_SET: &str = "glowfx.set";
 /// Permission to reload `config.yml` via `/glow reload` (`default: op`).
-pub const PERM_RELOAD: &str = "fancyglow.reload";
+pub const PERM_RELOAD: &str = "glowfx.reload";
 /// Permission to disable own glow (`default: true`).
-pub const PERM_DISABLE_SELF: &str = "fancyglow.disable";
+pub const PERM_DISABLE_SELF: &str = "glowfx.disable";
 /// Permission to disable another player's glow (`default: op`).
-pub const PERM_DISABLE_OTHERS: &str = "fancyglow.disable.others";
+pub const PERM_DISABLE_OTHERS: &str = "glowfx.disable.others";
 /// Permission to disable everyone's glow (`default: op`).
-pub const PERM_DISABLE_EVERYONE: &str = "fancyglow.disable.everyone";
+pub const PERM_DISABLE_EVERYONE: &str = "glowfx.disable.everyone";
 
 /// Pure permission check for a static glow color.
 #[must_use]
 pub fn has_color_perm(has_perm: impl Fn(&str) -> bool, color: GlowColor) -> bool {
     has_perm(PERM_ADMIN)
-        || has_perm("fancyglow.*")
+        || has_perm("glowfx.*")
         || has_perm(PERM_ALL_COLORS)
         || has_perm(&color.permission_node())
 }
@@ -45,38 +45,38 @@ pub fn has_color_perm(has_perm: impl Fn(&str) -> bool, color: GlowColor) -> bool
 /// Pure permission check for Rainbow mode.
 #[must_use]
 pub fn has_rainbow_perm(has_perm: impl Fn(&str) -> bool) -> bool {
-    has_perm(PERM_ADMIN) || has_perm("fancyglow.*") || has_perm(PERM_RAINBOW)
+    has_perm(PERM_ADMIN) || has_perm("glowfx.*") || has_perm(PERM_RAINBOW)
 }
 
 /// Pure permission check for Flashing mode.
 #[must_use]
 pub fn has_flashing_perm(has_perm: impl Fn(&str) -> bool) -> bool {
-    has_perm(PERM_ADMIN) || has_perm("fancyglow.*") || has_perm(PERM_FLASHING)
+    has_perm(PERM_ADMIN) || has_perm("glowfx.*") || has_perm(PERM_FLASHING)
 }
 
 /// Pure permission check for opening the GUI.
 #[must_use]
 pub fn has_gui_perm(has_perm: impl Fn(&str) -> bool) -> bool {
-    has_perm(PERM_ADMIN) || has_perm("fancyglow.*") || has_perm(PERM_GUI)
+    has_perm(PERM_ADMIN) || has_perm("glowfx.*") || has_perm(PERM_GUI)
 }
 
 /// Pure permission check for `/glow set`.
 #[must_use]
 pub fn has_set_perm(has_perm: impl Fn(&str) -> bool) -> bool {
-    has_perm(PERM_ADMIN) || has_perm("fancyglow.*") || has_perm(PERM_SET)
+    has_perm(PERM_ADMIN) || has_perm("glowfx.*") || has_perm(PERM_SET)
 }
 
 /// Pure permission check for `/glow reload`.
 #[must_use]
 pub fn has_reload_perm(has_perm: impl Fn(&str) -> bool) -> bool {
-    has_perm(PERM_ADMIN) || has_perm("fancyglow.*") || has_perm(PERM_RELOAD)
+    has_perm(PERM_ADMIN) || has_perm("glowfx.*") || has_perm(PERM_RELOAD)
 }
 
 /// Pure permission check for disabling another player's glow.
 #[must_use]
 pub fn has_disable_others_perm(has_perm: impl Fn(&str) -> bool) -> bool {
     has_perm(PERM_ADMIN)
-        || has_perm("fancyglow.*")
+        || has_perm("glowfx.*")
         || has_perm(PERM_SET)
         || has_perm(PERM_DISABLE_OTHERS)
 }
@@ -84,7 +84,7 @@ pub fn has_disable_others_perm(has_perm: impl Fn(&str) -> bool) -> bool {
 /// Pure permission check for disabling everyone's glow.
 #[must_use]
 pub fn has_disable_everyone_perm(has_perm: impl Fn(&str) -> bool) -> bool {
-    has_perm(PERM_ADMIN) || has_perm("fancyglow.*") || has_perm(PERM_DISABLE_EVERYONE)
+    has_perm(PERM_ADMIN) || has_perm("glowfx.*") || has_perm(PERM_DISABLE_EVERYONE)
 }
 
 /// Pure permission check for any [`GlowMode`].
@@ -99,7 +99,7 @@ pub fn has_mode_perm(has_perm: impl Fn(&str) -> bool, mode: GlowMode) -> bool {
     }
 }
 
-/// Registers every `fancyglow.*` permission node.
+/// Registers every `glowfx.*` permission node.
 pub fn register_permissions(load: &mut Load<GlowFx, soulshale_plugin::Concurrent>) -> Result<()> {
     load.permission(PERM_GUI, PermissionDefault::True)?;
     load.permission(PERM_ALL_COLORS, PermissionDefault::Op)?;
@@ -117,7 +117,7 @@ pub fn register_permissions(load: &mut Load<GlowFx, soulshale_plugin::Concurrent
     Ok(())
 }
 
-/// Registers metadata for all `fancyglow.*` permission nodes with `permcore`.
+/// Registers metadata for all `glowfx.*` permission nodes with `permcore`.
 pub fn register_perm_meta() {
     use abi_support::perms::register_perm_meta as reg;
     reg(PERM_GUI, "Mở giao diện chọn màu phát sáng", "Open the glow color GUI", "/gfx", 1);

@@ -71,10 +71,10 @@ impl ConcurrentPlugin for RpgSkills {
     }
 
     fn enable(&self, _ctx: &Ctx<'_>) -> Result<()> {
-        abi_support::perms::register_perm_meta("mcmmo.skills.*", "Rèn luyện và lên cấp toàn bộ kỹ năng RPG", "Train and level all RPG skills", "/rpg", 1);
-        abi_support::perms::register_perm_meta("mcmmo.commands.*", "Sử dụng tất cả lệnh kỹ năng RPG cơ bản", "Use all basic RPG skill commands", "/rpg", 1);
-        abi_support::perms::register_perm_meta("mcmmo.ability.*", "Kích hoạt toàn bộ kỹ năng chủ động", "Activate all active skill abilities", "/mcability", 1);
-        abi_support::perms::register_perm_meta("mcmmo.admin", "Quyền quản trị RpgSkills (addxp/mmoedit)", "Administer RpgSkills plugin", "/rpg", 2);
+        abi_support::perms::register_perm_meta("rpgskills.skills.*", "Rèn luyện và lên cấp toàn bộ kỹ năng RPG", "Train and level all RPG skills", "/rpg", 1);
+        abi_support::perms::register_perm_meta("rpgskills.commands.*", "Sử dụng tất cả lệnh kỹ năng RPG cơ bản", "Use all basic RPG skill commands", "/rpg", 1);
+        abi_support::perms::register_perm_meta("rpgskills.ability.*", "Kích hoạt toàn bộ kỹ năng chủ động", "Activate all active skill abilities", "/mcability", 1);
+        abi_support::perms::register_perm_meta("rpgskills.admin", "Quyền quản trị RpgSkills (addxp/mmoedit)", "Administer RpgSkills plugin", "/rpg", 2);
         let cfg = self.engine.config();
         for w in &cfg.warnings {
             soulshale_plugin::warn!("{PLUGIN_ID}: {w}");
@@ -478,7 +478,7 @@ mod tests {
     #[test]
     fn real_lab_mcmmo_configs_and_users_readonly() {
         let lab_dir = Path::new(r"d:\MC\MC_Soulshale_Test\run\plugins\mcMMO");
-        if !lab_dir.join("flatfile").join("mcmmo.users").is_file() {
+        if !lab_dir.join("flatfile").join("rpgskills.users").is_file() {
             return;
         }
 
@@ -498,7 +498,7 @@ mod tests {
         assert!(!cfg.fishing_treasures.is_empty());
         assert!(!cfg.skill_ranks.is_empty());
 
-        let users_path = lab_dir.join("flatfile").join("mcmmo.users");
+        let users_path = lab_dir.join("flatfile").join("rpgskills.users");
         let loaded = load_users_file(&users_path).expect("load mcmmo.users");
         assert!(!loaded.profiles.is_empty(), "expected at least 1 profile in mcmmo.users");
         let fdx = loaded

@@ -34,8 +34,8 @@ Native Rust 360° compass BossBar/ActionBar radar for ore and player tracking wi
 
 | Node |
 | :--- |
-| `radar.admin` |
-| `radar.use` |
+| `radarnav.admin` |
+| `radarnav.use` |
 
 ## Configuration & Data Files
 

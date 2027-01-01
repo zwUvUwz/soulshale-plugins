@@ -20,7 +20,7 @@ permissions:
   enabled: true
   groups:
     vip:
-      permission: "radar.group.vip"
+      permission: "radarnav.group.vip"
       max-energy-multiplier: 1.5
       recharge-rate-multiplier: 1.5
       scan-radius-bonus: 16
@@ -33,7 +33,7 @@ permissions:
         - "HAPPY_VILLAGER"
         - "SOUL_FIRE_FLAME"
     mvp:
-      permission: "radar.group.mvp"
+      permission: "radarnav.group.mvp"
       max-energy-multiplier: 2.0
       recharge-rate-multiplier: 2.0
       scan-radius-bonus: 32
@@ -48,7 +48,7 @@ permissions:
         - "PORTAL"
         - "DRAGON_BREATH"
     pro:
-      permission: "radar.group.pro"
+      permission: "radarnav.group.pro"
       max-energy-multiplier: 3.0
       recharge-rate-multiplier: 3.0
       scan-radius-bonus: 64

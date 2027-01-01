@@ -8,7 +8,7 @@
 //!   supporting all 16 Minecraft team colors, `rainbow`, `flashing`, and optional `flashing_rainbow`.
 //! - Disabled-world enforcement on join, world change, and command/GUI activation.
 //! - Interactive 45-slot Glow Selector Chest GUI built with `abi_support::menu::OpenMenuTracker`.
-//! - Full `/glow` (`/fancyglow`, `/fg`, `/eglow`) command suite & `fancyglow.*` permission matrix,
+//! - Full `/glow` (`/fancyglow`, `/fg`, `/eglow`) command suite & `glowfx.*` permission matrix,
 //!   including shorthand `/glow <color>` compatibility with DeluxeMenus `GLOWSHOP` menus.
 //! - `%fancyglow_*%` placeholder expansion registered via `soulshale_plugin::services`.
 //! - Exported `glowfx.v1` C-ABI service via `abi_support::service::provide`.
@@ -285,7 +285,7 @@ mod tests {
             assert_eq!(GlowColor::parse(c.canonical_name()), Some(c));
             assert_eq!(GlowColor::from_team_color(c.team_color()), c);
             assert_eq!(c.hex_string().len(), 7);
-            assert!(c.permission_node().starts_with("fancyglow."));
+            assert!(c.permission_node().starts_with("glowfx."));
         }
         assert!(!is_glowfx_team_name("t_000_tabteam"));
 
@@ -490,10 +490,10 @@ mod tests {
     #[test]
     fn permission_matrix_matches_fancyglow() {
         assert!(has_color_perm(|p| p == PERM_ADMIN, GlowColor::Red));
-        assert!(has_color_perm(|p| p == "fancyglow.*", GlowColor::Gold));
+        assert!(has_color_perm(|p| p == "glowfx.*", GlowColor::Gold));
         assert!(has_color_perm(|p| p == PERM_ALL_COLORS, GlowColor::Aqua));
-        assert!(has_color_perm(|p| p == "fancyglow.dark_red", GlowColor::DarkRed));
-        assert!(!has_color_perm(|p| p == "fancyglow.dark_red", GlowColor::Red));
+        assert!(has_color_perm(|p| p == "glowfx.dark_red", GlowColor::DarkRed));
+        assert!(!has_color_perm(|p| p == "glowfx.dark_red", GlowColor::Red));
 
         assert!(has_rainbow_perm(|p| p == PERM_RAINBOW));
         assert!(!has_rainbow_perm(|p| p == PERM_ALL_COLORS));
@@ -506,7 +506,7 @@ mod tests {
         assert!(has_reload_perm(|p| p == PERM_RELOAD));
 
         assert!(has_mode_perm(
-            |p| p == PERM_FLASHING || p == "fancyglow.blue",
+            |p| p == PERM_FLASHING || p == "glowfx.blue",
             GlowMode::Flashing(GlowColor::Blue)
         ));
         assert!(!has_mode_perm(

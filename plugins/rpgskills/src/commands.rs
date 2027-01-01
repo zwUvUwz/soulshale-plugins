@@ -21,18 +21,18 @@ use crate::engine::{PartyError, XpGainOutcome, now_ms};
 use crate::skills::SkillType;
 
 /// Permission: admin commands (`/mcmmo reload`, `/addxp`, `/addlevels`, `/mmoedit`).
-pub const PERM_ADMIN: &str = "mcmmo.admin";
+pub const PERM_ADMIN: &str = "rpgskills.admin";
 /// Permission: wildcard skill access.
-pub const PERM_SKILLS_ALL: &str = "mcmmo.skills.*";
+pub const PERM_SKILLS_ALL: &str = "rpgskills.skills.*";
 /// Permission: wildcard command access.
-pub const PERM_COMMANDS_ALL: &str = "mcmmo.commands.*";
+pub const PERM_COMMANDS_ALL: &str = "rpgskills.commands.*";
 /// Permission: wildcard ability access.
-pub const PERM_ABILITY_ALL: &str = "mcmmo.ability.*";
+pub const PERM_ABILITY_ALL: &str = "rpgskills.ability.*";
 
 type Cmd = Command<RpgSkills, soulshale_plugin::Concurrent>;
 type CmdHandler = fn(&RpgSkills, &Ctx<'_>, &Invocation<'_>) -> Result<i32>;
 
-/// Registers all `mcmmo.*` permission nodes.
+/// Registers all `rpgskills.*` permission nodes.
 pub fn register_permissions(
     load: &mut Load<RpgSkills, soulshale_plugin::Concurrent>,
 ) -> Result<()> {

@@ -442,30 +442,30 @@ pub fn open_vault_main_with(
     viewer: Uuid,
 ) -> Result<()> {
     let (title, pay_item, loan_item, settings_item, reload_item, update_item) = (
-        msgs.text("vault.menu.title", &[]),
+        msgs.text("vaultcore.menu.title", &[]),
         named_item(
             "minecraft:emerald",
-            msgs.text("vault.menu.item.pay", &[]),
+            msgs.text("vaultcore.menu.item.pay", &[]),
             vec![Text::legacy("&7Open the pay menu.")],
         )?,
         named_item(
             "minecraft:emerald_block",
-            msgs.text("vault.menu.item.loan", &[]),
+            msgs.text("vaultcore.menu.item.loan", &[]),
             vec![Text::legacy("&7Request, view and pay loans.")],
         )?,
         named_item(
             "minecraft:comparator",
-            msgs.text("vault.menu.item.settings", &[]),
+            msgs.text("vaultcore.menu.item.settings", &[]),
             vec![Text::legacy("&7Edit plugin settings in Vault/config.yml.")],
         )?,
         named_item(
             "minecraft:book",
-            msgs.text("vault.menu.item.reload", &[]),
+            msgs.text("vaultcore.menu.item.reload", &[]),
             vec![Text::legacy("&7Reload config and messages.")],
         )?,
         named_item(
             "minecraft:nether_star",
-            msgs.text("vault.menu.item.update", &[]),
+            msgs.text("vaultcore.menu.item.update", &[]),
             vec![Text::legacy("&7Check plugin version.")],
         )?,
     );
@@ -707,7 +707,7 @@ pub fn handle_inventory_click(
             }
             14 => {
                 abi_support::menu::defer_close_menu(viewer);
-                if Player::new(viewer).has_permission("vault.admin").unwrap_or(false) {
+                if Player::new(viewer).has_permission("vaultcore.admin").unwrap_or(false) {
                     let lang = plugin.reload_config();
                     let msg = plugin
                         .messages
@@ -906,10 +906,10 @@ pub fn execute_direct_pay(
 ) {
     let p_sender = Player::new(sender);
     let bypass_min = p_sender
-        .has_permission("vault.pay.bypass_min")
+        .has_permission("vaultcore.pay.bypass_min")
         .unwrap_or(false);
     let bypass_max = p_sender
-        .has_permission("vault.pay.bypass_max")
+        .has_permission("vaultcore.pay.bypass_max")
         .unwrap_or(false);
     if let Err((key, bound)) = check_pay_limits(&plugin.ledger, amount_micros, bypass_min, bypass_max)
     {
@@ -991,8 +991,8 @@ pub fn execute_charge(
     amount_micros: i128,
 ) {
     let p_req = Player::new(requester);
-    let bypass_min = p_req.has_permission("vault.pay.bypass_min").unwrap_or(false);
-    let bypass_max = p_req.has_permission("vault.pay.bypass_max").unwrap_or(false);
+    let bypass_min = p_req.has_permission("vaultcore.pay.bypass_min").unwrap_or(false);
+    let bypass_max = p_req.has_permission("vaultcore.pay.bypass_max").unwrap_or(false);
     if let Err((key, bound)) = check_pay_limits(&plugin.ledger, amount_micros, bypass_min, bypass_max)
     {
         let msg = plugin

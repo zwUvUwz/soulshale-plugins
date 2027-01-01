@@ -6,7 +6,7 @@
 //!   `all_mobs`, `all_baby_mobs`, per-mob adult/baby overrides, and optional world/biome/reason
 //!   filters.
 //! - Commands: `/cma` and `/custommobattributes` (`reload`, `status`, `list`, `info <mob>`, `version`).
-//! - Permissions: `custommobattributes.admin`, `custommobattributes.reload`.
+//! - Permissions: `mobstats.admin`, `mobstats.reload`.
 
 pub mod config;
 
@@ -29,9 +29,9 @@ use crate::config::{
 pub const PLUGIN_ID: &str = "mobstats";
 
 /// Admin wildcard permission (`default: op`).
-pub const PERM_ADMIN: &str = "custommobattributes.admin";
+pub const PERM_ADMIN: &str = "mobstats.admin";
 /// Reload permission (`default: op`).
-pub const PERM_RELOAD: &str = "custommobattributes.reload";
+pub const PERM_RELOAD: &str = "mobstats.reload";
 
 /// Runtime state shared across concurrent entity spawn handlers and commands.
 #[derive(Debug)]
@@ -152,8 +152,8 @@ impl ConcurrentPlugin for MobStats {
     }
 
     fn enable(&self, _ctx: &Ctx<'_>) -> Result<()> {
-        abi_support::perms::register_perm_meta("custommobattributes.admin", "Quyền quản trị chỉ số mob tùy chỉnh", "Administer custom mob attributes", "/ms", 2);
-        abi_support::perms::register_perm_meta("custommobattributes.reload", "Tải lại cấu hình MobStats", "Reload MobStats configuration", "/ms", 2);
+        abi_support::perms::register_perm_meta("mobstats.admin", "Quyền quản trị chỉ số mob tùy chỉnh", "Administer custom mob attributes", "/ms", 2);
+        abi_support::perms::register_perm_meta("mobstats.reload", "Tải lại cấu hình MobStats", "Reload MobStats configuration", "/ms", 2);
         for warn in self.state.warnings() {
             soulshale_plugin::warn!("{PLUGIN_ID}: {warn}");
         }

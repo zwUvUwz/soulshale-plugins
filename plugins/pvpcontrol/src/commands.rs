@@ -17,40 +17,40 @@ use crate::engine::{PvpEngine, ToggleOutcome, now_ms};
 use crate::storage::ForcePvp;
 
 /// Permission: base user commands.
-pub const PERM_USER: &str = "pvpmanager.user";
+pub const PERM_USER: &str = "pvpcontrol.user";
 /// Permission: toggle own PvP status.
-pub const PERM_STATUS_CHANGE: &str = "pvpmanager.pvpstatus.change";
+pub const PERM_STATUS_CHANGE: &str = "pvpcontrol.pvpstatus.change";
 /// Permission: exempt from anti-combat-log punishment.
-pub const PERM_NOCOMBATLOG: &str = "pvpmanager.nocombatlog";
+pub const PERM_NOCOMBATLOG: &str = "pvpcontrol.nocombatlog";
 /// Permission: wildcard exemptions.
-pub const PERM_EXEMPT_ALL: &str = "pvpmanager.exempt.*";
+pub const PERM_EXEMPT_ALL: &str = "pvpcontrol.exempt.*";
 /// Permission: exempt from PvP toggle cooldown.
-pub const PERM_EXEMPT_COOLDOWN: &str = "pvpmanager.exempt.cooldown";
+pub const PERM_EXEMPT_COOLDOWN: &str = "pvpcontrol.exempt.cooldown";
 /// Permission: exempt from combat tagging.
-pub const PERM_EXEMPT_TAG: &str = "pvpmanager.exempt.tag";
+pub const PERM_EXEMPT_TAG: &str = "pvpcontrol.exempt.tag";
 /// Permission: exempt from combat command blocking.
-pub const PERM_EXEMPT_BLOCKCMD: &str = "pvpmanager.exempt.blockcmd";
+pub const PERM_EXEMPT_BLOCKCMD: &str = "pvpcontrol.exempt.blockcmd";
 /// Permission: grant temporary PvP protection.
-pub const PERM_GRANT: &str = "pvpmanager.command.pvpgrant";
+pub const PERM_GRANT: &str = "pvpcontrol.command.pvpgrant";
 /// Permission: ungrant temporary PvP protection.
-pub const PERM_UNGRANT: &str = "pvpmanager.command.pvpungrant";
+pub const PERM_UNGRANT: &str = "pvpcontrol.command.pvpungrant";
 /// Permission: toggle global server PvP.
-pub const PERM_GLOBAL: &str = "pvpmanager.command.pvpglobal";
+pub const PERM_GLOBAL: &str = "pvpcontrol.command.pvpglobal";
 /// Permission: untag players from combat.
-pub const PERM_UNTAG: &str = "pvpmanager.command.untag";
+pub const PERM_UNTAG: &str = "pvpcontrol.command.untag";
 /// Permission: broadcast announce messages.
-pub const PERM_ANNOUNCE: &str = "pvpmanager.command.announce";
+pub const PERM_ANNOUNCE: &str = "pvpcontrol.command.announce";
 /// Permission: fill empty bowls with soup.
-pub const PERM_SOUP: &str = "pvpmanager.command.soup";
+pub const PERM_SOUP: &str = "pvpcontrol.command.soup";
 /// Permission: admin commands.
-pub const PERM_ADMIN: &str = "pvpmanager.admin";
+pub const PERM_ADMIN: &str = "pvpcontrol.admin";
 /// Permission: reload configuration.
-pub const PERM_RELOAD: &str = "pvpmanager.reload";
+pub const PERM_RELOAD: &str = "pvpcontrol.reload";
 
 type Cmd = Command<PvPControl, soulshale_plugin::Concurrent>;
 type CmdHandler = fn(&PvPControl, &Ctx<'_>, &Invocation<'_>) -> Result<i32>;
 
-/// Registers all `pvpmanager.*` permissions.
+/// Registers all `pvpcontrol.*` permissions.
 pub fn register_permissions(
     load: &mut Load<PvPControl, soulshale_plugin::Concurrent>,
 ) -> Result<()> {

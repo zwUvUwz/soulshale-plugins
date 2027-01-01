@@ -12,7 +12,7 @@ pub enum AccessMode {
     Public,
     /// Only the owner and whitelisted players (unless blacklisted) may teleport.
     Whitelisted,
-    /// Only the owner (or players with `axplayerwarps.bypass-access`) may teleport.
+    /// Only the owner (or players with `adminsuite.playerwarps.bypass-access`) may teleport.
     Private,
 }
 
@@ -436,14 +436,14 @@ fn wildcard_glob_match(text: &[u8], pattern: &[u8]) -> bool {
     pi == pattern.len()
 }
 
-/// Resolves a player's maximum allowed warp count from permissions (`axplayerwarps.warps.<n>`).
+/// Resolves a player's maximum allowed warp count from permissions (`adminsuite.playerwarps.warps.<n>`).
 ///
-/// Returns `None` for unlimited warps (`axplayerwarps.admin`, `axplayerwarps.warps.*`, or
-/// `axplayerwarps.warps.unlimited`), or `Some(limit)` for a numeric cap.
+/// Returns `None` for unlimited warps (`adminsuite.playerwarps.admin`, `adminsuite.playerwarps.warps.*`, or
+/// `adminsuite.playerwarps.warps.unlimited`), or `Some(limit)` for a numeric cap.
 pub fn resolve_warp_limit(has_perm: impl Fn(&str) -> bool, default_limit: u32) -> Option<u32> {
-    if has_perm("axplayerwarps.admin")
-        || has_perm("axplayerwarps.warps.*")
-        || has_perm("axplayerwarps.warps.unlimited")
+    if has_perm("adminsuite.playerwarps.admin")
+        || has_perm("adminsuite.playerwarps.warps.*")
+        || has_perm("adminsuite.playerwarps.warps.unlimited")
     {
         return None;
     }
@@ -451,12 +451,12 @@ pub fn resolve_warp_limit(has_perm: impl Fn(&str) -> bool, default_limit: u32) -
     let mut highest: Option<u32> = None;
     // Probe 0..=100 sequentially plus larger common tiers up to 1000.
     for n in 0u32..=100 {
-        if has_perm(&format!("axplayerwarps.warps.{n}")) {
+        if has_perm(&format!("adminsuite.playerwarps.warps.{n}")) {
             highest = Some(highest.map_or(n, |cur| cur.max(n)));
         }
     }
     for n in [125u32, 150, 200, 250, 300, 400, 500, 750, 1000] {
-        if has_perm(&format!("axplayerwarps.warps.{n}")) {
+        if has_perm(&format!("adminsuite.playerwarps.warps.{n}")) {
             highest = Some(highest.map_or(n, |cur| cur.max(n)));
         }
     }

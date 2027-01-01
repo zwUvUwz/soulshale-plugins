@@ -343,7 +343,7 @@ pub struct MainConfig {
     pub sort_modes: Vec<SortMode>,
     /// Default sort mode index into `sort_modes`.
     pub default_sort_index: usize,
-    /// Default warp limit when player has no `axplayerwarps.warps.<n>` permission.
+    /// Default warp limit when player has no `adminsuite.playerwarps.warps.<n>` permission.
     pub default_warp_limit: u32,
     /// Java SimpleDateFormat string.
     pub date_format: String,

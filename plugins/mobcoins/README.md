@@ -30,7 +30,7 @@ Native Rust physical coin drop, pickup, and withdrawal economy plugin.
 
 | Node |
 | :--- |
-| `coins.disable` |
+| `mobcoins.disable` |
 
 ## Configuration & Data Files
 

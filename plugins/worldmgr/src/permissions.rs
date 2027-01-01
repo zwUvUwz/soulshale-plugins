@@ -6,57 +6,57 @@ use soulshale_plugin::{Concurrent, Load, PermissionDefault, Player, Result, Send
 use crate::WorldMgr;
 
 /// Administrative wildcard node granting all `worldmgr` privileges.
-pub const PERM_ADMIN: &str = "myworlds.admin";
+pub const PERM_ADMIN: &str = "worldmgr.admin";
 /// Top-level wildcard node.
-pub const PERM_ALL: &str = "myworlds.*";
+pub const PERM_ALL: &str = "worldmgr.*";
 /// Wildcard for all command nodes.
-pub const PERM_COMMAND_ALL: &str = "myworlds.command.*";
+pub const PERM_COMMAND_ALL: &str = "worldmgr.command.*";
 /// Wildcard for all world access nodes.
-pub const PERM_WORLD_ALL: &str = "myworlds.world.*";
+pub const PERM_WORLD_ALL: &str = "worldmgr.world.*";
 /// Wildcard for all portal nodes.
-pub const PERM_PORTAL_ALL: &str = "myworlds.portal.*";
+pub const PERM_PORTAL_ALL: &str = "worldmgr.portal.*";
 
 /// Individual command permission nodes.
-pub const PERM_CMD_LIST: &str = "myworlds.command.list";
-pub const PERM_CMD_INFO: &str = "myworlds.command.info";
-pub const PERM_CMD_TP: &str = "myworlds.command.tp";
-pub const PERM_CMD_TP_OTHERS: &str = "myworlds.command.tp.others";
-pub const PERM_CMD_SPAWN: &str = "myworlds.command.spawn";
-pub const PERM_CMD_SETSPAWN: &str = "myworlds.command.setspawn";
-pub const PERM_CMD_CREATE: &str = "myworlds.command.create";
-pub const PERM_CMD_LOAD: &str = "myworlds.command.load";
-pub const PERM_CMD_UNLOAD: &str = "myworlds.command.unload";
-pub const PERM_CMD_DELETE: &str = "myworlds.command.delete";
-pub const PERM_CMD_SAVE: &str = "myworlds.command.save";
-pub const PERM_CMD_GAMEMODE: &str = "myworlds.command.gamemode";
-pub const PERM_CMD_DIFFICULTY: &str = "myworlds.command.difficulty";
-pub const PERM_CMD_PVP: &str = "myworlds.command.pvp";
-pub const PERM_CMD_WEATHER: &str = "myworlds.command.weather";
-pub const PERM_CMD_TIME: &str = "myworlds.command.time";
-pub const PERM_CMD_PORTAL: &str = "myworlds.command.portal";
-pub const PERM_CMD_GUI: &str = "myworlds.command.gui";
-pub const PERM_CMD_RELOAD: &str = "myworlds.command.reload";
-pub const PERM_CMD_HUNGER: &str = "myworlds.command.hunger";
-pub const PERM_CMD_BEDRESPAWN: &str = "myworlds.command.bedrespawn";
-pub const PERM_CMD_REMEMBERLASTPOS: &str = "myworlds.command.rememberlastpos";
-pub const PERM_CMD_ALLOWSPAWN: &str = "myworlds.command.allowspawn";
-pub const PERM_CMD_DENYSPAWN: &str = "myworlds.command.denyspawn";
-pub const PERM_CMD_SPAWNLOADED: &str = "myworlds.command.spawnloaded";
-pub const PERM_CMD_EVACUATE: &str = "myworlds.command.evacuate";
-pub const PERM_CMD_REJOIN: &str = "myworlds.command.rejoin";
-pub const PERM_CMD_ADVANCEMENTS: &str = "myworlds.command.advancements";
-pub const PERM_CMD_SETAUTOLOAD: &str = "myworlds.command.setautoload";
-pub const PERM_CMD_LISTGENERATORS: &str = "myworlds.command.listgenerators";
+pub const PERM_CMD_LIST: &str = "worldmgr.command.list";
+pub const PERM_CMD_INFO: &str = "worldmgr.command.info";
+pub const PERM_CMD_TP: &str = "worldmgr.command.tp";
+pub const PERM_CMD_TP_OTHERS: &str = "worldmgr.command.tp.others";
+pub const PERM_CMD_SPAWN: &str = "worldmgr.command.spawn";
+pub const PERM_CMD_SETSPAWN: &str = "worldmgr.command.setspawn";
+pub const PERM_CMD_CREATE: &str = "worldmgr.command.create";
+pub const PERM_CMD_LOAD: &str = "worldmgr.command.load";
+pub const PERM_CMD_UNLOAD: &str = "worldmgr.command.unload";
+pub const PERM_CMD_DELETE: &str = "worldmgr.command.delete";
+pub const PERM_CMD_SAVE: &str = "worldmgr.command.save";
+pub const PERM_CMD_GAMEMODE: &str = "worldmgr.command.gamemode";
+pub const PERM_CMD_DIFFICULTY: &str = "worldmgr.command.difficulty";
+pub const PERM_CMD_PVP: &str = "worldmgr.command.pvp";
+pub const PERM_CMD_WEATHER: &str = "worldmgr.command.weather";
+pub const PERM_CMD_TIME: &str = "worldmgr.command.time";
+pub const PERM_CMD_PORTAL: &str = "worldmgr.command.portal";
+pub const PERM_CMD_GUI: &str = "worldmgr.command.gui";
+pub const PERM_CMD_RELOAD: &str = "worldmgr.command.reload";
+pub const PERM_CMD_HUNGER: &str = "worldmgr.command.hunger";
+pub const PERM_CMD_BEDRESPAWN: &str = "worldmgr.command.bedrespawn";
+pub const PERM_CMD_REMEMBERLASTPOS: &str = "worldmgr.command.rememberlastpos";
+pub const PERM_CMD_ALLOWSPAWN: &str = "worldmgr.command.allowspawn";
+pub const PERM_CMD_DENYSPAWN: &str = "worldmgr.command.denyspawn";
+pub const PERM_CMD_SPAWNLOADED: &str = "worldmgr.command.spawnloaded";
+pub const PERM_CMD_EVACUATE: &str = "worldmgr.command.evacuate";
+pub const PERM_CMD_REJOIN: &str = "worldmgr.command.rejoin";
+pub const PERM_CMD_ADVANCEMENTS: &str = "worldmgr.command.advancements";
+pub const PERM_CMD_SETAUTOLOAD: &str = "worldmgr.command.setautoload";
+pub const PERM_CMD_LISTGENERATORS: &str = "worldmgr.command.listgenerators";
 
 /// Portal interaction/sign nodes.
-pub const PERM_PORTAL_CREATE: &str = "myworlds.portal.create";
-pub const PERM_PORTAL_SIGN: &str = "myworlds.portal.sign";
+pub const PERM_PORTAL_CREATE: &str = "worldmgr.portal.create";
+pub const PERM_PORTAL_SIGN: &str = "worldmgr.portal.sign";
 
 /// Player feature nodes.
-pub const PERM_KEEP_LAST_POS: &str = "myworlds.keeplastpos";
-pub const PERM_KEEP_INVENTORY: &str = "myworlds.keepinventory";
+pub const PERM_KEEP_LAST_POS: &str = "worldmgr.keeplastpos";
+pub const PERM_KEEP_INVENTORY: &str = "worldmgr.keepinventory";
 
-/// Registers all static `myworlds.*` permission nodes with the Soulshale host.
+/// Registers all static `worldmgr.*` permission nodes with the Soulshale host.
 pub fn register_permissions(load: &mut Load<WorldMgr, Concurrent>) -> Result<()> {
     let op_nodes = [
         PERM_ALL,
@@ -105,16 +105,16 @@ pub fn register_permissions(load: &mut Load<WorldMgr, Concurrent>) -> Result<()>
     Ok(())
 }
 
-/// Builds a per-world permission node such as `myworlds.world.enter.<world>`.
+/// Builds a per-world permission node such as `worldmgr.world.enter.<world>`.
 #[must_use]
 pub fn world_perm(action: &str, world: &str) -> String {
-    format!("myworlds.world.{action}.{}", world.to_ascii_lowercase())
+    format!("worldmgr.world.{action}.{}", world.to_ascii_lowercase())
 }
 
-/// Builds a per-portal use permission node `myworlds.portal.use.<portal>`.
+/// Builds a per-portal use permission node `worldmgr.portal.use.<portal>`.
 #[must_use]
 pub fn portal_use_perm(portal: &str) -> String {
-    format!("myworlds.portal.use.{}", portal.to_ascii_lowercase())
+    format!("worldmgr.portal.use.{}", portal.to_ascii_lowercase())
 }
 
 /// Returns candidate permission nodes from most specific to broadest wildcard.
@@ -134,8 +134,8 @@ pub fn permission_candidates(node: &str) -> Vec<String> {
     out
 }
 
-/// Pure permission evaluator checking `node` plus hierarchical wildcards (`myworlds.command.*`,
-/// `myworlds.world.*`, `myworlds.portal.*`, `myworlds.admin`, `myworlds.*`).
+/// Pure permission evaluator checking `node` plus hierarchical wildcards (`worldmgr.command.*`,
+/// `worldmgr.world.*`, `worldmgr.portal.*`, `worldmgr.admin`, `worldmgr.*`).
 pub fn evaluate_permission(node: &str, mut has_node: impl FnMut(&str) -> bool) -> bool {
     for candidate in permission_candidates(node) {
         if has_node(&candidate) {
@@ -173,14 +173,14 @@ mod tests {
 
     #[test]
     fn wildcard_hierarchy_grants_expected_permissions() {
-        let granted: HashSet<&str> = ["myworlds.command.*"].into_iter().collect();
+        let granted: HashSet<&str> = ["worldmgr.command.*"].into_iter().collect();
         assert!(evaluate_permission(PERM_CMD_TP, |n| granted.contains(n)));
         assert!(evaluate_permission(PERM_CMD_TP_OTHERS, |n| granted.contains(n)));
-        assert!(!evaluate_permission("myworlds.world.enter.nether", |n| {
+        assert!(!evaluate_permission("worldmgr.world.enter.nether", |n| {
             granted.contains(n)
         }));
 
-        let world_wild: HashSet<&str> = ["myworlds.world.*"].into_iter().collect();
+        let world_wild: HashSet<&str> = ["worldmgr.world.*"].into_iter().collect();
         assert!(evaluate_permission(&world_perm("enter", "world_nether"), |n| {
             world_wild.contains(n)
         }));
@@ -191,7 +191,7 @@ mod tests {
             world_wild.contains(n)
         }));
 
-        let portal_wild: HashSet<&str> = ["myworlds.portal.*"].into_iter().collect();
+        let portal_wild: HashSet<&str> = ["worldmgr.portal.*"].into_iter().collect();
         assert!(evaluate_permission(&portal_use_perm("HubGate"), |n| {
             portal_wild.contains(n)
         }));

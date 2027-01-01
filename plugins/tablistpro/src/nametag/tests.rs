@@ -36,13 +36,13 @@ use super::visibility::{
 #[test]
 fn nametag_constants_and_permissions_match_legacy() {
     assert_eq!(commands::COMMAND_ALIASES, &["ntd", "nametagdisplay", "nametag"]);
-    assert_eq!(PERM_SHOW_NAMETAGS, "unt.shownametags");
-    assert_eq!(PERM_SHOW_OWN_NAMETAG, "unt.showownnametag");
-    assert_eq!(commands::PERM_RELOAD, "unt.reload");
-    assert_eq!(commands::PERM_DEBUG, "unt.debug");
-    assert_eq!(commands::PERM_HIDE, "unt.hide");
-    assert_eq!(commands::PERM_SHOW, "unt.show");
-    assert_eq!(commands::PERM_REFRESH, "unt.refresh");
+    assert_eq!(PERM_SHOW_NAMETAGS, "tablistpro.nametags.shownametags");
+    assert_eq!(PERM_SHOW_OWN_NAMETAG, "tablistpro.nametags.showownnametag");
+    assert_eq!(commands::PERM_RELOAD, "tablistpro.nametags.reload");
+    assert_eq!(commands::PERM_DEBUG, "tablistpro.nametags.debug");
+    assert_eq!(commands::PERM_HIDE, "tablistpro.nametags.hide");
+    assert_eq!(commands::PERM_SHOW, "tablistpro.nametags.show");
+    assert_eq!(commands::PERM_REFRESH, "tablistpro.nametags.refresh");
 }
 
 #[test]

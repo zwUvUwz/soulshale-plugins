@@ -14,8 +14,8 @@ pub mod text;
 /// Submits permission metadata to `permcore.meta.v1` when available.
 pub(crate) fn register_permission_meta() {
     const META: &[(&str, &str, &str, &str, u32)] = &[
-        ("clumps.admin", "Quản trị XpClumps", "Administer XpClumps", "/xpc", 2),
-        ("clumps.reload", "Tải lại cấu hình XpClumps", "Reload XpClumps configuration", "/xpc reload", 2),
+        ("xpclumps.admin", "Quản trị XpClumps", "Administer XpClumps", "/xpc", 2),
+        ("xpclumps.reload", "Tải lại cấu hình XpClumps", "Reload XpClumps configuration", "/xpc reload", 2),
     ];
     for &(node, desc_vi, desc_en, command, default_val) in META {
         abi_support::perms::register_perm_meta(node, desc_vi, desc_en, command, default_val);

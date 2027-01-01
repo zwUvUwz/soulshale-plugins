@@ -134,8 +134,8 @@ impl ConcurrentPlugin for RadarNavPlugin {
     }
 
     fn enable(&self, _ctx: &Ctx<'_>) -> Result<()> {
-        abi_support::perms::register_perm_meta("radar.use", "Sử dụng hệ thống radar dẫn đường", "Use radar navigation system", "/rn", 1);
-        abi_support::perms::register_perm_meta("radar.admin", "Quyền quản trị RadarNav", "Administer RadarNav plugin", "/rn", 2);
+        abi_support::perms::register_perm_meta("radarnav.use", "Sử dụng hệ thống radar dẫn đường", "Use radar navigation system", "/rn", 1);
+        abi_support::perms::register_perm_meta("radarnav.admin", "Quyền quản trị RadarNav", "Administer RadarNav plugin", "/rn", 2);
         for ns in ["radarnav", "radar"] {
             let ph_rt = Arc::clone(&self.rt);
             let _ = services::register_placeholders(
@@ -475,7 +475,7 @@ mod tests {
         assert!((base.max_energy_seconds - 600.0).abs() < 1e-6);
         assert!(!is_color_unlocked(&base, "RAINBOW"));
 
-        let pro = resolve_permissions(&cfg, false, |n| n == "radar.group.pro");
+        let pro = resolve_permissions(&cfg, false, |n| n == "radarnav.group.pro");
         assert!((pro.max_energy_seconds - 1800.0).abs() < 1e-6);
         assert!(pro.bypass_energy);
         assert!(pro.bypass_privacy);

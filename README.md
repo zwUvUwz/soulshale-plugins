@@ -16,7 +16,7 @@
 
 Key highlights:
 - **Zero-JVM Architecture:** All gameplay logic, YAML/SQLite storage, chest GUIs, web editors (`permcore`), interactive web maps (`bluemap`), Discord bridge (`discordsrv`), and Rhai scripting (`scriptcore`) run in native Rust.
-- **Modular C-ABI Services:** Shared cross-plugin contracts (`corelib.v1`, `permcore.v1`, `permcore.meta.v1`, `placeholderhub.v1`, `pointledger.v1`, `noteblocklib.v1`, `wildrtp.v1`, `regionedit.v1`, `stealthfilter.v1`, `rpgskills.v1`, `mcmmostats.v1`, `blockaudit.v1`) via `crates/abi-support`, `crates/mythic-abi`.
+- **Modular C-ABI Services:** Shared cross-plugin contracts (`corelib.v1`, `permcore.v1`, `permcore.meta.v1`, `placeholderhub.v1`, `pointledger.v1`, `noteblocklib.v1`, `wildrtp.v1`, `regionedit.v1`, `stealthfilter.v1`, `rpgskills.v1`, `mcmmostats.v1`, `blockaudit.v1`) via `crates/abi-support`, `crates/mythic-abi`, `crates/mythic-abi`.
 - **Drop-in Data Compatibility:** Reads standard YAML/JSON/SQLite schemas via `soulshale_plugin::data_dir()` (with optional sibling folder compatibility such as `../LuckPerms/`, `../CoreProtect/`, `../DeluxeMenus/`, `../EconomyShopGUI-Premium/`, `../WorldEdit/`, etc.).
 - **Hot-Reloadable i18n:** 26 of 56 plugins currently ship embedded `lang/en.yml` + `lang/vi.yml` catalogs powered by `abi_support::i18n::I18n` (zero extra deps, reload without rebuilding). See [docs/PLUGIN_I18N_GUIDE.md](docs/PLUGIN_I18N_GUIDE.md).
 
@@ -85,7 +85,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the workspace layout and C-
 
 Điểm nổi bật:
 - **Thuần Rust — 0 JVM:** Từ kinh tế, phân quyền kèm web editor (`permcore`), bản đồ web (`bluemap`), cầu nối Discord (`discordsrv`), hệ thống kỹ năng RPG (`rpgskills`, `mcmmo-stats`), đến engine script Rhai hot-reload (`scriptcore`) đều chạy native Rust.
-- **Kết nối liên plugin qua C-ABI:** Các service versioned `#[repr(C)]` qua `crates/abi-support`, `crates/mythic-abi` giúp tách rời phụ thuộc và an toàn bộ nhớ.
+- **Kết nối liên plugin qua C-ABI:** Các service versioned `#[repr(C)]` qua `crates/abi-support`, `crates/mythic-abi`, `crates/mythic-abi` giúp tách rời phụ thuộc và an toàn bộ nhớ.
 - **Đa ngôn ngữ (i18n):** 26/56 plugin đã tích hợp sẵn `lang/en.yml` + `lang/vi.yml` dùng `abi_support::i18n::I18n` (hot-reload không cần build lại). Xem [docs/PLUGIN_I18N_GUIDE.md](docs/PLUGIN_I18N_GUIDE.md).
 - **Engine Fork đồng hành:** [`zwUvUwz/soulshale`](https://github.com/zwUvUwz/soulshale) nhánh `fork/worldgen-opt` (HEAD `8175297a5b490ed6c7f2df6225614f4e9406dedd`, đã merge `v0.1.0-beta.44+mc26.4.1`) tối ưu bit-exact `soulshale-worldgen`: **`-41.8%`** `terrain_noise_surface`, **`+11–22%`** tốc độ trung vị đa luồng 16 thread, **`~19.2×`** nhanh hơn Vanilla Java 26.4.1.
 

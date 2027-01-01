@@ -31,8 +31,8 @@ Native Rust instant villager trade restocking with configurable cooldowns and ru
 
 | Node |
 | :--- |
-| `instantrestock.admin` |
-| `instantrestock.reload` |
+| `villagerrestock.admin` |
+| `villagerrestock.reload` |
 
 ## Configuration & Data Files
 

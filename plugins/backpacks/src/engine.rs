@@ -76,10 +76,10 @@ pub fn to_std_uuid(raw_id: Uuid) -> StdUuid {
     StdUuid::from_bytes(uuid_to_bytes(raw_id))
 }
 
-/// Checks whether a player holds a permission (or `backpackplus.admin`).
+/// Checks whether a player holds a permission (or `backpacks.admin`).
 pub fn player_has_perm(player: Uuid, node: &str) -> bool {
     raw::commands::has_permission(player, node).unwrap_or(false)
-        || raw::commands::has_permission(player, "backpackplus.admin").unwrap_or(false)
+        || raw::commands::has_permission(player, "backpacks.admin").unwrap_or(false)
 }
 
 /// Checks whether `item_id` is allowed inside the given backpack tier.
@@ -394,7 +394,7 @@ pub fn register_events(load: &mut Load<Backpacks, Concurrent>) -> soulshale_plug
             return Ok(());
         };
         let viewer = ev.player();
-        if !player_has_perm(viewer, "backpackplus.use") {
+        if !player_has_perm(viewer, "backpacks.use") {
             return Ok(());
         }
         ev.cancel();

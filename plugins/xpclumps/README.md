@@ -31,8 +31,8 @@ Native Rust experience orb merging and streamlined collection engine to reduce e
 
 | Node |
 | :--- |
-| `clumps.admin` |
-| `clumps.reload` |
+| `xpclumps.admin` |
+| `xpclumps.reload` |
 
 ## Configuration & Data Files
 

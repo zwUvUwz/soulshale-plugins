@@ -32,13 +32,13 @@ use crate::text::{
 };
 
 /// Permission nodes registered by `rpgskills-gui`.
-pub const PERM_USE: &str = "mcmmogui.use";
+pub const PERM_USE: &str = "rpgskills-gui.use";
 /// Permission node for opening player rankings / leaderboards.
-pub const PERM_RANKING: &str = "mcmmogui.ranking";
+pub const PERM_RANKING: &str = "rpgskills-gui.ranking";
 /// Permission node for administrative actions.
-pub const PERM_ADMIN: &str = "mcmmogui.admin";
+pub const PERM_ADMIN: &str = "rpgskills-gui.admin";
 /// Permission node for reloading plugin configuration.
-pub const PERM_RELOAD: &str = "mcmmogui.reload";
+pub const PERM_RELOAD: &str = "rpgskills-gui.reload";
 
 /// Built-in fishing treasure catalog entries shown in the Fishing Treasure GUI.
 #[derive(Clone, Copy, Debug)]

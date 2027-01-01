@@ -31,23 +31,23 @@ Native Rust secondary points currency plugin with SQLite WAL persistence (`point
 
 | Node |
 | :--- |
-| `playerpoints.account` |
-| `playerpoints.broadcast` |
-| `playerpoints.convert` |
-| `playerpoints.export` |
-| `playerpoints.give` |
-| `playerpoints.giveall` |
-| `playerpoints.help` |
-| `playerpoints.import` |
-| `playerpoints.lead` |
-| `playerpoints.look` |
-| `playerpoints.me` |
-| `playerpoints.pay` |
-| `playerpoints.reload` |
-| `playerpoints.reset` |
-| `playerpoints.set` |
-| `playerpoints.take` |
-| `playerpoints.version` |
+| `pointledger.account` |
+| `pointledger.broadcast` |
+| `pointledger.convert` |
+| `pointledger.export` |
+| `pointledger.give` |
+| `pointledger.giveall` |
+| `pointledger.help` |
+| `pointledger.import` |
+| `pointledger.lead` |
+| `pointledger.look` |
+| `pointledger.me` |
+| `pointledger.pay` |
+| `pointledger.reload` |
+| `pointledger.reset` |
+| `pointledger.set` |
+| `pointledger.take` |
+| `pointledger.version` |
 
 ## Configuration & Data Files
 

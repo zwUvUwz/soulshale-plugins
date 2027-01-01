@@ -21,11 +21,11 @@ use crate::drops::{
 use crate::text::to_text;
 
 /// Permission node to open/use the drop editor GUI.
-pub const PERM_EDIT: &str = "dropedit2.edit";
+pub const PERM_EDIT: &str = "dropeditor.edit";
 /// Permission node for admin commands.
-pub const PERM_ADMIN: &str = "dropedit2.admin";
+pub const PERM_ADMIN: &str = "dropeditor.admin";
 /// Permission node to reload configuration and drop tables.
-pub const PERM_RELOAD: &str = "dropedit2.reload";
+pub const PERM_RELOAD: &str = "dropeditor.reload";
 
 /// Minecraft menu type for the 3-row menus (main, options).
 pub const MENU_TYPE_9X3: &str = "minecraft:generic_9x3";

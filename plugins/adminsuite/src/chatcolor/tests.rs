@@ -169,8 +169,8 @@ fn permissions_and_placeholders_honor_groups_and_custom_colors() {
     bundle.groups.insert("vip".to_owned(), "&6&l".to_owned());
 
     let no_perms = MockPerms::new(&[]);
-    let vip_perms = MockPerms::new(&["chatcolor.group.vip"]);
-    let color_perms = MockPerms::new(&["chatcolor.color.c", "chatcolor.modifier.l", "chatcolor.custom.sunset"]);
+    let vip_perms = MockPerms::new(&["adminsuite.chatcolor.group.vip"]);
+    let color_perms = MockPerms::new(&["adminsuite.chatcolor.color.c", "adminsuite.chatcolor.modifier.l", "adminsuite.chatcolor.custom.sunset"]);
 
     assert!(has_color_perm(&color_perms, 'c'));
     assert!(!has_color_perm(&color_perms, 'a'));
@@ -384,10 +384,10 @@ fn gui_hex_color_parser_and_real_hex_inventory_items() {
     assert_eq!(parse_gui_hex_color("#FFF"), None);
     assert_eq!(parse_gui_hex_color("#GGGGGG"), None);
 
-    assert!(has_hex_perm(&MockPerms::new(&["chatcolor.hex"])));
-    assert!(has_hex_perm(&MockPerms::new(&["chatcolor.color.*"])));
-    assert!(has_hex_perm(&MockPerms::new(&["chatcolor.admin"])));
-    assert!(!has_hex_perm(&MockPerms::new(&["chatcolor.color.c"])));
+    assert!(has_hex_perm(&MockPerms::new(&["adminsuite.chatcolor.hex"])));
+    assert!(has_hex_perm(&MockPerms::new(&["adminsuite.chatcolor.color.*"])));
+    assert!(has_hex_perm(&MockPerms::new(&["adminsuite.chatcolor.admin"])));
+    assert!(!has_hex_perm(&MockPerms::new(&["adminsuite.chatcolor.color.c"])));
 
     let dir = Path::new(LAB_CHATCOLOR2_DIR);
     if !dir.is_dir() {

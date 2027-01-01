@@ -1,4 +1,4 @@
-//! All 17 `playerpoints.*` permissions and full `commands/points.yml`-driven command tree.
+//! All 17 `pointledger.*` permissions and full `commands/points.yml`-driven command tree.
 
 use abi_support::ffi::{uuid_from_bytes, uuid_to_bytes};
 use soulshale_plugin::prelude::*;
@@ -10,24 +10,24 @@ use crate::config::CommandsConfig;
 use crate::error::PointLedgerError;
 use crate::migrate::{export_storage_yml, import_storage_yml, validate_converter};
 
-/// All 17 canonical `playerpoints.*` permission nodes.
-pub const PERM_ME: &str = "playerpoints.me";
-pub const PERM_GIVE: &str = "playerpoints.give";
-pub const PERM_GIVEALL: &str = "playerpoints.giveall";
-pub const PERM_TAKE: &str = "playerpoints.take";
-pub const PERM_SET: &str = "playerpoints.set";
-pub const PERM_RESET: &str = "playerpoints.reset";
-pub const PERM_LOOK: &str = "playerpoints.look";
-pub const PERM_PAY: &str = "playerpoints.pay";
-pub const PERM_LEAD: &str = "playerpoints.lead";
-pub const PERM_BROADCAST: &str = "playerpoints.broadcast";
-pub const PERM_RELOAD: &str = "playerpoints.reload";
-pub const PERM_VERSION: &str = "playerpoints.version";
-pub const PERM_EXPORT: &str = "playerpoints.export";
-pub const PERM_IMPORT: &str = "playerpoints.import";
-pub const PERM_CONVERT: &str = "playerpoints.convert";
-pub const PERM_ACCOUNT: &str = "playerpoints.account";
-pub const PERM_HELP: &str = "playerpoints.help";
+/// All 17 canonical `pointledger.*` permission nodes.
+pub const PERM_ME: &str = "pointledger.me";
+pub const PERM_GIVE: &str = "pointledger.give";
+pub const PERM_GIVEALL: &str = "pointledger.giveall";
+pub const PERM_TAKE: &str = "pointledger.take";
+pub const PERM_SET: &str = "pointledger.set";
+pub const PERM_RESET: &str = "pointledger.reset";
+pub const PERM_LOOK: &str = "pointledger.look";
+pub const PERM_PAY: &str = "pointledger.pay";
+pub const PERM_LEAD: &str = "pointledger.lead";
+pub const PERM_BROADCAST: &str = "pointledger.broadcast";
+pub const PERM_RELOAD: &str = "pointledger.reload";
+pub const PERM_VERSION: &str = "pointledger.version";
+pub const PERM_EXPORT: &str = "pointledger.export";
+pub const PERM_IMPORT: &str = "pointledger.import";
+pub const PERM_CONVERT: &str = "pointledger.convert";
+pub const PERM_ACCOUNT: &str = "pointledger.account";
+pub const PERM_HELP: &str = "pointledger.help";
 
 /// Complete list of all 17 permissions for registration & test verification.
 pub const ALL_PERMISSIONS: [(&str, PermissionDefault); 17] = [
@@ -50,7 +50,7 @@ pub const ALL_PERMISSIONS: [(&str, PermissionDefault); 17] = [
     (PERM_HELP, PermissionDefault::True),
 ];
 
-/// Registers all 17 `playerpoints.*` permission nodes with the host.
+/// Registers all 17 `pointledger.*` permission nodes with the host.
 pub fn register_permissions(load: &mut Load<PointLedger, soulshale_plugin::Concurrent>) -> Result<()> {
     for (node, default) in ALL_PERMISSIONS {
         load.permission(node, default)?;

@@ -22,7 +22,7 @@ pub const CORE_PERMISSIONS: &[(&str, PermissionDefault)] = &[
 /// Primary command label and aliases.
 pub const ROOT_COMMANDS: &[&str] = &["de", "dropeditor", "drops", "dropedit"];
 
-/// Registers all `dropedit2.*` permission nodes.
+/// Registers all `dropeditor.*` permission nodes.
 pub fn register_permissions(load: &mut Load<DropEditor, Concurrent>) -> Result<()> {
     for &(node, default) in CORE_PERMISSIONS {
         load.permission(node, default)?;
@@ -30,7 +30,7 @@ pub fn register_permissions(load: &mut Load<DropEditor, Concurrent>) -> Result<(
     Ok(())
 }
 
-/// Registers metadata for all `dropedit2.*` permission nodes with `permcore`.
+/// Registers metadata for all `dropeditor.*` permission nodes with `permcore`.
 pub fn register_perm_meta() {
     use abi_support::perms::register_perm_meta as reg;
     reg(PERM_EDIT, "Chỉnh sửa bảng rơi đồ mob/khối", "Edit mob and block drop tables", "/de", 2);

@@ -1,4 +1,4 @@
-//! Commands and `creeperguard.*` permissions for `blastheal`.
+//! Commands and `blastheal.*` permissions for `blastheal`.
 
 use soulshale_plugin::abi::Uuid;
 use soulshale_plugin::prelude::*;
@@ -7,18 +7,18 @@ use soulshale_plugin::{Invocation, Sender};
 use crate::BlastHeal;
 
 /// Admin permission (`default: op`).
-pub const PERM_ADMIN: &str = "creeperguard.admin";
+pub const PERM_ADMIN: &str = "blastheal.admin";
 /// Reload permission (`default: op`).
-pub const PERM_RELOAD: &str = "creeperguard.reload";
+pub const PERM_RELOAD: &str = "blastheal.reload";
 
-/// Registers all `creeperguard.*` permission nodes.
+/// Registers all `blastheal.*` permission nodes.
 pub fn register_permissions(load: &mut Load<BlastHeal, soulshale_plugin::Concurrent>) -> Result<()> {
     load.permission(PERM_ADMIN, PermissionDefault::Op)?;
     load.permission(PERM_RELOAD, PermissionDefault::Op)?;
     Ok(())
 }
 
-/// Registers metadata for all `creeperguard.*` permission nodes with `permcore`.
+/// Registers metadata for all `blastheal.*` permission nodes with `permcore`.
 pub fn register_perm_meta() {
     use abi_support::perms::register_perm_meta as reg;
     reg(PERM_ADMIN, "Toàn quyền quản trị BlastHeal", "Full BlastHeal administrator access", "/bh", 2);

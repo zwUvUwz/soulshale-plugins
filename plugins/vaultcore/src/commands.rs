@@ -1,10 +1,10 @@
 //! Command registrations matching Vault:
-//! - `/balance [player]` (`vault.balance`)
-//! - `/pay [player] [amount]` + alias `/pagar` (`vault.pay`, `vault.pay.bypass_min`/`bypass_max`)
-//! - `/vaultop [page]` (`vault.top`)
-//! - `/vault [reload|update|loan|import [--dry-run]]` (`vault.admin`)
-//! - `/eco give|take|set|reset <player> [amount]` (`vault.eco.*`)
-//! - `/loan [request|accept|repay|status|list]` + alias `/prestamo` (`vault.loan`)
+//! - `/balance [player]` (`vaultcore.balance`)
+//! - `/pay [player] [amount]` + alias `/pagar` (`vaultcore.pay`, `vaultcore.pay.bypass_min`/`bypass_max`)
+//! - `/vaultop [page]` (`vaultcore.top`)
+//! - `/vault [reload|update|loan|import [--dry-run]]` (`vaultcore.admin`)
+//! - `/eco give|take|set|reset <player> [amount]` (`vaultcore.eco.*`)
+//! - `/loan [request|accept|repay|status|list]` + alias `/prestamo` (`vaultcore.loan`)
 
 use std::path::PathBuf;
 
@@ -61,23 +61,23 @@ fn suggest_online_names(plugin: &VaultCore) -> Vec<String> {
 /// Registers all Vault commands and permissions.
 pub fn register_all(load: &mut Load<VaultCore, Concurrent>) -> Result<()> {
     // Permissions
-    load.permission("vault.balance", PermissionDefault::True)?;
-    load.permission("vault.pay", PermissionDefault::True)?;
-    load.permission("vault.pay.bypass_min", PermissionDefault::Op)?;
-    load.permission("vault.pay.bypass_max", PermissionDefault::Op)?;
-    load.permission("vault.top", PermissionDefault::True)?;
-    load.permission("vault.loan", PermissionDefault::True)?;
-    load.permission("vault.admin", PermissionDefault::Op)?;
-    load.permission("vault.eco", PermissionDefault::Op)?;
-    load.permission("vault.eco.give", PermissionDefault::Op)?;
-    load.permission("vault.eco.take", PermissionDefault::Op)?;
-    load.permission("vault.eco.set", PermissionDefault::Op)?;
-    load.permission("vault.eco.reset", PermissionDefault::Op)?;
+    load.permission("vaultcore.balance", PermissionDefault::True)?;
+    load.permission("vaultcore.pay", PermissionDefault::True)?;
+    load.permission("vaultcore.pay.bypass_min", PermissionDefault::Op)?;
+    load.permission("vaultcore.pay.bypass_max", PermissionDefault::Op)?;
+    load.permission("vaultcore.top", PermissionDefault::True)?;
+    load.permission("vaultcore.loan", PermissionDefault::True)?;
+    load.permission("vaultcore.admin", PermissionDefault::Op)?;
+    load.permission("vaultcore.eco", PermissionDefault::Op)?;
+    load.permission("vaultcore.eco.give", PermissionDefault::Op)?;
+    load.permission("vaultcore.eco.take", PermissionDefault::Op)?;
+    load.permission("vaultcore.eco.set", PermissionDefault::Op)?;
+    load.permission("vaultcore.eco.reset", PermissionDefault::Op)?;
 
     // /balance [player]
     load.command(
         Command::<VaultCore, Concurrent>::literal("balance")
-            .requires("vault.balance")
+            .requires("vaultcore.balance")
             .executes(|plugin, _ctx, inv| {
                 let Sender::Player(uuid) = inv.sender() else {
                     let msg = plugin.messages.read().text("balance.only_players", &[]);
@@ -129,7 +129,7 @@ pub fn register_all(load: &mut Load<VaultCore, Concurrent>) -> Result<()> {
     // /vaultop [page]
     load.command(
         Command::<VaultCore, Concurrent>::literal("vaultop")
-            .requires("vault.top")
+            .requires("vaultcore.top")
             .executes(|plugin, _ctx, inv| {
                 send_top_page(plugin, inv, 1);
                 Ok(1)
@@ -158,24 +158,24 @@ pub fn register_all(load: &mut Load<VaultCore, Concurrent>) -> Result<()> {
     // /eco give|take|set|reset <player> [amount]
     load.command(
         Command::<VaultCore, Concurrent>::literal("eco")
-            .requires("vault.eco")
+            .requires("vaultcore.eco")
             .executes(|plugin, _, inv| {
                 let msg = plugin.messages.read().text("economy.eco.usage", &[]);
                 let _ = inv.reply(&msg);
                 Ok(0)
             })
-            .then(build_eco_amount_sub("give", "vault.eco.give"))
-            .then(build_eco_amount_sub("take", "vault.eco.take"))
-            .then(build_eco_amount_sub("set", "vault.eco.set"))
+            .then(build_eco_amount_sub("give", "vaultcore.eco.give"))
+            .then(build_eco_amount_sub("take", "vaultcore.eco.take"))
+            .then(build_eco_amount_sub("set", "vaultcore.eco.set"))
             .then(
                 Command::<VaultCore, Concurrent>::literal("reset")
-                    .requires("vault.eco.reset")
+                    .requires("vaultcore.eco.reset")
                     .then(
                         Command::<VaultCore, Concurrent>::argument("player", ArgType::Word)
                             .suggests(|plugin, _, _| Ok(suggest_online_names(plugin)))
                             .executes(|plugin, _, inv| {
-                                if !sender_has(inv, "vault.eco.reset")
-                                    && !sender_has(inv, "vault.eco")
+                                if !sender_has(inv, "vaultcore.eco.reset")
+                                    && !sender_has(inv, "vaultcore.eco")
                                 {
                                     let msg = plugin
                                         .messages
@@ -232,7 +232,7 @@ pub fn register_all(load: &mut Load<VaultCore, Concurrent>) -> Result<()> {
 
 fn build_vault_command(name: &str) -> Command<VaultCore, Concurrent> {
     Command::<VaultCore, Concurrent>::literal(name)
-        .requires("vault.admin")
+        .requires("vaultcore.admin")
         .executes(|plugin, _ctx, inv| {
             if let Sender::Player(uuid) = inv.sender() {
                 let msgs = plugin.messages.read().clone();
@@ -314,7 +314,7 @@ fn build_vault_command(name: &str) -> Command<VaultCore, Concurrent> {
 
 fn build_pay_command(name: &str) -> Command<VaultCore, Concurrent> {
     Command::<VaultCore, Concurrent>::literal(name)
-        .requires("vault.pay")
+        .requires("vaultcore.pay")
         .executes(|plugin, _ctx, inv| {
             let Sender::Player(uuid) = inv.sender() else {
                 let msg = plugin.messages.read().text("pay.only_players", &[]);
@@ -425,7 +425,7 @@ fn build_eco_amount_sub(sub: &'static str, perm: &'static str) -> Command<VaultC
                 .then(
                     Command::<VaultCore, Concurrent>::argument("amount", ArgType::Word).executes(
                         move |plugin, _, inv| {
-                            if !sender_has(inv, perm) && !sender_has(inv, "vault.eco") {
+                            if !sender_has(inv, perm) && !sender_has(inv, "vaultcore.eco") {
                                 let msg = plugin
                                     .messages
                                     .read()
@@ -550,7 +550,7 @@ fn build_eco_amount_sub(sub: &'static str, perm: &'static str) -> Command<VaultC
 
 fn build_loan_command(name: &str) -> Command<VaultCore, Concurrent> {
     Command::<VaultCore, Concurrent>::literal(name)
-        .requires("vault.loan")
+        .requires("vaultcore.loan")
         .executes(|plugin, _ctx, inv| {
             if let Sender::Player(uuid) = inv.sender() {
                 let msgs = plugin.messages.read().clone();
@@ -579,7 +579,7 @@ fn build_loan_command(name: &str) -> Command<VaultCore, Concurrent> {
             Command::<VaultCore, Concurrent>::literal("list").executes(|plugin, _, inv| {
                 let loans = match inv.sender() {
                     Sender::Player(uuid)
-                        if !Player::new(uuid).has_permission("vault.admin").unwrap_or(false) =>
+                        if !Player::new(uuid).has_permission("vaultcore.admin").unwrap_or(false) =>
                     {
                         plugin.loans.loans_for(uuid).unwrap_or_default()
                     }

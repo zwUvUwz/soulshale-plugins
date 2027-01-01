@@ -119,7 +119,7 @@ pub fn register_permissions(load: &mut Load<AdminSuite, Concurrent>) -> Result<(
     Ok(())
 }
 
-/// Registers metadata for all `adminsuite` (`cmi.*` + `axplayerwarps.*`) permission nodes with `permcore`.
+/// Registers metadata for all `adminsuite` (`cmi.*` + `adminsuite.playerwarps.*`) permission nodes with `permcore`.
 pub fn register_perm_meta() {
     use abi_support::perms::register_perm_meta as reg;
 
@@ -225,20 +225,20 @@ pub fn register_perm_meta() {
 
     // Player warps (axplayerwarps.*)
     for (node, vi, en, cmd, default_val) in [
-        ("axplayerwarps.use", "Sử dụng hệ thống Player Warps", "Use Player Warps", "/pw", 1),
-        ("axplayerwarps.create", "Tạo warp người chơi", "Create a player warp", "/pw", 1),
-        ("axplayerwarps.delete", "Xóa warp người chơi", "Delete a player warp", "/pw", 1),
-        ("axplayerwarps.edit", "Chỉnh sửa warp người chơi", "Edit a player warp", "/pw", 1),
-        ("axplayerwarps.warp", "Dịch chuyển tới warp người chơi", "Teleport to a player warp", "/pw", 1),
-        ("axplayerwarps.rate", "Đánh giá warp người chơi", "Rate a player warp", "/pw", 1),
-        ("axplayerwarps.favorite", "Đánh dấu warp yêu thích", "Favorite a player warp", "/pw", 1),
-        ("axplayerwarps.info", "Xem thông tin warp người chơi", "View player warp info", "/pw", 1),
-        ("axplayerwarps.list", "Xem danh sách warp người chơi", "List player warps", "/pw", 1),
-        ("axplayerwarps.delay-bypass", "Bỏ qua thời gian chờ dịch chuyển warp", "Bypass player warp teleport delay", "/pw", 2),
-        ("axplayerwarps.bypass-access", "Bỏ qua giới hạn truy cập warp", "Bypass player warp access restrictions", "/pw", 2),
-        ("axplayerwarps.reload", "Tải lại cấu hình Player Warps", "Reload Player Warps config", "/pwadmin", 2),
-        ("axplayerwarps.admin", "Quản trị toàn bộ Player Warps", "Full Player Warps admin access", "/pwadmin", 2),
-        ("axplayerwarps.warps.*", "Toàn quyền tạo/số lượng warp người chơi", "Wildcard player warp limit and access", "/pw", 2),
+        ("adminsuite.playerwarps.use", "Sử dụng hệ thống Player Warps", "Use Player Warps", "/pw", 1),
+        ("adminsuite.playerwarps.create", "Tạo warp người chơi", "Create a player warp", "/pw", 1),
+        ("adminsuite.playerwarps.delete", "Xóa warp người chơi", "Delete a player warp", "/pw", 1),
+        ("adminsuite.playerwarps.edit", "Chỉnh sửa warp người chơi", "Edit a player warp", "/pw", 1),
+        ("adminsuite.playerwarps.warp", "Dịch chuyển tới warp người chơi", "Teleport to a player warp", "/pw", 1),
+        ("adminsuite.playerwarps.rate", "Đánh giá warp người chơi", "Rate a player warp", "/pw", 1),
+        ("adminsuite.playerwarps.favorite", "Đánh dấu warp yêu thích", "Favorite a player warp", "/pw", 1),
+        ("adminsuite.playerwarps.info", "Xem thông tin warp người chơi", "View player warp info", "/pw", 1),
+        ("adminsuite.playerwarps.list", "Xem danh sách warp người chơi", "List player warps", "/pw", 1),
+        ("adminsuite.playerwarps.delay-bypass", "Bỏ qua thời gian chờ dịch chuyển warp", "Bypass player warp teleport delay", "/pw", 2),
+        ("adminsuite.playerwarps.bypass-access", "Bỏ qua giới hạn truy cập warp", "Bypass player warp access restrictions", "/pw", 2),
+        ("adminsuite.playerwarps.reload", "Tải lại cấu hình Player Warps", "Reload Player Warps config", "/pwadmin", 2),
+        ("adminsuite.playerwarps.admin", "Quản trị toàn bộ Player Warps", "Full Player Warps admin access", "/pwadmin", 2),
+        ("adminsuite.playerwarps.warps.*", "Toàn quyền tạo/số lượng warp người chơi", "Wildcard player warp limit and access", "/pw", 2),
     ] {
         reg(node, vi, en, cmd, default_val);
     }

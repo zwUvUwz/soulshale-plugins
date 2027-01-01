@@ -48,8 +48,8 @@ impl ItalicsMode {
 /// Typed representation of `AnvilColors/config.yml`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AnvilColorConfig {
-    /// When `true`, players require `anvilcolors.color.*` / `anvilcolors.format.*` /
-    /// `anvilcolors.color.hex` (or `anvilcolors.hex`) permissions.
+    /// When `true`, players require `anvilcolor.color.*` / `anvilcolor.format.*` /
+    /// `anvilcolor.color.hex` (or `anvilcolor.hex`) permissions.
     pub require_permissions: bool,
     /// How vanilla anvil italics are handled on renamed items.
     pub italics: ItalicsMode,

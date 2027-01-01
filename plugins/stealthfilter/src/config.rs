@@ -24,7 +24,7 @@ pub struct StealthConfig {
     pub visibility: VisibilityConfig,
     /// Trap-safety & grief-mitigation configuration.
     pub trap_safety: TrapSafetyConfig,
-    /// Personal self-stealth limits & anti-abuse timers (`stealthguard.user`).
+    /// Personal self-stealth limits & anti-abuse timers (`stealthfilter.user`).
     pub personal: PersonalConfig,
     /// Two-step safety confirmation settings.
     pub safety: SafetyConfig,
@@ -188,7 +188,7 @@ impl Default for TrapSafetyRadiusConfig {
     }
 }
 
-/// Personal self-stealth limits for `stealthguard.user`.
+/// Personal self-stealth limits for `stealthfilter.user`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct PersonalConfig {

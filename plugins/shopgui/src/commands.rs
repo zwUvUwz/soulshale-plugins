@@ -20,7 +20,7 @@ fn has_perm(inv: &Invocation<'_>, node: &str) -> bool {
     match inv.sender() {
         Sender::Player(uuid) => {
             raw::commands::has_permission(uuid, node).unwrap_or(false)
-                || raw::commands::has_permission(uuid, "economyshopgui.admin").unwrap_or(false)
+                || raw::commands::has_permission(uuid, "shopgui.admin").unwrap_or(false)
         }
         _ => true,
     }
@@ -28,13 +28,13 @@ fn has_perm(inv: &Invocation<'_>, node: &str) -> bool {
 
 /// Core permissions registered by `shopgui`.
 pub const CORE_PERMISSIONS: &[(&str, PermissionDefault)] = &[
-    ("economyshopgui.shop", PermissionDefault::True),
-    ("economyshopgui.shop.*", PermissionDefault::True),
-    ("economyshopgui.sellall", PermissionDefault::True),
-    ("economyshopgui.sellallhand", PermissionDefault::True),
-    ("economyshopgui.sellgui", PermissionDefault::True),
-    ("economyshopgui.reload", PermissionDefault::Op),
-    ("economyshopgui.admin", PermissionDefault::Op),
+    ("shopgui.shop", PermissionDefault::True),
+    ("shopgui.shop.*", PermissionDefault::True),
+    ("shopgui.sellall", PermissionDefault::True),
+    ("shopgui.sellallhand", PermissionDefault::True),
+    ("shopgui.sellgui", PermissionDefault::True),
+    ("shopgui.reload", PermissionDefault::Op),
+    ("shopgui.admin", PermissionDefault::Op),
 ];
 
 /// Registers static permissions with the Soulshale host.
@@ -96,7 +96,7 @@ pub fn register_commands(load: &mut Load<ShopGui, Concurrent>) -> Result<()> {
     let sellgui = Command::<ShopGui, Concurrent>::literal("sellgui").executes(|plugin, _ctx, inv| {
         match inv.sender() {
             Sender::Player(uuid) => {
-                if !has_perm(inv, "economyshopgui.sellgui") {
+                if !has_perm(inv, "shopgui.sellgui") {
                     let _ = inv.reply(&to_text("&cYou do not have permission to use /sellgui."));
                     return Ok(1);
                 }
@@ -153,7 +153,7 @@ fn handle_shop(state: &Arc<RuntimeState>, inv: &Invocation<'_>, section: Option<
         )));
         return;
     };
-    if !has_perm(inv, "economyshopgui.shop") {
+    if !has_perm(inv, "shopgui.shop") {
         let _ = inv.reply(&to_text("&cYou do not have permission to open the shop."));
         return;
     }
@@ -194,10 +194,10 @@ fn handle_sellall(
     };
     let m = mode.trim().to_ascii_lowercase();
     let is_hand = m == "hand";
-    if is_hand && !has_perm(inv, "economyshopgui.sellallhand") {
+    if is_hand && !has_perm(inv, "shopgui.sellallhand") {
         return "&cYou do not have permission for /sellall hand.".to_owned();
     }
-    if !is_hand && !has_perm(inv, "economyshopgui.sellall") {
+    if !is_hand && !has_perm(inv, "shopgui.sellall") {
         return "&cYou do not have permission for /sellall.".to_owned();
     }
 
@@ -281,7 +281,7 @@ fn handle_admin(state: &Arc<RuntimeState>, inv: &Invocation<'_>, raw_args: &str)
             )
         }
         "reload" => {
-            if !has_perm(inv, "economyshopgui.reload") {
+            if !has_perm(inv, "shopgui.reload") {
                 return "&cNo permission.".to_owned();
             }
             match state.reload() {
@@ -294,7 +294,7 @@ fn handle_admin(state: &Arc<RuntimeState>, inv: &Invocation<'_>, raw_args: &str)
             }
         }
         "resetstock" => {
-            if !has_perm(inv, "economyshopgui.admin") {
+            if !has_perm(inv, "shopgui.admin") {
                 return "&cNo permission.".to_owned();
             }
             match state.storage.reset_all_stock() {
@@ -303,7 +303,7 @@ fn handle_admin(state: &Arc<RuntimeState>, inv: &Invocation<'_>, raw_args: &str)
             }
         }
         "dynamicpricing" => {
-            if !has_perm(inv, "economyshopgui.admin") {
+            if !has_perm(inv, "shopgui.admin") {
                 return "&cNo permission.".to_owned();
             }
             let b = state.bundle();
@@ -317,7 +317,7 @@ fn handle_admin(state: &Arc<RuntimeState>, inv: &Invocation<'_>, raw_args: &str)
             )
         }
         "giveitem" => {
-            if !has_perm(inv, "economyshopgui.admin") {
+            if !has_perm(inv, "shopgui.admin") {
                 return "&cNo permission.".to_owned();
             }
             if parts.len() < 3 {

@@ -20,31 +20,31 @@ use crate::gui;
 use crate::matrix::AbuseCheck;
 
 /// Member personal stealth permission (`default: true`).
-pub const PERM_USER: &str = "stealthguard.user";
+pub const PERM_USER: &str = "stealthfilter.user";
 /// Member personal `/hide all` permission (`default: false`).
-pub const PERM_USER_ALL: &str = "stealthguard.user.all";
+pub const PERM_USER_ALL: &str = "stealthfilter.user.all";
 /// Full admin permission (`default: op`).
-pub const PERM_ADMIN: &str = "stealthguard.admin";
+pub const PERM_ADMIN: &str = "stealthfilter.admin";
 /// Bypass vision & immunity permission (`default: op`).
-pub const PERM_BYPASS: &str = "stealthguard.bypass";
+pub const PERM_BYPASS: &str = "stealthfilter.bypass";
 /// Alias bypass vision permission (`default: op`).
-pub const PERM_SEE: &str = "stealthguard.see";
+pub const PERM_SEE: &str = "stealthfilter.see";
 /// Admin `/hide` permission (`default: op`).
-pub const PERM_CMD_HIDE: &str = "stealthguard.command.hide";
+pub const PERM_CMD_HIDE: &str = "stealthfilter.command.hide";
 /// Admin `/blind` permission (`default: op`).
-pub const PERM_CMD_BLIND: &str = "stealthguard.command.blind";
+pub const PERM_CMD_BLIND: &str = "stealthfilter.command.blind";
 /// Admin `/show` permission (`default: op`).
-pub const PERM_CMD_SHOW: &str = "stealthguard.command.show";
+pub const PERM_CMD_SHOW: &str = "stealthfilter.command.show";
 /// Admin `/unblind` permission (`default: op`).
-pub const PERM_CMD_UNBLIND: &str = "stealthguard.command.unblind";
+pub const PERM_CMD_UNBLIND: &str = "stealthfilter.command.unblind";
 /// Admin `/hidelist` permission (`default: op`).
-pub const PERM_CMD_HIDELIST: &str = "stealthguard.command.hidelist";
+pub const PERM_CMD_HIDELIST: &str = "stealthfilter.command.hidelist";
 /// Admin `/hidemenu` permission (`default: op`).
-pub const PERM_CMD_HIDEMENU: &str = "stealthguard.command.hidemenu";
+pub const PERM_CMD_HIDEMENU: &str = "stealthfilter.command.hidemenu";
 /// Admin `/trapsafety` permission (`default: op`).
-pub const PERM_CMD_TRAPSAFETY: &str = "stealthguard.command.trapsafety";
+pub const PERM_CMD_TRAPSAFETY: &str = "stealthfilter.command.trapsafety";
 /// Hot-reload permission (`default: op`).
-pub const PERM_CMD_RELOAD: &str = "stealthguard.command.reload";
+pub const PERM_CMD_RELOAD: &str = "stealthfilter.command.reload";
 
 type Cmd = Command<StealthFilter, soulshale_plugin::Concurrent>;
 

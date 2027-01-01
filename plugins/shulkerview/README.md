@@ -31,11 +31,11 @@ Native Rust portable shulker box viewer with strict anti-dupe locking and cooldo
 
 | Node |
 | :--- |
-| `axshulkers.admin` |
-| `axshulkers.bypass.worlds` |
-| `axshulkers.modify` |
-| `axshulkers.reload` |
-| `axshulkers.use` |
+| `shulkerview.admin` |
+| `shulkerview.bypass.worlds` |
+| `shulkerview.modify` |
+| `shulkerview.reload` |
+| `shulkerview.use` |
 
 ## Configuration & Data Files
 

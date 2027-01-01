@@ -306,7 +306,7 @@ fn parse_i64(fields: &[String], idx: usize) -> i64 {
         .max(0)
 }
 
-/// Loaded `mcmmo.users` flatfile with preserved header comments.
+/// Loaded `rpgskills.users` flatfile with preserved header comments.
 #[derive(Clone, Debug, Default)]
 pub struct LoadedUsersFile {
     /// Leading comment lines (e.g. `# mcMMO Database created on ...`).

@@ -168,17 +168,17 @@ pub struct MainConfig {
     pub use_world_inventories: bool,
     /// Default main world name used for evacuation on unload and fallback spawns.
     pub main_world: String,
-    /// Require `myworlds.world.enter.<world>` to enter a world.
+    /// Require `worldmgr.world.enter.<world>` to enter a world.
     pub use_world_enter_permissions: bool,
-    /// Require `myworlds.world.build.<world>` to break/place blocks.
+    /// Require `worldmgr.world.build.<world>` to break/place blocks.
     pub use_world_build_permissions: bool,
-    /// Require `myworlds.world.use.<world>` to interact in a world.
+    /// Require `worldmgr.world.use.<world>` to interact in a world.
     pub use_world_use_permissions: bool,
-    /// Require `myworlds.world.chat.<world>` to chat in a world.
+    /// Require `worldmgr.world.chat.<world>` to chat in a world.
     pub use_world_chat_permissions: bool,
-    /// Require `myworlds.keeplastpos` to restore a player's last position.
+    /// Require `worldmgr.keeplastpos` to restore a player's last position.
     pub keep_last_position_permission_enabled: bool,
-    /// Require `myworlds.keepinventory` to keep inventory on death.
+    /// Require `worldmgr.keepinventory` to keep inventory on death.
     pub keep_inventory_permission_enabled: bool,
 }
 

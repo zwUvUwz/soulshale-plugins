@@ -2,7 +2,7 @@
 //!
 //! Views:
 //! 1. **Main Economy Dashboard** (27 slots): player balance summary, Top Balances shortcut,
-//!    Transaction History shortcut, Quick Admin Manage shortcut (if `economygui.admin`), Close.
+//!    Transaction History shortcut, Quick Admin Manage shortcut (if `econgui.admin`), Close.
 //! 2. **Paginated Top Balances Leaderboard** (54 slots): player heads sorted richest-first.
 //! 3. **Paginated Transaction History** (54 slots): `economy_transactions` entries with `+/-`
 //!    color coding, timestamp, executor, and description.
@@ -35,17 +35,17 @@ use crate::text::{
 };
 
 /// Permission nodes registered by `econgui`.
-pub const PERM_USE: &str = "economygui.use";
+pub const PERM_USE: &str = "econgui.use";
 /// Permission node for Top Balances GUI/command.
-pub const PERM_TOP: &str = "economygui.top";
+pub const PERM_TOP: &str = "econgui.top";
 /// Permission node for viewing own transaction history.
-pub const PERM_HISTORY: &str = "economygui.history";
+pub const PERM_HISTORY: &str = "econgui.history";
 /// Permission node for viewing other players' transaction history.
-pub const PERM_HISTORY_OTHERS: &str = "economygui.history.others";
+pub const PERM_HISTORY_OTHERS: &str = "econgui.history.others";
 /// Permission node for admin balance management GUI/commands.
-pub const PERM_ADMIN: &str = "economygui.admin";
+pub const PERM_ADMIN: &str = "econgui.admin";
 /// Permission node for reloading config and language files.
-pub const PERM_RELOAD: &str = "economygui.reload";
+pub const PERM_RELOAD: &str = "econgui.reload";
 
 /// Content slots used by paginated 54-slot views (4 rows of 7 centered items = 28 per page).
 pub const PAGE_CONTENT_SLOTS: &[u32] = &[

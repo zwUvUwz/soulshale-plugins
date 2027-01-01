@@ -33,10 +33,10 @@ Native Rust chest GUI frontend for `rpgskills` with leaderboards, ability menus,
 
 | Node |
 | :--- |
-| `mcmmogui.admin` |
-| `mcmmogui.ranking` |
-| `mcmmogui.reload` |
-| `mcmmogui.use` |
+| `rpgskills-gui.admin` |
+| `rpgskills-gui.ranking` |
+| `rpgskills-gui.reload` |
+| `rpgskills-gui.use` |
 
 ## Configuration & Data Files
 

@@ -13,8 +13,8 @@ pub mod runtime;
 /// Submits permission metadata to `permcore.meta.v1` when available.
 pub(crate) fn register_permission_meta() {
     const META: &[(&str, &str, &str, &str, u32)] = &[
-        ("instantrestock.admin", "Quản trị VillagerRestock", "Administer VillagerRestock", "/vr", 2),
-        ("instantrestock.reload", "Tải lại cấu hình VillagerRestock", "Reload VillagerRestock configuration", "/vr reload", 2),
+        ("villagerrestock.admin", "Quản trị VillagerRestock", "Administer VillagerRestock", "/vr", 2),
+        ("villagerrestock.reload", "Tải lại cấu hình VillagerRestock", "Reload VillagerRestock configuration", "/vr reload", 2),
     ];
     for &(node, desc_vi, desc_en, command, default_val) in META {
         abi_support::perms::register_perm_meta(node, desc_vi, desc_en, command, default_val);

@@ -373,18 +373,18 @@ soulshale_plugin::export_plugin!(concurrent VaultCore);
 /// Submits permission metadata to `permcore.meta.v1` when available.
 pub(crate) fn register_permission_meta() {
     const META: &[(&str, &str, &str, &str, u32)] = &[
-        ("vault.balance", "Xem số dư tài khoản", "Check account balance", "/bal", 1),
-        ("vault.pay", "Chuyển tiền cho người chơi khác", "Pay money to another player", "/pay", 1),
-        ("vault.pay.bypass_min", "Bỏ qua mức chuyển tiền tối thiểu", "Bypass minimum payment amount", "/pay", 2),
-        ("vault.pay.bypass_max", "Bỏ qua mức chuyển tiền tối đa", "Bypass maximum payment amount", "/pay", 2),
-        ("vault.top", "Xem bảng xếp hạng giàu nhất", "View richest players leaderboard", "/baltop", 1),
-        ("vault.loan", "Sử dụng hệ thống vay tiền", "Use the loan system", "/loan", 1),
-        ("vault.admin", "Quản trị toàn bộ VaultCore", "Administer VaultCore", "/vc", 2),
-        ("vault.eco", "Truy cập lệnh quản lý kinh tế", "Access economy admin command", "/eco", 2),
-        ("vault.eco.give", "Cộng tiền cho người chơi", "Give money to players", "/eco give", 2),
-        ("vault.eco.take", "Trừ tiền của người chơi", "Take money from players", "/eco take", 2),
-        ("vault.eco.set", "Đặt số dư của người chơi", "Set player balance", "/eco set", 2),
-        ("vault.eco.reset", "Đặt lại số dư của người chơi", "Reset player balance", "/eco reset", 2),
+        ("vaultcore.balance", "Xem số dư tài khoản", "Check account balance", "/bal", 1),
+        ("vaultcore.pay", "Chuyển tiền cho người chơi khác", "Pay money to another player", "/pay", 1),
+        ("vaultcore.pay.bypass_min", "Bỏ qua mức chuyển tiền tối thiểu", "Bypass minimum payment amount", "/pay", 2),
+        ("vaultcore.pay.bypass_max", "Bỏ qua mức chuyển tiền tối đa", "Bypass maximum payment amount", "/pay", 2),
+        ("vaultcore.top", "Xem bảng xếp hạng giàu nhất", "View richest players leaderboard", "/baltop", 1),
+        ("vaultcore.loan", "Sử dụng hệ thống vay tiền", "Use the loan system", "/loan", 1),
+        ("vaultcore.admin", "Quản trị toàn bộ VaultCore", "Administer VaultCore", "/vc", 2),
+        ("vaultcore.eco", "Truy cập lệnh quản lý kinh tế", "Access economy admin command", "/eco", 2),
+        ("vaultcore.eco.give", "Cộng tiền cho người chơi", "Give money to players", "/eco give", 2),
+        ("vaultcore.eco.take", "Trừ tiền của người chơi", "Take money from players", "/eco take", 2),
+        ("vaultcore.eco.set", "Đặt số dư của người chơi", "Set player balance", "/eco set", 2),
+        ("vaultcore.eco.reset", "Đặt lại số dư của người chơi", "Reset player balance", "/eco reset", 2),
     ];
     for &(node, desc_vi, desc_en, command, default_val) in META {
         abi_support::perms::register_perm_meta(node, desc_vi, desc_en, command, default_val);
@@ -695,7 +695,7 @@ loans:
         let mut tax_cfg = PayTaxConfig {
             enabled: true,
             mode: TaxMode::Progressive,
-            exempt_permission: "vault.pay.tax_exempt".to_owned(),
+            exempt_permission: "vaultcore.pay.tax_exempt".to_owned(),
             sink_account: "Treasury".to_owned(),
             brackets: vec![
                 TaxBracket { up_to: Some(1_000.0), rate: 0.0 },

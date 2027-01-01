@@ -1,8 +1,8 @@
 //! Commands and permissions for `authgate` (`SparkLogin` parity):
-//! - `/sparklogin [reload|unregister <user>|resetpassword <user> [newpass]|info <user>|migrate]` (`sparklogin.admin`)
+//! - `/sparklogin [reload|unregister <user>|resetpassword <user> [newpass]|info <user>|migrate]` (`authgate.admin`)
 //!   (plus aliases `/ag`, `/authgate`)
-//! - `/changepassword <old> <new> <confirm>` (`sparklogin.player`)
-//! - `/accounts [player]` (`sparklogin.player`; other player requires `sparklogin.admin`)
+//! - `/changepassword <old> <new> <confirm>` (`authgate.player`)
+//! - `/accounts [player]` (`authgate.player`; other player requires `authgate.admin`)
 //! - Legacy `/login` (`/l`) and `/register` (`/reg`) are kept strictly for Bedrock / pre-1.21.6
 //!   clients that cannot display pre-join Configuration dialogs (Java 1.21.6+ authenticate in the
 //!   pre-join Configuration dialog before entering the world).
@@ -25,9 +25,9 @@ use crate::session::{SessionManager, now_epoch_ms};
 use crate::storage::{AccountRecord, AuthStorage, IpAccountEntry};
 
 /// Player-level permission node (`changepassword`, `accounts`).
-pub const PERM_PLAYER: &str = "sparklogin.player";
+pub const PERM_PLAYER: &str = "authgate.player";
 /// Admin-level permission node (`/sparklogin ...`, `/accounts <other>`).
-pub const PERM_ADMIN: &str = "sparklogin.admin";
+pub const PERM_ADMIN: &str = "authgate.admin";
 
 /// All permission nodes registered by `authgate`.
 pub const ALL_PERMISSIONS: [(&str, PermissionDefault); 2] = [
@@ -51,7 +51,7 @@ pub fn register_permissions(load: &mut Load<AuthGate, soulshale_plugin::Concurre
     Ok(())
 }
 
-/// Registers metadata for all `sparklogin.*` permission nodes with `permcore`.
+/// Registers metadata for all `authgate.*` permission nodes with `permcore`.
 pub fn register_perm_meta() {
     use abi_support::perms::register_perm_meta as reg;
     reg(PERM_PLAYER, "Đổi mật khẩu và xem tài khoản cá nhân", "Change password and view own accounts", "/ag", 1);

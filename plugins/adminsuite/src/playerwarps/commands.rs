@@ -19,22 +19,22 @@ use super::storage::NewWarp;
 use crate::AdminSuite;
 use super::{PluginState, teleport};
 
-/// Registers all `axplayerwarps.*` permissions.
+/// Registers all `adminsuite.playerwarps.*` permissions.
 pub fn register_permissions(load: &mut Load<AdminSuite, Concurrent>) -> Result<()> {
-    load.permission("axplayerwarps.use", PermissionDefault::True)?;
-    load.permission("axplayerwarps.create", PermissionDefault::True)?;
-    load.permission("axplayerwarps.delete", PermissionDefault::True)?;
-    load.permission("axplayerwarps.edit", PermissionDefault::True)?;
-    load.permission("axplayerwarps.warp", PermissionDefault::True)?;
-    load.permission("axplayerwarps.rate", PermissionDefault::True)?;
-    load.permission("axplayerwarps.favorite", PermissionDefault::True)?;
-    load.permission("axplayerwarps.info", PermissionDefault::True)?;
-    load.permission("axplayerwarps.list", PermissionDefault::True)?;
-    load.permission("axplayerwarps.delay-bypass", PermissionDefault::Op)?;
-    load.permission("axplayerwarps.bypass-access", PermissionDefault::Op)?;
-    load.permission("axplayerwarps.reload", PermissionDefault::Op)?;
-    load.permission("axplayerwarps.admin", PermissionDefault::Op)?;
-    load.permission("axplayerwarps.warps.*", PermissionDefault::Op)?;
+    load.permission("adminsuite.playerwarps.use", PermissionDefault::True)?;
+    load.permission("adminsuite.playerwarps.create", PermissionDefault::True)?;
+    load.permission("adminsuite.playerwarps.delete", PermissionDefault::True)?;
+    load.permission("adminsuite.playerwarps.edit", PermissionDefault::True)?;
+    load.permission("adminsuite.playerwarps.warp", PermissionDefault::True)?;
+    load.permission("adminsuite.playerwarps.rate", PermissionDefault::True)?;
+    load.permission("adminsuite.playerwarps.favorite", PermissionDefault::True)?;
+    load.permission("adminsuite.playerwarps.info", PermissionDefault::True)?;
+    load.permission("adminsuite.playerwarps.list", PermissionDefault::True)?;
+    load.permission("adminsuite.playerwarps.delay-bypass", PermissionDefault::Op)?;
+    load.permission("adminsuite.playerwarps.bypass-access", PermissionDefault::Op)?;
+    load.permission("adminsuite.playerwarps.reload", PermissionDefault::Op)?;
+    load.permission("adminsuite.playerwarps.admin", PermissionDefault::Op)?;
+    load.permission("adminsuite.playerwarps.warps.*", PermissionDefault::Op)?;
     Ok(())
 }
 
@@ -70,7 +70,7 @@ pub fn register_commands(load: &mut Load<AdminSuite, Concurrent>, state: &Arc<Pl
                     );
                     return Ok(0);
                 };
-                if !sender_has(inv, "axplayerwarps.use") {
+                if !sender_has(inv, "adminsuite.playerwarps.use") {
                     let bundle = plugin.state.playerwarps.bundle.read().clone();
                     let _ = inv.reply(
                         &bundle.prefixed(&bundle.lang.get("commands.no-permission", &[])),
@@ -110,7 +110,7 @@ pub fn register_commands(load: &mut Load<AdminSuite, Concurrent>, state: &Arc<Pl
         let cmd = Command::<AdminSuite, Concurrent>::literal(&alias)
             .executes(|plugin, _ctx, inv| {
                 let bundle = plugin.state.playerwarps.bundle.read().clone();
-                if !sender_has(inv, "axplayerwarps.admin") {
+                if !sender_has(inv, "adminsuite.playerwarps.admin") {
                     let _ = inv.reply(
                         &bundle.prefixed(&bundle.lang.get("commands.no-permission", &[])),
                     );
@@ -142,7 +142,7 @@ fn sender_has(inv: &Invocation<'_>, perm: &str) -> bool {
         Sender::Player(uuid) => {
             Player::new(uuid).has_permission(perm).unwrap_or(false)
                 || Player::new(uuid)
-                    .has_permission("axplayerwarps.admin")
+                    .has_permission("adminsuite.playerwarps.admin")
                     .unwrap_or(false)
         }
         _ => true,
@@ -463,7 +463,7 @@ pub fn dispatch_main(
             });
         }
         "reload" => {
-            if !sender_has(inv, "axplayerwarps.reload") {
+            if !sender_has(inv, "adminsuite.playerwarps.reload") {
                 let _ =
                     inv.reply(&bundle.prefixed(&bundle.lang.get("commands.no-permission", &[])));
                 return;
@@ -489,7 +489,7 @@ fn cmd_open(
         let _ = inv.reply(&bundle.prefixed(&bundle.lang.get("commands.player-only", &[])));
         return;
     };
-    if !sender_has(inv, "axplayerwarps.use") {
+    if !sender_has(inv, "adminsuite.playerwarps.use") {
         let _ = inv.reply(&bundle.prefixed(&bundle.lang.get("commands.no-permission", &[])));
         return;
     }
@@ -557,7 +557,7 @@ fn cmd_warp(
         let _ = inv.reply(&bundle.prefixed(&bundle.lang.get("commands.player-only", &[])));
         return;
     };
-    if !sender_has(inv, "axplayerwarps.warp") {
+    if !sender_has(inv, "adminsuite.playerwarps.warp") {
         let _ = inv.reply(&bundle.prefixed(&bundle.lang.get("commands.no-permission", &[])));
         return;
     }
@@ -587,7 +587,7 @@ fn cmd_create_or_set(
         let _ = inv.reply(&bundle.prefixed(&bundle.lang.get("commands.player-only", &[])));
         return;
     };
-    if !sender_has(inv, "axplayerwarps.create") {
+    if !sender_has(inv, "adminsuite.playerwarps.create") {
         let _ = inv.reply(&bundle.prefixed(&bundle.lang.get("commands.no-permission", &[])));
         return;
     }
@@ -630,7 +630,7 @@ fn cmd_create_or_set(
         && let Ok(Some(existing)) = state.storage.get_warp_by_name(name, cs)
     {
         if existing.owner_uuid.eq_ignore_ascii_case(&p_uuid_str)
-            || sender_has(inv, "axplayerwarps.admin")
+            || sender_has(inv, "adminsuite.playerwarps.admin")
         {
             match state.storage.update_location(
                 existing.id,
@@ -782,7 +782,7 @@ fn require_owned_warp(
         return None;
     };
     if let Sender::Player(uuid) = inv.sender()
-        && !sender_has(inv, "axplayerwarps.admin")
+        && !sender_has(inv, "adminsuite.playerwarps.admin")
         && !warp.owner_uuid.eq_ignore_ascii_case(&format_uuid(uuid))
     {
         let _ = inv.reply(&bundle.prefixed(&bundle.lang.get("errors.not-your-warp", &[])));
@@ -797,7 +797,7 @@ fn cmd_delete(
     bundle: &PluginConfigBundle,
     name: &str,
 ) {
-    if !sender_has(inv, "axplayerwarps.delete") {
+    if !sender_has(inv, "adminsuite.playerwarps.delete") {
         let _ = inv.reply(&bundle.prefixed(&bundle.lang.get("commands.no-permission", &[])));
         return;
     }
@@ -822,7 +822,7 @@ fn cmd_edit(
         let _ = inv.reply(&bundle.prefixed(&bundle.lang.get("commands.player-only", &[])));
         return;
     };
-    if !sender_has(inv, "axplayerwarps.edit") {
+    if !sender_has(inv, "adminsuite.playerwarps.edit") {
         let _ = inv.reply(&bundle.prefixed(&bundle.lang.get("commands.no-permission", &[])));
         return;
     }
@@ -844,7 +844,7 @@ fn cmd_setdesc(
     name: &str,
     desc: &str,
 ) {
-    if !sender_has(inv, "axplayerwarps.edit") {
+    if !sender_has(inv, "adminsuite.playerwarps.edit") {
         let _ = inv.reply(&bundle.prefixed(&bundle.lang.get("commands.no-permission", &[])));
         return;
     }
@@ -881,7 +881,7 @@ fn cmd_setcategory(
     name: &str,
     cat: &str,
 ) {
-    if !sender_has(inv, "axplayerwarps.edit") {
+    if !sender_has(inv, "adminsuite.playerwarps.edit") {
         let _ = inv.reply(&bundle.prefixed(&bundle.lang.get("commands.no-permission", &[])));
         return;
     }
@@ -922,7 +922,7 @@ fn cmd_setprice(
     amt_str: &str,
     currency: Option<&str>,
 ) {
-    if !sender_has(inv, "axplayerwarps.edit") {
+    if !sender_has(inv, "adminsuite.playerwarps.edit") {
         let _ = inv.reply(&bundle.prefixed(&bundle.lang.get("commands.no-permission", &[])));
         return;
     }
@@ -962,7 +962,7 @@ fn cmd_seticon(
     name: &str,
     explicit_mat: Option<&str>,
 ) {
-    if !sender_has(inv, "axplayerwarps.edit") {
+    if !sender_has(inv, "adminsuite.playerwarps.edit") {
         let _ = inv.reply(&bundle.prefixed(&bundle.lang.get("commands.no-permission", &[])));
         return;
     }
@@ -1008,7 +1008,7 @@ fn cmd_setaccess(
     name: &str,
     mode_str: &str,
 ) {
-    if !sender_has(inv, "axplayerwarps.edit") {
+    if !sender_has(inv, "adminsuite.playerwarps.edit") {
         let _ = inv.reply(&bundle.prefixed(&bundle.lang.get("commands.no-permission", &[])));
         return;
     }
@@ -1038,7 +1038,7 @@ fn cmd_access_list(
     kind: AccessKind,
     args: &[&str],
 ) {
-    if !sender_has(inv, "axplayerwarps.edit") {
+    if !sender_has(inv, "adminsuite.playerwarps.edit") {
         let _ = inv.reply(&bundle.prefixed(&bundle.lang.get("commands.no-permission", &[])));
         return;
     }
@@ -1144,7 +1144,7 @@ fn cmd_rate(
         let _ = inv.reply(&bundle.prefixed(&bundle.lang.get("commands.player-only", &[])));
         return;
     };
-    if !sender_has(inv, "axplayerwarps.rate") {
+    if !sender_has(inv, "adminsuite.playerwarps.rate") {
         let _ = inv.reply(&bundle.prefixed(&bundle.lang.get("commands.no-permission", &[])));
         return;
     }
@@ -1189,7 +1189,7 @@ fn cmd_favorite(
         let _ = inv.reply(&bundle.prefixed(&bundle.lang.get("commands.player-only", &[])));
         return;
     };
-    if !sender_has(inv, "axplayerwarps.favorite") {
+    if !sender_has(inv, "adminsuite.playerwarps.favorite") {
         let _ = inv.reply(&bundle.prefixed(&bundle.lang.get("commands.no-permission", &[])));
         return;
     }
@@ -1217,7 +1217,7 @@ fn cmd_info(
     bundle: &PluginConfigBundle,
     name: &str,
 ) {
-    if !sender_has(inv, "axplayerwarps.info") {
+    if !sender_has(inv, "adminsuite.playerwarps.info") {
         let _ = inv.reply(&bundle.prefixed(&bundle.lang.get("commands.no-permission", &[])));
         return;
     }
@@ -1237,13 +1237,13 @@ fn cmd_list(
     bundle: &PluginConfigBundle,
     page: usize,
 ) {
-    if !sender_has(inv, "axplayerwarps.list") {
+    if !sender_has(inv, "adminsuite.playerwarps.list") {
         let _ = inv.reply(&bundle.prefixed(&bundle.lang.get("commands.no-permission", &[])));
         return;
     }
     let mut views = state.storage.list_all_warp_views().unwrap_or_default();
     if let Sender::Player(uuid) = inv.sender()
-        && !sender_has(inv, "axplayerwarps.bypass-access")
+        && !sender_has(inv, "adminsuite.playerwarps.bypass-access")
     {
         let u = format_uuid(uuid);
         views.retain(|v| {
@@ -1292,7 +1292,7 @@ fn cmd_reload(state: &PluginState, inv: &Invocation<'_>) {
 
 fn dispatch_admin(state: &PluginState, inv: &Invocation<'_>, args: &[&str]) {
     let bundle = state.bundle.read().clone();
-    if !sender_has(inv, "axplayerwarps.admin") {
+    if !sender_has(inv, "adminsuite.playerwarps.admin") {
         let _ = inv.reply(&bundle.prefixed(&bundle.lang.get("commands.no-permission", &[])));
         return;
     }

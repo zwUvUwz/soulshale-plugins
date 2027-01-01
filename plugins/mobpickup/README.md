@@ -25,7 +25,7 @@ Native Rust mob pickup and release engine allowing players to carry entities as 
 - Shift+right-click mob capture into PDC-tagged spawn egg items (preserving entity type, custom name, custom name visibility, health, age/baby, silent, tamed).
 - Right-click block release respecting `services::may(Action::Place, ...)`.
 - Commands: `/clickmobs` (`reload`, `status`, `version`).
-- Permissions: `clickmobs.pickup`, `clickmobs.place`, `clickmobs.admin`, `clickmobs.reload`.
+- Permissions: `mobpickup.pickup`, `mobpickup.place`, `mobpickup.admin`, `mobpickup.reload`.
 
 ## Commands
 
@@ -35,11 +35,11 @@ Native Rust mob pickup and release engine allowing players to carry entities as 
 
 | Node |
 | :--- |
-| `clickmobs.admin` |
-| `clickmobs.config` |
-| `clickmobs.pickup` |
-| `clickmobs.place` |
-| `clickmobs.reload` |
+| `mobpickup.admin` |
+| `mobpickup.config` |
+| `mobpickup.pickup` |
+| `mobpickup.place` |
+| `mobpickup.reload` |
 
 ## Configuration & Data Files
 

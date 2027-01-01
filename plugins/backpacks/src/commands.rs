@@ -15,12 +15,12 @@ use crate::text::to_text;
 
 /// Static permissions registered by `backpacks`.
 pub const CORE_PERMISSIONS: &[(&str, PermissionDefault)] = &[
-    ("backpackplus.use", PermissionDefault::True),
-    ("backpackplus.give", PermissionDefault::Op),
-    ("backpackplus.open.others", PermissionDefault::Op),
-    ("backpackplus.admin", PermissionDefault::Op),
-    ("backpackplus.reload", PermissionDefault::Op),
-    ("backpackplus.keep.backpacks", PermissionDefault::Op),
+    ("backpacks.use", PermissionDefault::True),
+    ("backpacks.give", PermissionDefault::Op),
+    ("backpacks.open.others", PermissionDefault::Op),
+    ("backpacks.admin", PermissionDefault::Op),
+    ("backpacks.reload", PermissionDefault::Op),
+    ("backpacks.keep.backpacks", PermissionDefault::Op),
 ];
 
 /// Primary and alias command labels registered by `backpacks`.
@@ -41,15 +41,15 @@ pub fn register_permissions(
     Ok(())
 }
 
-/// Registers metadata for all `backpackplus.*` permission nodes with `permcore`.
+/// Registers metadata for all `backpacks.*` permission nodes with `permcore`.
 pub fn register_perm_meta() {
     use abi_support::perms::register_perm_meta as reg;
-    reg("backpackplus.use", "Sử dụng ba lô cá nhân", "Use personal backpacks", "/bp", 1);
-    reg("backpackplus.give", "Cấp ba lô cho người chơi", "Give backpacks to players", "/bp", 2);
-    reg("backpackplus.open.others", "Mở ba lô của người chơi khác", "Open another player's backpack", "/bp", 2);
-    reg("backpackplus.admin", "Toàn quyền quản trị Backpacks", "Full Backpacks administrator access", "/bp", 2);
-    reg("backpackplus.reload", "Tải lại cấu hình Backpacks", "Reload Backpacks config", "/bp", 2);
-    reg("backpackplus.keep.backpacks", "Giữ lại ba lô khi chết", "Keep backpacks on death", "/bp", 2);
+    reg("backpacks.use", "Sử dụng ba lô cá nhân", "Use personal backpacks", "/bp", 1);
+    reg("backpacks.give", "Cấp ba lô cho người chơi", "Give backpacks to players", "/bp", 2);
+    reg("backpacks.open.others", "Mở ba lô của người chơi khác", "Open another player's backpack", "/bp", 2);
+    reg("backpacks.admin", "Toàn quyền quản trị Backpacks", "Full Backpacks administrator access", "/bp", 2);
+    reg("backpacks.reload", "Tải lại cấu hình Backpacks", "Reload Backpacks config", "/bp", 2);
+    reg("backpacks.keep.backpacks", "Giữ lại ba lô khi chết", "Keep backpacks on death", "/bp", 2);
 }
 
 /// Registers `/bp`, `/backpack`, and `/backpacks`.
@@ -86,7 +86,7 @@ fn has_perm(inv: &Invocation<'_>, node: &str) -> bool {
     match inv.sender() {
         Sender::Player(uuid) => {
             raw::commands::has_permission(uuid, node).unwrap_or(false)
-                || raw::commands::has_permission(uuid, "backpackplus.admin").unwrap_or(false)
+                || raw::commands::has_permission(uuid, "backpacks.admin").unwrap_or(false)
         }
         _ => true,
     }
@@ -148,7 +148,7 @@ fn cmd_give(
     inv: &Invocation<'_>,
     args: &[&str],
 ) -> String {
-    if !has_perm(inv, "backpackplus.give") {
+    if !has_perm(inv, "backpacks.give") {
         let fb = state.i18n.raw("errors.no_perm");
         return state.bundle().msg("command-no-permissions", &fb).to_owned();
     }
@@ -224,11 +224,11 @@ fn cmd_open(state: &Arc<RuntimeState>, inv: &Invocation<'_>, args: &[&str]) -> S
     let Sender::Player(viewer) = inv.sender() else {
         return state.i18n.raw("errors.players_only");
     };
-    if !has_perm(inv, "backpackplus.use") {
+    if !has_perm(inv, "backpacks.use") {
         let fb = state.i18n.raw("errors.no_perm");
         return state.bundle().msg("command-no-permissions", &fb).to_owned();
     }
-    let bypass = has_perm(inv, "backpackplus.open.others");
+    let bypass = has_perm(inv, "backpacks.open.others");
     let viewer_std = to_std_uuid(viewer);
     let viewer_str = viewer_std.hyphenated().to_string();
 
@@ -283,7 +283,7 @@ fn cmd_open(state: &Arc<RuntimeState>, inv: &Invocation<'_>, args: &[&str]) -> S
 
 fn cmd_list(state: &Arc<RuntimeState>, inv: &Invocation<'_>, args: &[&str]) -> String {
     let owner_filter = if let Some(name) = args.first() {
-        if !has_perm(inv, "backpackplus.open.others") {
+        if !has_perm(inv, "backpacks.open.others") {
             return state.i18n.raw("errors.no_perm_list_others");
         }
         resolve_player_uuid(state, name)
@@ -395,7 +395,7 @@ fn cmd_info(state: &Arc<RuntimeState>, args: &[&str]) -> String {
 }
 
 fn cmd_reload(state: &Arc<RuntimeState>, inv: &Invocation<'_>) -> String {
-    if !has_perm(inv, "backpackplus.reload") {
+    if !has_perm(inv, "backpacks.reload") {
         return state.i18n.raw("errors.no_perm");
     }
     state.i18n.reload();

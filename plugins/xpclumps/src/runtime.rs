@@ -22,9 +22,9 @@ use crate::merge::{
 };
 
 /// Admin permission node for `/clumps status` and all admin actions.
-pub const PERM_ADMIN: &str = "clumps.admin";
+pub const PERM_ADMIN: &str = "xpclumps.admin";
 /// Permission node for `/clumps reload`.
-pub const PERM_RELOAD: &str = "clumps.reload";
+pub const PERM_RELOAD: &str = "xpclumps.reload";
 
 /// Minecraft entity type key for experience orbs.
 pub const ENTITY_XP_ORB: &str = "minecraft:experience_orb";

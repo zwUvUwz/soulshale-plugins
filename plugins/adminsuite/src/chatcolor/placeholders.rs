@@ -48,35 +48,35 @@ impl PermissionChecker for HostPermissionChecker {
 #[must_use]
 pub fn has_color_perm(perms: &dyn PermissionChecker, code: char) -> bool {
     let lower = code.to_ascii_lowercase();
-    perms.has_permission("chatcolor.admin")
-        || perms.has_permission("chatcolor.color.*")
-        || perms.has_permission(&format!("chatcolor.color.{lower}"))
+    perms.has_permission("adminsuite.chatcolor.admin")
+        || perms.has_permission("adminsuite.chatcolor.color.*")
+        || perms.has_permission(&format!("adminsuite.chatcolor.color.{lower}"))
 }
 
 /// Checks whether a player has permission for a formatting modifier (`k`..`o`).
 #[must_use]
 pub fn has_modifier_perm(perms: &dyn PermissionChecker, code: char) -> bool {
     let lower = code.to_ascii_lowercase();
-    perms.has_permission("chatcolor.admin")
-        || perms.has_permission("chatcolor.modifier.*")
-        || perms.has_permission(&format!("chatcolor.modifier.{lower}"))
+    perms.has_permission("adminsuite.chatcolor.admin")
+        || perms.has_permission("adminsuite.chatcolor.modifier.*")
+        || perms.has_permission(&format!("adminsuite.chatcolor.modifier.{lower}"))
 }
 
 /// Checks whether a player has permission for hex/gradient/pattern chat colors.
 #[must_use]
 pub fn has_hex_perm(perms: &dyn PermissionChecker) -> bool {
-    perms.has_permission("chatcolor.admin")
-        || perms.has_permission("chatcolor.color.*")
-        || perms.has_permission("chatcolor.hex")
+    perms.has_permission("adminsuite.chatcolor.admin")
+        || perms.has_permission("adminsuite.chatcolor.color.*")
+        || perms.has_permission("adminsuite.chatcolor.hex")
 }
 
 /// Checks whether a player has permission for a custom color name.
 #[must_use]
 pub fn has_custom_color_perm(perms: &dyn PermissionChecker, name: &str) -> bool {
     let key = name.trim().trim_start_matches('%');
-    perms.has_permission("chatcolor.admin")
-        || perms.has_permission("chatcolor.custom.*")
-        || perms.has_permission(&format!("chatcolor.custom.{key}"))
+    perms.has_permission("adminsuite.chatcolor.admin")
+        || perms.has_permission("adminsuite.chatcolor.custom.*")
+        || perms.has_permission(&format!("adminsuite.chatcolor.custom.{key}"))
 }
 
 /// Resolves the effective raw color string for a player, honoring `groups.yml`
@@ -89,7 +89,7 @@ pub fn resolve_effective_color_raw(
 ) -> String {
     if bundle.config.settings.force_group_colors {
         for (group_name, group_color) in &bundle.groups {
-            if perms.has_permission(&format!("chatcolor.group.{group_name}")) {
+            if perms.has_permission(&format!("adminsuite.chatcolor.group.{group_name}")) {
                 return resolve_custom_ref(bundle, group_color);
             }
         }

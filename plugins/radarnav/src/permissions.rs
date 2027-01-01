@@ -50,8 +50,8 @@ pub fn resolve_permissions(
     let mut recharge_mult = 1.0_f64;
     let mut radius_bonus = 0_i32;
     let mut silent_track = is_admin;
-    let mut bypass_energy = is_admin || has_perm("radar.bypass.energy");
-    let mut bypass_privacy = is_admin || has_perm("radar.bypass.privacy");
+    let mut bypass_energy = is_admin || has_perm("radarnav.bypass.energy");
+    let mut bypass_privacy = is_admin || has_perm("radarnav.bypass.privacy");
     let mut allow_custom_icon = is_admin;
     let mut particles: Vec<String> = DEFAULT_PARTICLES.iter().map(|s| (*s).to_owned()).collect();
     let mut colors: Vec<String> = DEFAULT_COLORS.iter().map(|s| (*s).to_owned()).collect();
@@ -104,7 +104,7 @@ pub fn resolve_permissions(
         }
     } else {
         for c in ALL_COLORS {
-            let node = format!("radar.color.{}", c.to_ascii_lowercase());
+            let node = format!("radarnav.color.{}", c.to_ascii_lowercase());
             if has_perm(&node) {
                 let owned = (*c).to_owned();
                 if !colors.contains(&owned) {

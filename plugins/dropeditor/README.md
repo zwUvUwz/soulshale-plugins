@@ -31,9 +31,9 @@ Native Rust custom mob and block drop table editor with YAML persistence and GUI
 
 | Node |
 | :--- |
-| `dropedit2.admin` |
-| `dropedit2.edit` |
-| `dropedit2.reload` |
+| `dropeditor.admin` |
+| `dropeditor.edit` |
+| `dropeditor.reload` |
 
 ## Configuration & Data Files
 

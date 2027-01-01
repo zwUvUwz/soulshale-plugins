@@ -264,10 +264,10 @@ pub fn initiate_teleport(state: &Arc<PluginState>, ctx: &Ctx<'_>, player: Uuid, 
 
     // 1. Access control check
     let bypass_access = p_handle
-        .has_permission("axplayerwarps.bypass-access")
+        .has_permission("adminsuite.playerwarps.bypass-access")
         .unwrap_or(false)
         || p_handle
-            .has_permission("axplayerwarps.admin")
+            .has_permission("adminsuite.playerwarps.admin")
             .unwrap_or(false);
     let is_wl = state
         .storage
@@ -357,10 +357,10 @@ pub fn initiate_teleport(state: &Arc<PluginState>, ctx: &Ctx<'_>, player: Uuid, 
 
     // 5. Warmup delay check
     let delay_secs = if p_handle
-        .has_permission("axplayerwarps.delay-bypass")
+        .has_permission("adminsuite.playerwarps.delay-bypass")
         .unwrap_or(false)
         || p_handle
-            .has_permission("axplayerwarps.admin")
+            .has_permission("adminsuite.playerwarps.admin")
             .unwrap_or(false)
     {
         0

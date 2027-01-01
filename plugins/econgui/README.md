@@ -33,12 +33,12 @@ Native Rust economy management chest GUIs with top balances, transaction history
 
 | Node |
 | :--- |
-| `economygui.admin` |
-| `economygui.history` |
-| `economygui.history.others` |
-| `economygui.reload` |
-| `economygui.top` |
-| `economygui.use` |
+| `econgui.admin` |
+| `econgui.history` |
+| `econgui.history.others` |
+| `econgui.reload` |
+| `econgui.top` |
+| `econgui.use` |
 
 ## Configuration & Data Files
 

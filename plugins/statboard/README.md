@@ -36,9 +36,6 @@ Native Rust player statistics tracker, detail views, chest GUI, and leaderboards
 
 | Node |
 | :--- |
-| `playerstats.admin` |
-| `playerstats.view.other` |
-| `playerstats.view.self` |
 | `statboard.admin` |
 | `statboard.view.other` |
 | `statboard.view.self` |

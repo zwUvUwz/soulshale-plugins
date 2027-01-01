@@ -26,11 +26,11 @@ use crate::wildrtp_client::{RtpEventData, WildRtpClient, on_wildrtp_event};
 pub const MAGIC_STICK_PDC_KEY: &str = "wildrtp-addons:magic_stick";
 
 /// Permission node to use the Magic RTP Stick.
-pub const PERM_MAGICSTICK: &str = "wildrtp.addons.magicstick";
+pub const PERM_MAGICSTICK: &str = "wildrtp-addons.magicstick";
 /// Wildcard permission node.
-pub const PERM_WILDCARD: &str = "wildrtp.addons.*";
+pub const PERM_WILDCARD: &str = "wildrtp-addons.*";
 /// Admin permission node.
-pub const PERM_ADMIN: &str = "wildrtp.addons.admin";
+pub const PERM_ADMIN: &str = "wildrtp-addons.admin";
 
 /// Hot-reloadable configuration & localization snapshot.
 #[derive(Clone, Debug)]

@@ -488,10 +488,10 @@ fn build_warps_menu(
 
     if !my_warps_only {
         let bypass = Player::new(player)
-            .has_permission("axplayerwarps.bypass-access")
+            .has_permission("adminsuite.playerwarps.bypass-access")
             .unwrap_or(false)
             || Player::new(player)
-                .has_permission("axplayerwarps.admin")
+                .has_permission("adminsuite.playerwarps.admin")
                 .unwrap_or(false);
         views.retain(|v| {
             bypass
@@ -1056,7 +1056,7 @@ pub fn handle_inventory_click(
             };
             let p_handle = Player::new(player);
             let p_uuid_str = format_uuid(player);
-            let is_admin = p_handle.has_permission("axplayerwarps.admin").unwrap_or(false);
+            let is_admin = p_handle.has_permission("adminsuite.playerwarps.admin").unwrap_or(false);
             if !is_admin && !warp.owner_uuid.eq_ignore_ascii_case(&p_uuid_str) {
                 let _ = p_handle.send(bundle.prefixed(&bundle.lang.get("errors.not-your-warp", &[])));
                 return Ok(());
@@ -1406,7 +1406,7 @@ fn handle_edit_warp_button(
     };
     let p_handle = Player::new(player);
     let p_uuid_str = format_uuid(player);
-    let is_admin = p_handle.has_permission("axplayerwarps.admin").unwrap_or(false);
+    let is_admin = p_handle.has_permission("adminsuite.playerwarps.admin").unwrap_or(false);
     if !is_admin && !warp.owner_uuid.eq_ignore_ascii_case(&p_uuid_str) {
         let _ = p_handle.send(bundle.prefixed(&bundle.lang.get("errors.not-your-warp", &[])));
         return Ok(());
@@ -1695,7 +1695,7 @@ fn handle_access_button(
     };
     let p_handle = Player::new(player);
     let p_uuid_str = format_uuid(player);
-    let is_admin = p_handle.has_permission("axplayerwarps.admin").unwrap_or(false);
+    let is_admin = p_handle.has_permission("adminsuite.playerwarps.admin").unwrap_or(false);
     if !is_admin && !warp.owner_uuid.eq_ignore_ascii_case(&p_uuid_str) {
         let _ = p_handle.send(bundle.prefixed(&bundle.lang.get("errors.not-your-warp", &[])));
         return Ok(());

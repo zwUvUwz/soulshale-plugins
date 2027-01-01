@@ -31,18 +31,18 @@ Native Rust central economy service provider (`vaultcore.v1`) with balance, pay,
 
 | Node |
 | :--- |
-| `vault.admin` |
-| `vault.balance` |
-| `vault.eco` |
-| `vault.eco.give` |
-| `vault.eco.reset` |
-| `vault.eco.set` |
-| `vault.eco.take` |
-| `vault.loan` |
-| `vault.pay` |
-| `vault.pay.bypass_max` |
-| `vault.pay.bypass_min` |
-| `vault.top` |
+| `vaultcore.admin` |
+| `vaultcore.balance` |
+| `vaultcore.eco` |
+| `vaultcore.eco.give` |
+| `vaultcore.eco.reset` |
+| `vaultcore.eco.set` |
+| `vaultcore.eco.take` |
+| `vaultcore.loan` |
+| `vaultcore.pay` |
+| `vaultcore.pay.bypass_max` |
+| `vaultcore.pay.bypass_min` |
+| `vaultcore.top` |
 
 ## Configuration & Data Files
 

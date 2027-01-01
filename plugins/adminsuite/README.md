@@ -34,20 +34,20 @@ Native Rust unified server administration, essentials, player-warps, and utility
 | Node |
 | :--- |
 | `adminsuite.admin` |
-| `axplayerwarps.admin` |
-| `axplayerwarps.bypass-access` |
-| `axplayerwarps.create` |
-| `axplayerwarps.delay-bypass` |
-| `axplayerwarps.delete` |
-| `axplayerwarps.edit` |
-| `axplayerwarps.favorite` |
-| `axplayerwarps.info` |
-| `axplayerwarps.list` |
-| `axplayerwarps.rate` |
-| `axplayerwarps.reload` |
-| `axplayerwarps.use` |
-| `axplayerwarps.warp` |
-| `axplayerwarps.warps.*` |
+| `adminsuite.playerwarps.admin` |
+| `adminsuite.playerwarps.bypass-access` |
+| `adminsuite.playerwarps.create` |
+| `adminsuite.playerwarps.delay-bypass` |
+| `adminsuite.playerwarps.delete` |
+| `adminsuite.playerwarps.edit` |
+| `adminsuite.playerwarps.favorite` |
+| `adminsuite.playerwarps.info` |
+| `adminsuite.playerwarps.list` |
+| `adminsuite.playerwarps.rate` |
+| `adminsuite.playerwarps.reload` |
+| `adminsuite.playerwarps.use` |
+| `adminsuite.playerwarps.warp` |
+| `adminsuite.playerwarps.warps.*` |
 
 ## Configuration & Data Files
 

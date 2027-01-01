@@ -68,10 +68,10 @@ impl ConcurrentPlugin for RpgSkillsGui {
     }
 
     fn enable(&self, _ctx: &Ctx<'_>) -> Result<()> {
-        abi_support::perms::register_perm_meta("mcmmogui.use", "Mở giao diện GUI kỹ năng RPG", "Open RPG skills GUI menu", "/skills", 1);
-        abi_support::perms::register_perm_meta("mcmmogui.ranking", "Xem bảng xếp hạng kỹ năng qua GUI", "View skill rankings via GUI", "/skills", 1);
-        abi_support::perms::register_perm_meta("mcmmogui.admin", "Quyền quản trị RpgSkills-GUI", "Administer RpgSkills-GUI plugin", "/skills", 2);
-        abi_support::perms::register_perm_meta("mcmmogui.reload", "Tải lại cấu hình RpgSkills-GUI", "Reload RpgSkills-GUI configuration", "/skills", 2);
+        abi_support::perms::register_perm_meta("rpgskills-gui.use", "Mở giao diện GUI kỹ năng RPG", "Open RPG skills GUI menu", "/skills", 1);
+        abi_support::perms::register_perm_meta("rpgskills-gui.ranking", "Xem bảng xếp hạng kỹ năng qua GUI", "View skill rankings via GUI", "/skills", 1);
+        abi_support::perms::register_perm_meta("rpgskills-gui.admin", "Quyền quản trị RpgSkills-GUI", "Administer RpgSkills-GUI plugin", "/skills", 2);
+        abi_support::perms::register_perm_meta("rpgskills-gui.reload", "Tải lại cấu hình RpgSkills-GUI", "Reload RpgSkills-GUI configuration", "/skills", 2);
         let b = self.state.bundle();
         for w in &b.warnings {
             soulshale_plugin::warn!("{PLUGIN_ID}: {w}");
