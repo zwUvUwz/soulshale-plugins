@@ -16,9 +16,11 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::thread::JoinHandle;
 
+use axum::body::Bytes;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{ConnectInfo, Path, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::extract::{ConnectInfo, Path, Query, State};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::middleware::{self, Next};
 use axum::response::{Html, IntoResponse, Json, Response};
 use axum::routing::{delete, get};
 use axum::Router;
@@ -27,7 +29,7 @@ use serde::Deserialize;
 use tokio::net::TcpListener;
 use tokio::sync::oneshot;
 
-use crate::engine::{BlueMapEngine, MapMarker, Position3D};
+use crate::engine::{BlueMapEngine, MapMarker, MarkerSetMeta, Position3D, ShapeMarker};
 
 /// Embedded single-page interactive map application (zero external CDN).
 pub const INDEX_HTML: &str = include_str!("../web/index.html");
@@ -44,6 +46,7 @@ pub fn build_router(engine: Arc<BlueMapEngine>) -> Router {
     Router::new()
         .route("/", get(index_handler))
         .route("/health", get(health_handler))
+        .route("/api/storage", get(storage_handler))
         .route("/maps/api/maps", get(maps_api_handler))
         .route("/maps/:map/live/players.json", get(players_handler))
         .route(
@@ -58,10 +61,61 @@ pub fn build_router(engine: Arc<BlueMapEngine>) -> Router {
             "/maps/:map/live/markers/:id",
             delete(markers_delete_handler),
         )
+        .route("/maps/:map/live/shapes.json", get(shapes_get_handler))
+        .route(
+            "/maps/:map/live/shapes",
+            axum::routing::post(shapes_post_handler),
+        )
         .route("/maps/:map/tiles/index.json", get(tiles_index_handler))
         .route("/maps/:map/tiles/:cx/:file", get(tile_get_handler))
+        .route("/assets/atlas.json", get(atlas_manifest_handler))
+        .route("/assets/:file", get(atlas_png_handler))
+        .route("/maps/:map/meshes/index.json", get(meshes_index_handler))
+        .route("/maps/:map/meshes/:rx/:file", get(mesh_region_get_handler))
         .route("/ws", get(ws_handler))
+        .layer(middleware::from_fn(security_headers_mw))
         .with_state(state)
+}
+
+async fn security_headers_mw(req: axum::http::Request<axum::body::Body>, next: Next) -> Response {
+    let mut resp = next.run(req).await;
+    let h = resp.headers_mut();
+    h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    h.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("SAMEORIGIN"));
+    h.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
+    h.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static(
+            "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:",
+        ),
+    );
+    resp
+}
+
+async fn storage_handler(State(state): State<WebState>) -> Json<serde_json::Value> {
+    let (ram_tiles, max_ram_tiles, db) = state.engine.storage_stats();
+    let meshes = state.engine.meshes().storage_stats();
+    let cfg = state.engine.config();
+    let effective_codec = if cfg.storage.use_compression() {
+        "deflate"
+    } else {
+        "none"
+    };
+    Json(serde_json::json!({
+        "ram_tiles": ram_tiles,
+        "max_ram_tiles": max_ram_tiles,
+        "max_db_tiles_per_map": cfg.storage.max_db_tiles_per_map,
+        "tile_ttl_days": cfg.storage.tile_ttl_days,
+        "compression": effective_codec,
+        "configured_compression": cfg.storage.compression,
+        "skip_empty_chunks": cfg.storage.skip_empty_chunks,
+        "db": db,
+        "meshes": meshes,
+        "license": "MIT OR Apache-2.0",
+        "mojang_assets_downloaded": false,
+        "external_cdn": false,
+        "telemetry": false,
+    }))
 }
 
 async fn index_handler() -> Html<&'static str> {
@@ -85,13 +139,146 @@ async fn health_handler(State(state): State<WebState>) -> Json<serde_json::Value
 async fn maps_api_handler(State(state): State<WebState>) -> Json<serde_json::Value> {
     let cfg = state.engine.config();
     let maps = state.engine.maps_api_payload();
+    let atlas = state.engine.meshes().assets().map(|a| {
+        serde_json::json!({
+            "ready": true,
+            "hash": a.atlas.hash,
+            "url": format!("/assets/atlas-{}.png", a.atlas.hash),
+            "tileCount": a.atlas.tiles.len(),
+            "width": a.atlas.width,
+            "height": a.atlas.height,
+        })
+    }).unwrap_or_else(|| serde_json::json!({ "ready": false }));
     Json(serde_json::json!({
         "title": cfg.webapp.title,
         "defaultToFlatView": cfg.webapp.default_to_flat_view,
         "minZoomDistance": cfg.webapp.min_zoom_distance,
         "maxZoomDistance": cfg.webapp.max_zoom_distance,
+        "hiresDistance": cfg.core.hires_distance,
+        "enable3dMeshes": cfg.core.enable_3d_meshes,
+        "atlas": atlas,
         "maps": maps,
     }))
+}
+
+async fn atlas_manifest_handler(State(state): State<WebState>) -> Response {
+    let Some(assets) = state.engine.meshes().assets() else {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({ "error": "atlas not built (configure client-jar-path or packs/)" })),
+        )
+            .into_response();
+    };
+    (
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, "application/json; charset=utf-8"),
+            (header::CACHE_CONTROL, "public, max-age=300"),
+        ],
+        assets.atlas.manifest_json.clone(),
+    )
+        .into_response()
+}
+
+async fn atlas_png_handler(
+    State(state): State<WebState>,
+    Path(file): Path<String>,
+) -> Response {
+    let Some(rest) = file.strip_prefix("atlas-").and_then(|s| s.strip_suffix(".png")) else {
+        return (StatusCode::BAD_REQUEST, "expected atlas-<hash>.png").into_response();
+    };
+    let Some(assets) = state.engine.meshes().assets() else {
+        return (StatusCode::NOT_FOUND, "atlas not built").into_response();
+    };
+    if rest != assets.atlas.hash {
+        return (StatusCode::NOT_FOUND, "atlas hash mismatch").into_response();
+    }
+    (
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, "image/png"),
+            (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
+        ],
+        assets.atlas.png_bytes.clone(),
+    )
+        .into_response()
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MeshIndexQuery {
+    pub min_rx: Option<i32>,
+    pub max_rx: Option<i32>,
+    pub min_rz: Option<i32>,
+    pub max_rz: Option<i32>,
+    pub limit: Option<usize>,
+}
+
+async fn meshes_index_handler(
+    State(state): State<WebState>,
+    Path(map): Path<String>,
+    Query(q): Query<MeshIndexQuery>,
+) -> Json<serde_json::Value> {
+    let cap = q.limit.unwrap_or(256).clamp(1, 1024);
+    let bounds = match (q.min_rx, q.max_rx, q.min_rz, q.max_rz) {
+        (Some(x0), Some(x1), Some(z0), Some(z1)) => Some((x0, x1, z0, z1)),
+        _ => None,
+    };
+    let regions = state
+        .engine
+        .meshes()
+        .store()
+        .map(|s| s.list_regions(&map, bounds, cap))
+        .unwrap_or_default();
+    let count = regions.len();
+    let list: Vec<serde_json::Value> = regions
+        .into_iter()
+        .map(|(rx, rz, cc, hash)| serde_json::json!([rx, rz, cc, hash]))
+        .collect();
+    Json(serde_json::json!({
+        "map": map,
+        "regionSide": crate::storage::REGION_SIDE,
+        "minY": crate::mesh::b3m::B3M_DEFAULT_MIN_Y,
+        "count": count,
+        "regions": list,
+    }))
+}
+
+async fn mesh_region_get_handler(
+    State(state): State<WebState>,
+    Path((map, rx_str, file)): Path<(String, String, String)>,
+    headers: HeaderMap,
+) -> Response {
+    let Ok(rx) = rx_str.parse::<i32>() else {
+        return (StatusCode::BAD_REQUEST, "invalid region x").into_response();
+    };
+    let Some(rz_str) = file.strip_suffix(".b3m") else {
+        return (StatusCode::BAD_REQUEST, "expected <rz>.b3m").into_response();
+    };
+    let Ok(rz) = rz_str.parse::<i32>() else {
+        return (StatusCode::BAD_REQUEST, "invalid region z").into_response();
+    };
+    let Some(store) = state.engine.meshes().store() else {
+        return (StatusCode::NOT_FOUND, "mesh store disabled").into_response();
+    };
+    let Some((bytes, etag)) = store.get_region_b3m(&map, rx, rz) else {
+        return (StatusCode::NOT_FOUND, "region mesh not cached").into_response();
+    };
+    if headers
+        .get(header::IF_NONE_MATCH)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v == etag)
+    {
+        return StatusCode::NOT_MODIFIED.into_response();
+    }
+    let mut resp = (StatusCode::OK, bytes).into_response();
+    let h = resp.headers_mut();
+    h.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/octet-stream"));
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=30"));
+    if let Ok(ev) = HeaderValue::from_str(&etag) {
+        h.insert(header::ETAG, ev);
+    }
+    resp
 }
 
 async fn players_handler(
@@ -104,15 +291,82 @@ async fn players_handler(
 async fn markers_get_handler(
     State(state): State<WebState>,
     Path(map): Path<String>,
-) -> Json<std::collections::BTreeMap<String, crate::engine::MarkerSetJson>> {
-    Json(state.engine.markers_json_for_map(&map))
+) -> Json<std::collections::BTreeMap<String, crate::engine::CombinedMarkerSetJson>> {
+    Json(state.engine.combined_markers_json_for_map(&map))
+}
+
+async fn shapes_get_handler(
+    State(state): State<WebState>,
+    Path(map): Path<String>,
+) -> Json<std::collections::BTreeMap<String, crate::engine::ShapeSetJson>> {
+    Json(state.engine.shapes_json_for_map(&map))
+}
+
+/// Request payload accepted by `POST /maps/:map/live/shapes`.
+#[derive(Debug, Deserialize)]
+pub struct ShapePostBody {
+    pub set: MarkerSetMeta,
+    pub marker: ShapeMarker,
+}
+
+async fn shapes_post_handler(
+    State(state): State<WebState>,
+    Path(map): Path<String>,
+    headers: HeaderMap,
+    connect: Option<ConnectInfo<SocketAddr>>,
+    raw_body: Bytes,
+) -> Response {
+    // Fail-closed auth BEFORE JSON parsing so unauthenticated callers always get 401.
+    if !is_authorized(&state.engine, &headers, connect.map(|c| c.0)) {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(serde_json::json!({ "error": "unauthorized" })),
+        )
+            .into_response();
+    }
+    let body: ShapePostBody = match serde_json::from_slice(&raw_body) {
+        Ok(parsed) => parsed,
+        Err(err) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({ "error": format!("invalid json: {err}") })),
+            )
+                .into_response();
+        }
+    };
+    match state.engine.upsert_shape(&map, body.set, body.marker) {
+        Ok(saved) => (StatusCode::OK, Json(saved)).into_response(),
+        Err(err) => (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "error": err })),
+        )
+            .into_response(),
+    }
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TileIndexQuery {
+    pub min_cx: Option<i32>,
+    pub max_cx: Option<i32>,
+    pub min_cz: Option<i32>,
+    pub max_cz: Option<i32>,
+    pub limit: Option<usize>,
 }
 
 async fn tiles_index_handler(
     State(state): State<WebState>,
     Path(map): Path<String>,
+    Query(q): Query<TileIndexQuery>,
 ) -> Json<serde_json::Value> {
-    let coords = state.engine.tiles().list_coords(&map);
+    let cap = q.limit.unwrap_or(crate::tiles::DEFAULT_INDEX_LIMIT).clamp(1, 4096);
+    let coords = match (q.min_cx, q.max_cx, q.min_cz, q.max_cz) {
+        (Some(x0), Some(x1), Some(z0), Some(z1)) => state
+            .engine
+            .tiles()
+            .list_coords_in_bounds(&map, x0.min(x1), x0.max(x1), z0.min(z1), z0.max(z1), cap),
+        _ => state.engine.tiles().list_coords_limited(&map, cap),
+    };
     let count = coords.len();
     Json(serde_json::json!({
         "map": map,
@@ -129,12 +383,14 @@ async fn tile_get_handler(
     let Ok(cx) = cx_str.parse::<i32>() else {
         return (StatusCode::BAD_REQUEST, "invalid chunk x").into_response();
     };
-    let (cz_str, is_json) = if let Some(s) = file.strip_suffix(".json") {
-        (s, true)
+    let (cz_str, mode) = if let Some(s) = file.strip_suffix(".json") {
+        (s, "json")
+    } else if let Some(s) = file.strip_suffix(".hbin") {
+        (s, "hbin")
     } else if let Some(s) = file.strip_suffix(".bin") {
-        (s, false)
+        (s, "bin")
     } else {
-        return (StatusCode::BAD_REQUEST, "expected <cz>.bin or <cz>.json").into_response();
+        return (StatusCode::BAD_REQUEST, "expected <cz>.bin, <cz>.hbin, or <cz>.json").into_response();
     };
     let Ok(cz) = cz_str.parse::<i32>() else {
         return (StatusCode::BAD_REQUEST, "invalid chunk z").into_response();
@@ -142,7 +398,7 @@ async fn tile_get_handler(
     let Some(tile) = state.engine.tiles().get(&map, cx, cz) else {
         return (StatusCode::NOT_FOUND, "tile not cached").into_response();
     };
-    if is_json {
+    if mode == "json" {
         return (
             StatusCode::OK,
             [(axum::http::header::CACHE_CONTROL, "public, max-age=15")],
@@ -153,6 +409,17 @@ async fn tile_get_handler(
                 "colors": tile.to_hex_palette(),
                 "rendered_ms": tile.rendered_ms,
             })),
+        )
+            .into_response();
+    }
+    if mode == "hbin" {
+        return (
+            StatusCode::OK,
+            [
+                (axum::http::header::CONTENT_TYPE, "application/octet-stream"),
+                (axum::http::header::CACHE_CONTROL, "public, max-age=15"),
+            ],
+            crate::storage::encode_compact(&tile),
         )
             .into_response();
     }
@@ -230,8 +497,9 @@ async fn markers_post_handler(
     Path(map): Path<String>,
     headers: HeaderMap,
     connect: Option<ConnectInfo<SocketAddr>>,
-    Json(body): Json<MarkerPostBody>,
+    raw_body: Bytes,
 ) -> Response {
+    // Fail-closed auth BEFORE JSON parsing so unauthenticated callers always get 401.
     if !is_authorized(&state.engine, &headers, connect.map(|c| c.0)) {
         return (
             StatusCode::UNAUTHORIZED,
@@ -239,6 +507,16 @@ async fn markers_post_handler(
         )
             .into_response();
     }
+    let body: MarkerPostBody = match serde_json::from_slice(&raw_body) {
+        Ok(parsed) => parsed,
+        Err(err) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({ "error": format!("invalid json: {err}") })),
+            )
+                .into_response();
+        }
+    };
     let marker = MapMarker {
         id: body.id.clone(),
         set: body.set,

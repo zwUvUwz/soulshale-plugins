@@ -17,6 +17,10 @@ serde_json.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "io-util", "time", "sync", "macros", "net"] }
 axum.workspace = true
 dashmap.workspace = true
+flate2.workspace = true
+hex.workspace = true
 parking_lot.workspace = true
+rusqlite.workspace = true
+sha2.workspace = true
 uuid.workspace = true
 chrono.workspace = true

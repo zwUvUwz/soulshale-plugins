@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/abi-support",
     "crates/corelib-api",
+    "crates/mythic-abi",
     "plugins/adminsuite",
     "plugins/anvilcolor",
     "plugins/authgate",
@@ -10,6 +11,7 @@ members = [
     "plugins/blastheal",
     "plugins/blockaudit",
     "plugins/bluemap",
+    "plugins/claimcore",
     "plugins/chatcolor",
     "plugins/chattags",
     "plugins/chestsort",
@@ -75,6 +77,7 @@ soulshale-plugin = { git = "https://github.com/hthoene/soulshale.git", tag = "v0
 # Shared internal crates
 abi-support = { path = "crates/abi-support" }
 corelib-api = { path = "crates/corelib-api" }
+mythic-abi = { path = "crates/mythic-abi" }
 
 # Shared dependencies
 serde = { version = "1", features = ["derive"] }

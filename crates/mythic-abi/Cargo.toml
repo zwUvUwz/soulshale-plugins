@@ -1,0 +1,18 @@
+[package]
+name = "mythic-abi"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Shared C-ABI service contracts (mythiclib.v1, modelengine.v1, mythicmobs.v1) for the Soulshale Pure Rust mythic suite."
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+abi-support.workspace = true
+soulshale-abi.workspace = true
+soulshale-plugin.workspace = true
+
+[lints]
+workspace = true

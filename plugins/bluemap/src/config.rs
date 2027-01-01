@@ -28,6 +28,8 @@ pub struct BlueMapConfig {
     pub webapp: WebappConfig,
     /// Embedded HTTP/WS server settings (`webserver.conf`).
     pub webserver: WebserverConfig,
+    /// Tile storage, compression, and retention settings (`storages/sql.conf`).
+    pub storage: StorageConfig,
     /// Configured maps (`maps/*.conf`), sorted by `(sorting, id)`.
     pub maps: Vec<MapConfig>,
     /// Non-fatal warnings encountered while parsing configs.
@@ -41,6 +43,7 @@ impl Default for BlueMapConfig {
             plugin: PluginConfig::default(),
             webapp: WebappConfig::default(),
             webserver: WebserverConfig::default(),
+            storage: StorageConfig::default(),
             maps: default_maps(),
             warnings: Vec::new(),
         }
@@ -55,16 +58,42 @@ pub struct CoreConfig {
     pub render_thread_count: i32,
     pub scan_for_mod_resources: bool,
     pub metrics: bool,
+    /// Optional local path to an operator-supplied Vanilla Minecraft client `.jar`.
+    pub client_jar_path: String,
+    /// Filename for the separate 3D `.b3m` mesh SQLite DB inside `data_dir`.
+    pub meshes_db_filename: String,
+    /// Hard disk budget cap in MiB for `bluemap_meshes.db` (`0` = unlimited).
+    pub max_db_mb: u64,
+    /// Optional TTL in days for 3D region meshes (`0` = keep until `max_db_mb`).
+    pub mesh_ttl_days: u32,
+    /// Chunk radius around spawn/player built for 3D `.b3m` meshes.
+    pub hires_render_radius: i32,
+    /// Distance in blocks at which the 3D viewer transitions from `.b3m` meshes to `hbin` LOD.
+    pub hires_distance: f64,
+    /// Master switch for compiling atlas + `.b3m` 3D meshes.
+    pub enable_3d_meshes: bool,
+    /// When `true`, renders `*_leaves` over a darkened opaque backing (eliminates snow alpha dots
+    /// and enables greedy-merging/face-culling of interior foliage for 2x+ smaller meshes).
+    pub fast_leaves: bool,
 }
 
 impl Default for CoreConfig {
     fn default() -> Self {
         Self {
-            accept_download: true,
+            // Native Rust Soulshale BlueMap downloads ZERO Mojang client jars or assets.
+            accept_download: false,
             data_dir: "bluemap".to_owned(),
             render_thread_count: 1,
-            scan_for_mod_resources: true,
+            scan_for_mod_resources: false,
             metrics: false,
+            client_jar_path: String::new(),
+            meshes_db_filename: "bluemap_meshes.db".to_owned(),
+            max_db_mb: 512,
+            mesh_ttl_days: 0,
+            hires_render_radius: 4,
+            hires_distance: 160.0,
+            enable_3d_meshes: true,
+            fast_leaves: true,
         }
     }
 }
@@ -82,7 +111,15 @@ pub struct PluginConfig {
     pub hide_below_block_light: i32,
     pub player_render_limit: i32,
     pub full_update_interval: i32,
-    /// Optional token required for `POST /maps/:map/live/markers`.
+    /// Native Rust port never downloads skins from Mojang; kept for config compatibility.
+    pub skin_download: bool,
+    /// Redacts player UUIDs in `/maps/:map/live/players.json`.
+    pub hide_player_uuids: bool,
+    /// Rounds player coordinates to nearest 16 blocks (chunk-level) for privacy.
+    pub round_player_coords: bool,
+    /// Omits player gamemode from `/maps/:map/live/players.json`.
+    pub hide_gamemode: bool,
+    /// Optional token required for `POST/DELETE /maps/:map/live/markers` and `/shapes`.
     /// When empty, only loopback (`127.0.0.1` / `::1`) callers may mutate markers.
     pub marker_write_token: String,
 }
@@ -100,8 +137,56 @@ impl Default for PluginConfig {
             hide_below_block_light: 0,
             player_render_limit: -1,
             full_update_interval: 1440,
+            skin_download: false,
+            hide_player_uuids: false,
+            round_player_coords: false,
+            hide_gamemode: false,
             marker_write_token: String::new(),
         }
+    }
+}
+
+/// Persistent SQLite tile storage & bloat-control settings (`storages/sql.conf`).
+#[derive(Debug, Clone)]
+pub struct StorageConfig {
+    pub storage_type: String,
+    /// Safe basename inside plugin `data_dir` (never arbitrary traversal path).
+    pub db_filename: String,
+    /// `"deflate"` | `"gzip"` | `"none"` (native store uses DEFLATE when smaller than raw).
+    pub compression: String,
+    /// Maximum decoded tiles kept in RAM cache.
+    pub max_ram_tiles: usize,
+    /// Maximum tiles retained in SQLite per map (`0` = unlimited).
+    pub max_db_tiles_per_map: usize,
+    /// Drop tiles older than N days (`0` = keep until cap).
+    pub tile_ttl_days: u32,
+    /// Skip persisting empty/unpopulated air-only chunks.
+    pub skip_empty_chunks: bool,
+    /// Background retention prune & WAL checkpoint cadence in seconds.
+    pub prune_interval_secs: u64,
+    /// Radius (in chunks) captured around world spawn on boot & default `/bluemap render`.
+    pub initial_render_radius: i32,
+}
+
+impl Default for StorageConfig {
+    fn default() -> Self {
+        Self {
+            storage_type: "sql".to_owned(),
+            db_filename: "bluemap_tiles.db".to_owned(),
+            compression: "deflate".to_owned(),
+            max_ram_tiles: 2048,
+            max_db_tiles_per_map: 50_000,
+            tile_ttl_days: 0,
+            skip_empty_chunks: true,
+            prune_interval_secs: 1800,
+            initial_render_radius: 6,
+        }
+    }
+}
+
+impl StorageConfig {
+    pub fn use_compression(&self) -> bool {
+        !self.compression.eq_ignore_ascii_case("none")
     }
 }
 
@@ -203,6 +288,10 @@ pub struct MapConfig {
     pub sky_light: f64,
     pub ambient_light: f64,
     pub remove_caves_below_y: i32,
+    /// Whether to include ceiling layers (default `false` in Nether to skip bedrock roof).
+    pub render_ceiling: bool,
+    /// Optional upper Y clip for 3D meshing (e.g. `Some(118)` in Nether when `render-ceiling: false`).
+    pub max_render_y: Option<i32>,
     pub enable_perspective_view: bool,
     pub enable_flat_view: bool,
     pub enable_free_flight_view: bool,
@@ -213,10 +302,10 @@ pub struct MapConfig {
 impl MapConfig {
     /// Creates a sensible default map configuration for a world id.
     pub fn default_for(id: &str, world: &str, dimension: &str, name: &str, sorting: i32) -> Self {
-        let (sky_color, void_color, ambient_light, remove_caves_below_y) = match dimension {
-            "minecraft:the_nether" => ("#290000", "#150000", 0.6, -10_000),
-            "minecraft:the_end" => ("#080010", "#080010", 0.6, -10_000),
-            _ => ("#7dabff", "#000000", 0.1, 55),
+        let (sky_color, void_color, ambient_light, remove_caves_below_y, render_ceiling, max_render_y) = match dimension {
+            "minecraft:the_nether" => ("#290000", "#150000", 0.6, -10_000, false, Some(118)),
+            "minecraft:the_end" => ("#080010", "#080010", 0.6, -10_000, true, None),
+            _ => ("#7dabff", "#000000", 0.1, 55, true, None),
         };
         Self {
             id: id.to_owned(),
@@ -230,6 +319,8 @@ impl MapConfig {
             sky_light: 1.0,
             ambient_light,
             remove_caves_below_y,
+            render_ceiling,
+            max_render_y,
             enable_perspective_view: true,
             enable_flat_view: true,
             enable_free_flight_view: true,
@@ -300,6 +391,11 @@ impl BlueMapConfig {
         if let Ok(text) = fs::read_to_string(root.join("webserver.conf")) {
             cfg.webserver = parse_webserver_conf(&text);
         }
+        if let Ok(text) = fs::read_to_string(root.join("storages").join("sql.conf")) {
+            cfg.storage = parse_storage_conf(&text);
+        } else if let Ok(text) = fs::read_to_string(root.join("storage.conf")) {
+            cfg.storage = parse_storage_conf(&text);
+        }
 
         let maps_dir = root.join("maps");
         if maps_dir.is_dir() {
@@ -350,12 +446,20 @@ port: 8100
 # bind: \"127.0.0.1:0\" # use \"auto\" or \"0\" for ephemeral port
 ";
         let core = "\
-# BlueMap Core Config (Soulshale native port)
-accept-download: true
+# BlueMap Core Config (Soulshale native port — zero Mojang asset download required)
+accept-download: false
 data: \"bluemap\"
 render-thread-count: 1
 scan-for-mod-resources: false
 metrics: false
+client-jar-path: \"\"
+meshes-db-filename: \"bluemap_meshes.db\"
+max-db-mb: 512
+mesh-ttl-days: 0
+hires-render-radius: 4
+hires-distance: 160
+enable-3d-meshes: true
+fast-leaves: true
 ";
         let plugin = "\
 # BlueMap Plugin Config (Soulshale native port)
@@ -367,9 +471,27 @@ hide-vanished: true
 hide-invisible: true
 hide-sneaking: false
 hide-different-world: false
+hide-player-uuids: false
+round-player-coords: false
+hide-gamemode: false
+skin-download: false
 player-render-limit: -1
 full-update-interval: 1440
 ";
+        let storage = "\
+# BlueMap SQLite Tile Storage (Soulshale native port — compact DEFLATE + hash dedup + bounded cap)
+storage-type: sql
+connection-url: \"jdbc:sqlite:bluemap_tiles.db\"
+compression: deflate
+max-ram-tiles: 2048
+max-db-tiles-per-map: 50000
+tile-ttl-days: 0
+skip-empty-chunks: true
+prune-interval-secs: 1800
+initial-render-radius: 6
+";
+        fs::create_dir_all(dir.join("storages"))?;
+        fs::write(dir.join("storages").join("sql.conf"), storage)?;
         let webapp = "\
 # BlueMap Webapp Config (Soulshale native port)
 enabled: true
@@ -569,6 +691,37 @@ pub fn parse_core_conf(input: &str) -> CoreConfig {
     if let Some(v) = map.get_bool("metrics") {
         cfg.metrics = v;
     }
+    if let Some(v) = map.get_str("client-jar-path") {
+        cfg.client_jar_path = v.to_owned();
+    }
+    if let Some(v) = map.get_str("meshes-db-filename") {
+        let base = v.rsplit(['/', '\\']).next().unwrap_or(v).trim();
+        let clean: String = base
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+            .collect();
+        if !clean.is_empty() && !clean.contains("..") && clean.ends_with(".db") {
+            cfg.meshes_db_filename = clean;
+        }
+    }
+    if let Some(v) = map.get_i32("max-db-mb") {
+        cfg.max_db_mb = v.max(0) as u64;
+    }
+    if let Some(v) = map.get_i32("mesh-ttl-days") {
+        cfg.mesh_ttl_days = v.max(0) as u32;
+    }
+    if let Some(v) = map.get_i32("hires-render-radius") {
+        cfg.hires_render_radius = v.clamp(0, 12);
+    }
+    if let Some(v) = map.get_f64("hires-distance") {
+        cfg.hires_distance = v.clamp(32.0, 1024.0);
+    }
+    if let Some(v) = map.get_bool("enable-3d-meshes") {
+        cfg.enable_3d_meshes = v;
+    }
+    if let Some(v) = map.get_bool("fast-leaves") {
+        cfg.fast_leaves = v;
+    }
     cfg
 }
 
@@ -606,8 +759,63 @@ pub fn parse_plugin_conf(input: &str) -> PluginConfig {
     if let Some(v) = map.get_i32("full-update-interval") {
         cfg.full_update_interval = v;
     }
+    if let Some(v) = map.get_bool("skin-download") {
+        cfg.skin_download = v;
+    }
+    if let Some(v) = map.get_bool("hide-player-uuids") {
+        cfg.hide_player_uuids = v;
+    }
+    if let Some(v) = map.get_bool("round-player-coords") {
+        cfg.round_player_coords = v;
+    }
+    if let Some(v) = map.get_bool("hide-gamemode") {
+        cfg.hide_gamemode = v;
+    }
     if let Some(v) = map.get_str("marker-write-token") {
         cfg.marker_write_token = v.to_owned();
+    }
+    cfg
+}
+
+/// Parses `storages/sql.conf` (or `storage.conf`).
+pub fn parse_storage_conf(input: &str) -> StorageConfig {
+    let map = HoconMap::parse(input);
+    let mut cfg = StorageConfig::default();
+    if let Some(v) = map.get_str("storage-type") {
+        cfg.storage_type = v.to_ascii_lowercase();
+    }
+    if let Some(v) = map.get_str("connection-url") {
+        // Extract safe basename from `jdbc:sqlite:<path>` without allowing path traversal.
+        let raw = v.strip_prefix("jdbc:sqlite:").unwrap_or(v);
+        let base = raw.rsplit(['/', '\\']).next().unwrap_or(raw).trim();
+        let clean: String = base
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+            .collect();
+        if !clean.is_empty() && !clean.contains("..") && clean.ends_with(".db") {
+            cfg.db_filename = clean;
+        }
+    }
+    if let Some(v) = map.get_str("compression") {
+        cfg.compression = v.to_ascii_lowercase();
+    }
+    if let Some(v) = map.get_i32("max-ram-tiles") {
+        cfg.max_ram_tiles = v.clamp(64, 65_536) as usize;
+    }
+    if let Some(v) = map.get_i32("max-db-tiles-per-map") {
+        cfg.max_db_tiles_per_map = v.max(0) as usize;
+    }
+    if let Some(v) = map.get_i32("tile-ttl-days") {
+        cfg.tile_ttl_days = v.max(0) as u32;
+    }
+    if let Some(v) = map.get_bool("skip-empty-chunks") {
+        cfg.skip_empty_chunks = v;
+    }
+    if let Some(v) = map.get_i32("prune-interval-secs") {
+        cfg.prune_interval_secs = v.clamp(60, 86_400) as u64;
+    }
+    if let Some(v) = map.get_i32("initial-render-radius") {
+        cfg.initial_render_radius = v.clamp(0, 12);
     }
     cfg
 }
@@ -699,6 +907,17 @@ pub fn parse_map_conf(id: &str, input: &str) -> MapConfig {
     }
     if let Some(v) = map.get_i32("remove-caves-below-y") {
         cfg.remove_caves_below_y = v;
+    }
+    if let Some(v) = map.get_bool("render-ceiling") {
+        cfg.render_ceiling = v;
+        if v {
+            cfg.max_render_y = None;
+        } else if cfg.max_render_y.is_none() {
+            cfg.max_render_y = Some(118);
+        }
+    }
+    if let Some(v) = map.get_i32("max-y") {
+        cfg.max_render_y = Some(v);
     }
     if let Some(v) = map.get_bool("enable-perspective-view") {
         cfg.enable_perspective_view = v;

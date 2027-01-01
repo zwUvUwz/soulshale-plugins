@@ -9,9 +9,13 @@
 //! - Throttled `PlayerMove` listener writing into `DashMap` with zero-alloc unchanged fast path
 //! - `/bm` and `/bluemap` command suite + `permcore` bilingual metadata
 
+pub mod assets;
 pub mod commands;
 pub mod config;
 pub mod engine;
+pub mod mesh;
+pub mod service;
+pub mod storage;
 pub mod tiles;
 pub mod web;
 
@@ -76,6 +80,10 @@ impl ConcurrentPlugin for BlueMapPlugin {
 
     fn enable(&self, _ctx: &Ctx<'_>) -> Result<()> {
         commands::register_perm_meta();
+        service::set_global_engine(Arc::clone(&self.engine));
+        if let Err(err) = service::provide() {
+            soulshale_plugin::warn!("{PLUGIN_ID}: failed providing {}: {err}", service::SERVICE_BLUEMAP_V1);
+        }
 
         let cfg = self.engine.config();
         for warn in &cfg.warnings {
@@ -106,13 +114,67 @@ impl ConcurrentPlugin for BlueMapPlugin {
                 cfg.maps.len()
             );
         }
+
+        // Build texture atlas & block models off-thread when 3D meshes are enabled,
+        // then kick off initial spawn-area terrain + 3D mesh snapshot.
+        let eng_boot = Arc::clone(&self.engine);
+        let init_radius = cfg.storage.initial_render_radius;
+        if cfg.core.enable_3d_meshes {
+            let _ = std::thread::Builder::new()
+                .name("bluemap-atlas".to_owned())
+                .spawn(move || {
+                    let core = eng_boot.config().core;
+                    match eng_boot.meshes().rebuild_assets(eng_boot.data_dir(), &core) {
+                        Ok((tiles, hash, notes)) => {
+                            for note in notes {
+                                soulshale_plugin::info!("{PLUGIN_ID}: {note}");
+                            }
+                            if tiles > 0 {
+                                soulshale_plugin::info!(
+                                    "{PLUGIN_ID}: atlas ready ({tiles} tiles, hash={hash})"
+                                );
+                            }
+                        }
+                        Err(err) => {
+                            soulshale_plugin::warn!("{PLUGIN_ID}: atlas build failed: {err}");
+                        }
+                    }
+                    if init_radius > 0 {
+                        let _ = scheduler::run_on(Owner::Global, 20, move |_ctx| {
+                            let _ = tiles::schedule_world_spawn_render(Arc::clone(&eng_boot), None, init_radius);
+                            Ok(())
+                        });
+                    }
+                });
+        } else if init_radius > 0 {
+            let _ = scheduler::run_on(Owner::Global, 40, move |_ctx| {
+                let _ = tiles::schedule_world_spawn_render(Arc::clone(&eng_boot), None, init_radius);
+                Ok(())
+            });
+        }
+
+        // Periodic SQLite retention prune & WAL checkpoint to keep bluemap_tiles.db lean.
+        let prune_ticks = cfg.storage.prune_interval_secs.max(60).saturating_mul(20);
+        let eng_prune = Arc::clone(&self.engine);
+        let _ = scheduler::every(Owner::Global, prune_ticks, prune_ticks, move |_ctx| {
+            let removed = eng_prune.prune_storage();
+            if removed > 0 {
+                soulshale_plugin::info!("{PLUGIN_ID}: pruned {removed} old terrain tile(s)");
+            }
+            Ok(())
+        });
+
         Ok(())
     }
 
     fn disable(&self, _ctx: &Ctx<'_>) -> Result<()> {
+        let _ = service::withdraw();
+        service::clear_global_engine();
         if let Some(handle) = self.webserver.lock().take() {
             handle.shutdown();
         }
+        self.engine.tiles().checkpoint_store(true);
+        self.engine.meshes().checkpoint(true);
         soulshale_plugin::info!("{PLUGIN_ID} disabled cleanly");
         Ok(())
     }

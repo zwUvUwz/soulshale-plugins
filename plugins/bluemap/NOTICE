@@ -1,0 +1,34 @@
+Soulshale BlueMap (Native Rust Plugin) — Data, Privacy & Attribution Notice
+============================================================================
+
+1. Project License
+   This plugin is an independent, clean-room native Rust implementation for
+   Soulshale servers, dual-licensed under MIT OR Apache-2.0 (see LICENSE).
+
+2. BlueMap Attribution
+   Configuration filenames/schemas (core.conf, plugin.conf, webapp.conf,
+   webserver.conf, maps/*.conf, storages/sql.conf) and live JSON endpoints
+   (/maps/:map/live/players.json, markers.json, shapes.json) maintain
+   compatibility with the BlueMap project (MIT License, Blue / Lukas Rieger,
+   https://github.com/BlueMap-Minecraft/BlueMap).
+   No Java source code, compiled bytecode, or Three.js webapp bundle from
+   upstream BlueMap is copied or redistributed here.
+   This project is NOT affiliated with or endorsed by BlueMap-Minecraft.
+
+3. Mojang / Minecraft Assets & EULA
+   Unlike Java BlueMap, this native Rust plugin does NOT download, extract,
+   cache, or redistribute any Minecraft client JAR, block model, texture,
+   font, or Mojang asset. Terrain rendering uses solely runtime block map
+   colors provided by the Soulshale host (`map_colors()`) and an embedded,
+   zero-CDN HTML5 Canvas interface (`web/index.html`).
+   Default config sets `accept-download: false`, `skin-download: false`, and
+   `metrics: false`.
+   "Minecraft" is a trademark of Mojang AB / Microsoft Corporation.
+
+4. External Connections & Privacy
+   - Zero telemetry, zero analytics, zero external CDN/font/script requests.
+   - Strict HTTP Content-Security-Policy restricts browser fetches to `'self'`.
+   - Administrators can enable `hide-player-uuids`, `round-player-coords`,
+     and `hide-gamemode` in `plugin.conf` to reduce public exposure.
+   - Marker/shape write endpoints (`POST/DELETE`) require `x-auth-token`
+     (checked in constant time BEFORE JSON parsing) or loopback peer IP.
