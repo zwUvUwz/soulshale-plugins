@@ -3,12 +3,12 @@
 //! Schema matches legacy `EconomyGUI/database.db` exactly:
 //! ```sql
 //! CREATE TABLE IF NOT EXISTS economy_transactions (
-//!     id INTEGER PRIMARY KEY AUTOINCREMENT,
-//!     uuid VARCHAR(36) NOT NULL,
-//!     timestamp BIGINT NOT NULL,
-//!     description VARCHAR(255),
-//!     amount DOUBLE NOT NULL,
-//!     executor VARCHAR(36)
+//!  id INTEGER PRIMARY KEY AUTOINCREMENT,
+//!  uuid VARCHAR(36) NOT NULL,
+//!  timestamp BIGINT NOT NULL,
+//!  description VARCHAR(255),
+//!  amount DOUBLE NOT NULL,
+//!  executor VARCHAR(36)
 //! )
 //! ```
 

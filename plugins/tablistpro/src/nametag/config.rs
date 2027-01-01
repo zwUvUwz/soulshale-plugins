@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use serde_yaml::{Mapping, Value};
 
-/// Current supported schema version matching `UnlimitedNameTags 2.0.1`.
+/// Current supported schema version matching `UnlimitedNameTags`.
 pub const CURRENT_SCHEMA_VERSION: u32 = 7;
 
 /// Default vertical offset matching UnlimitedNameTags v7.

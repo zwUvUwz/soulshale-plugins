@@ -1,4 +1,4 @@
-//! Exact CoreProtect SQLite schema definitions, action constants, and table DDL.
+//! 23.3 SQLite schema definitions, action constants, and table DDL.
 //!
 //! All DDL uses `CREATE TABLE IF NOT EXISTS` and `CREATE INDEX IF NOT EXISTS` so existing
 //! CoreProtect databases (such as `../CoreProtect/database.db`) are opened and extended

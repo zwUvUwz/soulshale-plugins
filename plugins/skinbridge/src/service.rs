@@ -1,9 +1,9 @@
 //! Soulshale service contracts & placeholders:
 //! 1. `skinsrestorer` placeholder namespace (`%skinsrestorer_skin_name_or_none%`,
-//!    `%skinsrestorer_skin_name_or_player_name%`, `%skinsrestorer_texture_id%`,
-//!    `%skinsrestorer_texture_url%`, and standard SR 15 aliases).
+//!  `%skinsrestorer_skin_name_or_player_name%`, `%skinsrestorer_texture_id%`,
+//!  `%skinsrestorer_texture_url%`, and standard SR 15 aliases).
 //! 2. Versioned C-ABI service table `skinbridge.v1` registered via `abi_support::service::provide`.
-//!    Every FFI callback is wrapped in `abi_support::ffi::catch_status_logged`.
+//!  Every FFI callback is wrapped in `abi_support::ffi::catch_status_logged`.
 
 use std::sync::{Arc, OnceLock};
 

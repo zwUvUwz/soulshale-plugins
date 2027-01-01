@@ -30,7 +30,7 @@ use crate::storage::AuthStorage;
 /// Minimum Java protocol version supporting native dialogs (Minecraft 1.21.6).
 pub const DIALOG_MIN_PROTOCOL: i32 = 771;
 
-/// Exact SparkLogin custom click action identifiers (`DialogFactory`).
+/// custom click action identifiers (`DialogFactory`).
 pub const ACTION_LOGIN_SUBMIT: &str = "sparklogin:login_submit";
 /// Cancel button on the Login dialog.
 pub const ACTION_LOGIN_CANCEL: &str = "sparklogin:login_cancel";
@@ -348,7 +348,7 @@ pub fn handle_player_configure(plugin: &AuthGate, ev: &event::PlayerConfigureEve
         }
     };
 
-    // Session bypass (1:1 SparkLogin ConnectionConfigureListener behavior).
+    // Session bypass (SparkLogin ConnectionConfigureListener behavior).
     if let Some(ref acc) = account
         && can_auto_relogin(
             acc,

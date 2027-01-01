@@ -190,7 +190,7 @@ impl Default for AxConfig {
             save_limits.insert(key.to_owned(), -1);
         }
         Self {
-            prefix: "<gradient:#00AAFF:#00CCFF><b>AxInventoryRestore</b></gradient> &7» ".to_owned(),
+            prefix: "<gradient:#00AAFF:#00CCFF><b>InvRestore</b></gradient> &7» ".to_owned(),
             database: DatabaseConfig::default(),
             cleanup_after_days: 14,
             date_format: "yyyy/MM/dd HH:mm:ss".to_owned(),

@@ -293,7 +293,7 @@ impl CmiStorage {
         Ok(())
     }
 
-    /// Adds or replaces a named home for a player.
+    /// Adds or inspired by a named home for a player.
     pub fn set_home(&self, uuid: &str, username: &str, name: &str, loc: &CmiLocation) -> AdminResult<usize> {
         let user = self.ensure_user(uuid, username)?;
         let mut homes = user.homes_map();

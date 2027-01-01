@@ -1,10 +1,10 @@
-//! `sitpose` — native Rust Soulshale plugin inspired by `GSit`.
+//! `sitpose` — native Rust plugin inspired by `GSit`.
 //!
 //! Features:
 //! - Direct config/lang/DB compatibility with sibling `../GSit/` (`config.yml`, `lang/*.yml`,
-//!   `data/data.db` with exact `gsit_sit_toggle`, `gsit_player_toggle`, `gsit_crawl_toggle` tables).
+//!  `data/data.db` with exact `gsit_sit_toggle`, `gsit_player_toggle`, `gsit_crawl_toggle` tables).
 //! - Right-click stair/slab/carpet/snow sitting with configurable tags, offsets, `bottom-part-only`,
-//!   `empty-hand-only`, `max-distance`, `same-block-rest`, and `center-block`.
+//!  `empty-hand-only`, `max-distance`, `same-block-rest`, and `center-block`.
 //! - Player-on-player stacking (`PlayerSit`) with `max-stack` and `sneak-ejects`.
 //! - Pose (`/lay`, `/bellyflop`, `/spin`) and crawl (`/crawl` + double-sneak) session tracking.
 //! - Clean session teardown on dismount, quit, death, world change, damage, block break, and disable.
@@ -648,7 +648,7 @@ mod tests {
             StartOutcome::BlockOccupied
         );
 
-        // Pose replaces sit cleanly.
+        // Pose inspired by sit cleanly.
         assert_eq!(
             engine.start_session(
                 p1,

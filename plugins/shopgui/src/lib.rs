@@ -1,10 +1,10 @@
-//! `shopgui` — native Rust Soulshale plugin inspired by `EconomyShopGUI-Premium`.
+//! `shopgui` — native Rust plugin inspired by `EconomyShopGUI-Premium-6.2.2`.
 //!
 //! - Direct compatibility with sibling `../EconomyShopGUI-Premium/` (`config.yml`,
-//!   `LanguageFiles/lang-*.yml`, all `sections/*.yml`, all `shops/*.yml`).
+//!  `LanguageFiles/lang-*.yml`, all `sections/*.yml`, all `shops/*.yml`).
 //! - Preserves all 11 exact SQLite WAL tables in `database.db`.
 //! - Interactive Chest GUIs (`abi_support::menu::OpenMenuTracker`) for Main Menu, paginated
-//!   Section Shop, Buy/Sell Quantity Screen, and `/sellgui`.
+//!  Section Shop, Buy/Sell Quantity Screen, and `/sellgui`.
 //! - Registers `%esgui_*%` placeholders and exports `shopgui.v1` C-ABI service.
 
 pub mod commands;

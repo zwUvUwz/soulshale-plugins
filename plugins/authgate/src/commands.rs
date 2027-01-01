@@ -1,11 +1,11 @@
 //! Commands and permissions for `authgate` (`SparkLogin` parity):
 //! - `/sparklogin [reload|unregister <user>|resetpassword <user> [newpass]|info <user>|migrate]` (`authgate.admin`)
-//!   (plus aliases `/ag`, `/authgate`)
+//!  (plus aliases `/ag`, `/authgate`)
 //! - `/changepassword <old> <new> <confirm>` (`authgate.player`)
 //! - `/accounts [player]` (`authgate.player`; other player requires `authgate.admin`)
 //! - Legacy `/login` (`/l`) and `/register` (`/reg`) are kept strictly for Bedrock / pre-1.21.6
-//!   clients that cannot display pre-join Configuration dialogs (Java 1.21.6+ authenticate in the
-//!   pre-join Configuration dialog before entering the world).
+//!  clients that cannot display pre-join Configuration dialogs (Java 1.21.6+ authenticate in the
+//!  pre-join Configuration dialog before entering the world).
 
 use std::path::PathBuf;
 

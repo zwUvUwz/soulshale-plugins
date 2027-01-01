@@ -2,14 +2,14 @@
 //!
 //! Views:
 //! 1. **Skill Overview** (`SkillOverview.yml`): shows all configured skills with live level/XP
-//!    from `rpgskills.v1`, player summary head, party status, and leaderboard shortcut.
+//!  from `rpgskills.v1`, player summary head, party status, and leaderboard shortcut.
 //! 2. **Per-Skill Abilities** (`gui/abilities/<Skill>.yml`): displays abilities, types, and
-//!    localized descriptions for the chosen skill.
+//!  localized descriptions for the chosen skill.
 //! 3. **Player Ranking / Leaderboard** (`PlayerRanking.yml`): paginated leaderboard populated via
-//!    `rpgskills.v1::get_top_json`, with skill category cycling.
+//!  `rpgskills.v1::get_top_json`, with skill category cycling.
 //! 4. **Fishing Treasure** (`FishingTreasure.yml`): paginated curated fishing treasure showcase.
 //! 5. **Language Selector** (`LanguageSelector.yml`): switches per-player GUI locale and persists
-//!    to `data.yml`.
+//!  to `data.yml`.
 
 use std::collections::HashMap;
 use std::path::PathBuf;

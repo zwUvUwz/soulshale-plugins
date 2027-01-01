@@ -65,7 +65,7 @@ unsafe impl ServiceTable for StealthFilterServiceV1 {
 
 static GLOBAL_STATE: OnceLock<RwLock<Option<Arc<StealthServiceState>>>> = OnceLock::new();
 
-/// Installs or replaces the runtime state backing [`STEALTHFILTER_SERVICE_V1`].
+/// Installs or inspired by the runtime state backing [`STEALTHFILTER_SERVICE_V1`].
 pub fn set_global_state(state: Arc<StealthServiceState>) {
     if let Some(cell) = GLOBAL_STATE.get() {
         *cell.write() = Some(state);

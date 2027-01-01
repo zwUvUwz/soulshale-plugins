@@ -1,17 +1,17 @@
 //! Commands and permissions for `wildrtp` (BetterRTP parity):
 //! - `/rtp` (aliases `/betterrtp`, `/wild`)
-//!   - bare self-RTP
-//!   - `player <target> [world] [biome]`
-//!   - `world <world> [biome]`
-//!   - `biome <biome>`
-//!   - `location <name>`
-//!   - `info [worlds|world|particles|shapes|potion_effects]`
-//!   - `reload`
-//!   - `version`
-//!   - `help`
-//!   - `edit <default|customworld|world|override|world_type|blacklistedblocks> ...`
-//!   - `test`
-//!   - `settings`
+//!  - bare self-RTP
+//!  - `player <target> [world] [biome]`
+//!  - `world <world> [biome]`
+//!  - `biome <biome>`
+//!  - `location <name>`
+//!  - `info [worlds|world|particles|shapes|potion_effects]`
+//!  - `reload`
+//!  - `version`
+//!  - `help`
+//!  - `edit <default|customworld|world|override|world_type|blacklistedblocks> ...`
+//!  - `test`
+//!  - `settings`
 
 use std::sync::Arc;
 

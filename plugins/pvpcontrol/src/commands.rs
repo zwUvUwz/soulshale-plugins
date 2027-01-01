@@ -6,7 +6,7 @@
 //! - `/pvptag [player]`
 //! - `/pvpoverride`
 //! - `/pvplist`
-//! - `/pm` (`/pvpmanager`: `reload`, `status`, `version`, `cleanup`, `world <world> <on|off|none>`)
+//! - `/pm` (`/pvpcontrol`: `reload`, `status`, `version`, `cleanup`, `world <world> <on|off|none>`)
 
 use soulshale_plugin::prelude::*;
 use soulshale_plugin::{Invocation, Sender};
@@ -1000,7 +1000,7 @@ fn cmd_pm(plugin: &PvPControl, _ctx: &Ctx<'_>, inv: &Invocation<'_>) -> Result<i
             reply_raw(
                 inv,
                 &format!(
-                    "{} &fPvPControl v{} &8(PvPManager 4.1.71 1:1 native Rust)",
+                    "{} &fPvPControl v{} &8(native Rust PvP engine)",
                     plugin.engine.messages().prefix(),
                     env!("CARGO_PKG_VERSION")
                 ),

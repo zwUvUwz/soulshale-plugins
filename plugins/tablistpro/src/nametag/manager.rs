@@ -40,7 +40,7 @@ pub type BubblePassengers = (i32, Vec<(Uuid, Vec<i32>)>);
 const SYNTHETIC_ENTITY_ID_BASE: i32 = 1_900_000_000;
 const SYNTHETIC_ENTITY_ID_WRAP: i32 = 2_050_000_000;
 
-/// Permission nodes matching `UnlimitedNameTags 2.0.1`.
+/// Permission nodes matching `UnlimitedNameTags`.
 pub const PERM_SHOW_NAMETAGS: &str = "tablistpro.nametags.shownametags";
 pub const PERM_SHOW_OWN_NAMETAG: &str = "tablistpro.nametags.showownnametag";
 

@@ -150,7 +150,7 @@ pub fn extract_profession_from_snbt(snbt: &str) -> Option<String> {
 
 /// Applies an SNBT override for a trade offer in `VILLAGER_REPLENISH_TRADE` / `PLAYER_TRADE`.
 ///
-/// Replaces integer fields like `uses:<n>`, `maxUses:<n>`, and optionally `demand:<n>` when
+/// inspired by integer fields like `uses:<n>`, `maxUses:<n>`, and optionally `demand:<n>` when
 /// `disablePricePenalty` is enabled. Returns `Some(updated_snbt)` only when a change was made.
 #[must_use]
 pub fn rewrite_offer_snbt(cfg: &InstantRestockConfig, snbt: &str) -> Option<String> {

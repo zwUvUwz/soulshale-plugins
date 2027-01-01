@@ -3,16 +3,16 @@
 //! Hooks clientbound PLAY packets directly on Soulshale's network threads via
 //! `soulshale_plugin::network::listen`:
 //! - **Entity packets** (`add_entity`, `move_entity_*`, `teleport_entity`, `entity_position_sync`,
-//!   `rotate_head`, `set_entity_data`, `set_equipment`, `animate`, `set_entity_motion`,
-//!   `entity_event`, `hurt_animation`, `take_item_entity`): zero-allocation VarInt fast-path
-//!   checking `entity_id -> hidden_player`!
+//!  `rotate_head`, `set_entity_data`, `set_equipment`, `animate`, `set_entity_motion`,
+//!  `entity_event`, `hurt_animation`, `take_item_entity`): zero-allocation VarInt fast-path
+//!  checking `entity_id -> hidden_player`!
 //! - **Sound packets** (`minecraft:sound`, `minecraft:sound_entity`): suppresses footsteps,
-//!   chests, doors, eating, combat, and entity sounds emitted by hidden players within
-//!   `sound-radius` (and `350ms` action window matching StealthGuard).
+//!  chests, doors, eating, combat, and entity sounds emitted by hidden players within
+//!  `sound-radius` (and `350ms` action window matching StealthGuard).
 //! - **Particle packets** (`minecraft:level_particles`): suppresses particles emitted near hidden
-//!   players within `particle-radius`.
+//!  players within `particle-radius`.
 //! - **Tablist packets** (`minecraft:player_info_update`): strips hidden player entries from
-//!   `entries` (rewriting if partial, cancelling if all entries were hidden).
+//!  `entries` (rewriting if partial, cancelling if all entries were hidden).
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -187,11 +187,11 @@ pub fn decide_entity_packet(
 ///
 /// Suppresses the packet for `viewer` if:
 /// 1. At least one player hidden from `viewer` (in the same world) is within `max_radius` AND
-///    either directly at the emission point (`<= PROXIMITY_RADIUS_SQ`) or performed a recent
-///    action (within `ACTION_WINDOW_MS`) near the emission point.
+///  either directly at the emission point (`<= PROXIMITY_RADIUS_SQ`) or performed a recent
+///  action (within `ACTION_WINDOW_MS`) near the emission point.
 /// 2. No *visible* player (including `viewer`) is strictly closer to the emission point than the
-///    closest hidden player (prevents suppressing the viewer's own footsteps or a visible friend's
-///    door sound).
+///  closest hidden player (prevents suppressing the viewer's own footsteps or a visible friend's
+///  door sound).
 pub fn decide_spatial_packet(
     matrix: &StealthMatrix,
     spatial: &SpatialRegistry,

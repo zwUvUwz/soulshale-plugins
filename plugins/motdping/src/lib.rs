@@ -1,4 +1,4 @@
-//! `motdping` — native Rust plugin inspired by `MiniMOTD 2.2.4`.
+//! `motdping` — native Rust plugin inspired by `MiniMOTD`.
 //!
 //! Features:
 //! - Direct HOCON-compatible parser for `../MiniMOTD/main.conf` & `plugin_settings.conf` (fallback `data_dir()`)
@@ -7,7 +7,7 @@
 //! - `<online_players>`, `<max_players>`, and optional `soulshale.services` placeholder resolution
 //! - Zero-allocation hot path on Soulshale's `SERVER_LIST_PING` event for static MOTDs & favicons
 //! - Full player count customization (`max-players`, `just-x-more`, `fake-players`, `allow-exceeding-maximum`,
-//!   `disable-player-list-hover`, `hide-player-count`)
+//!  `disable-player-list-hover`, `hide-player-count`)
 //! - `/mp` (`/motdping`, `/motd`) `[reload|about|help]` gated by `motdping.admin`
 
 pub mod commands;

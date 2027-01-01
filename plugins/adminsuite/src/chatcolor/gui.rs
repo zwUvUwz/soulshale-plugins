@@ -219,7 +219,7 @@ pub fn open_gui(
     }
 
     // 3. Place quick Pause/Resume and Reset buttons in free last-row slots
-    //    without ever overwriting items defined in `gui.yml`.
+    //  without ever overwriting items defined in `gui.yml`.
     let last_row_start = (rows.saturating_sub(1)) * 9;
     let pause_prefs = [
         menu_size.saturating_sub(2),

@@ -1,4 +1,4 @@
-//! Configuration loader for `mobcoins` (parity with `Coins-1.16.4/config.yml`).
+//! Configuration loader for `mobcoins` (config compatibility with `Coins-1.16.4/config.yml`).
 //!
 //! Lookup order:
 //! 1. Sibling `../Coins/config.yml` relative to `data_dir()` (seamless drop-in migration)

@@ -46,7 +46,7 @@ unsafe impl ServiceTable for PvpControlServiceV1 {
 
 static GLOBAL_ENGINE: OnceLock<RwLock<Option<Arc<PvpEngine>>>> = OnceLock::new();
 
-/// Installs or replaces the runtime engine backing [`PVPCONTROL_SERVICE_V1`].
+/// Installs or inspired by the runtime engine backing [`PVPCONTROL_SERVICE_V1`].
 pub fn set_global_engine(engine: Arc<PvpEngine>) {
     if let Some(cell) = GLOBAL_ENGINE.get() {
         *cell.write() = Some(engine);

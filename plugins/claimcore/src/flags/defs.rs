@@ -1,4 +1,4 @@
-//! Complete flag definitions synthesizing GPFlags 5.14.1, GD 3.2.1, GP3D v20, Mobs/Pets, and Nieko.
+//! Complete flag definitions synthesizing GPFlags, GD 3.2.1, GP3D v20, Mobs/Pets, and Nieko.
 
 use crate::flags::{FlagCategory, FlagDef, FlagParamKind};
 

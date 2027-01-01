@@ -3,12 +3,12 @@
 //!
 //! Semantics (with `StealthGuard 1.5.0`):
 //! - `pairs[target]` contains the set of viewers from whom `target` is hidden.
-//!   Example: `pairs["NTTQUIEEN"] = ["+Betu_Sama"]` => `+Betu_Sama` CANNOT see `NTTQUIEEN`,
-//!   while `NTTQUIEEN` CAN still see `+Betu_Sama` (asymmetric!).
+//!  Example: `pairs["NTTQUIEEN"] = ["+Betu_Sama"]` => `+Betu_Sama` CANNOT see `NTTQUIEEN`,
+//!  while `NTTQUIEEN` CAN still see `+Betu_Sama` (asymmetric!).
 //! - `all_hidden` contains targets hidden from EVERYONE (except bypass admins).
 //! - `blind` contains viewers who CANNOT see ANY other player (except themselves).
 //! - `bypass` (`stealthfilter.bypass` / `stealthfilter.see`) lets authorized admins see through
-//!   all stealth rules unless they toggle bypass off.
+//!  all stealth rules unless they toggle bypass off.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, Ordering};

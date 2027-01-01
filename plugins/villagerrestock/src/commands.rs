@@ -119,7 +119,7 @@ fn dispatch_command(state: &Arc<RuntimeState>, inv: &Invocation<'_>, raw_args: &
         }
         "version" | "ver" => {
             format!(
-                "{prefix}&aVillagerRestock &fv{} &7(native Rust, replacing InstantRestock 2.6)",
+                "{prefix}&aVillagerRestock &fv{} &7(native Rust plugin)",
                 env!("CARGO_PKG_VERSION")
             )
         }

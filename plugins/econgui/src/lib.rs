@@ -1,10 +1,10 @@
-//! `econgui` — native Rust Soulshale plugin inspired by `EconomyGUI`.
+//! `econgui` — native Rust plugin inspired by `EconomyGUI`.
 //!
 //! - Direct compatibility with sibling `../EconomyGUI/` (`config.yml`, `lang/messages_*.yml`,
-//!   and `database.db` SQLite WAL table `economy_transactions`).
+//!  and `database.db` SQLite WAL table `economy_transactions`).
 //! - Interactive Soulshale 1.3 chest GUIs (`OpenMenuTracker`): Main Dashboard, paginated
-//!   Top Balances leaderboard, paginated Transaction History, and admin Manage Player Balance
-//!   menu with preset buttons and chat prompts.
+//!  Top Balances leaderboard, paginated Transaction History, and admin Manage Player Balance
+//!  menu with preset buttons and chat prompts.
 //! - Exports `econgui.v1` C-ABI service (`log_transaction`, `transaction_count`).
 
 pub mod commands;

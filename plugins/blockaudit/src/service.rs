@@ -78,7 +78,7 @@ unsafe impl ServiceTable for BlockAuditServiceV1 {
 
 static GLOBAL_STATE: OnceLock<RwLock<Option<Arc<AuditServiceState>>>> = OnceLock::new();
 
-/// Installs or replaces the global state backing [`BLOCKAUDIT_SERVICE_V1`].
+/// Installs or inspired by the global state backing [`BLOCKAUDIT_SERVICE_V1`].
 pub fn set_global_state(state: Arc<AuditServiceState>) {
     if let Some(cell) = GLOBAL_STATE.get() {
         *cell.write() = Some(state);

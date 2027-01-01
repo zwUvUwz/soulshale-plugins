@@ -364,7 +364,7 @@ fn bedrock_forms_build_valid_json_and_parse_responses() {
         busy: false,
     });
     assert!(sessions.get_pending_bedrock_form(7).is_some());
-    // Replacing form for same player drops prior form id cleanly.
+    // inspired by form for same player drops prior form id cleanly.
     sessions.insert_pending_bedrock_form(PendingBedrockForm {
         form_id: 8,
         uuid: uid,

@@ -1231,23 +1231,23 @@ impl CompiledSnapshot {
 /// Evaluates a permission node against an ordered holder chain:
 /// 1. Exact node matches (user first, then weight-desc DFS groups)
 /// 2. Longest wildcard match (`a.b.c.*` > `a.b.*` > `a.*` > `*`) — wait:
-///    Exact beats wildcard even if on a parent group? In LuckPerms, per-holder evaluation checks
-///    exact -> wildcard -> regex inside a single holder, OR explicit user override beats inherited!
-///    Checking user's exact/wildcard/regex first? Wait: LuckPerms checks **all** nodes in weight
-///    order and takes highest specificity: exact on user > wildcard on user > exact on admin > ...
-///    Specifically:
-///    - Check exact in holder order (user, then groups by weight desc).
-///    - Actually, in LuckPerms `NodeMap` evaluation, a **user's explicit negation (`-a.b`) OR
-///      exact grant (`a.b`)** ALWAYS beats an inherited group's `*`. And a group's explicit
-///      `a.b = false` beats a lower-weight group's `a.b = true` or `* = true`!
+///  Exact beats wildcard even if on a parent group? In LuckPerms, per-holder evaluation checks
+///  exact -> wildcard -> regex inside a single holder, OR explicit user override beats inherited!
+///  Checking user's exact/wildcard/regex first? Wait: LuckPerms checks **all** nodes in weight
+///  order and takes highest specificity: exact on user > wildcard on user > exact on admin > ...
+///  Specifically:
+///  - Check exact in holder order (user, then groups by weight desc).
+///  - Actually, in LuckPerms `NodeMap` evaluation, a **user's explicit negation (`-a.b`) OR
+///  exact grant (`a.b`)** ALWAYS beats an inherited group's `*`. And a group's explicit
+///  `a.b = false` beats a lower-weight group's `a.b = true` or `* = true`!
 ///
-///    So per-holder (user first, then groups by weight desc), check:
-///    exact -> longest wildcard -> regex! First holder with a matching rule wins!
-///    Let's verify that edge case:
-///    - User has `foo.bar = false`, group `admin` has `foo.* = true` -> user wins (`false`).
-///    - User has `foo.* = false`, group `admin` has `foo.bar = true` -> user wins (`false`).
-///    - Group `vip` (weight 10) has `fly = true`, group `default` (weight 0) has `fly = false` -> `vip` wins (`true`).
-///    - Group `default` has `essentials.* = true` and `essentials.gamemode = false` -> exact beats wildcard inside `default` (`false`).
+///  So per-holder (user first, then groups by weight desc), check:
+///  exact -> longest wildcard -> regex! First holder with a matching rule wins!
+///  Let's verify that edge case:
+///  - User has `foo.bar = false`, group `admin` has `foo.* = true` -> user wins (`false`).
+///  - User has `foo.* = false`, group `admin` has `foo.bar = true` -> user wins (`false`).
+///  - Group `vip` (weight 10) has `fly = true`, group `default` (weight 0) has `fly = false` -> `vip` wins (`true`).
+///  - Group `default` has `essentials.* = true` and `essentials.gamemode = false` -> exact beats wildcard inside `default` (`false`).
 #[inline]
 fn eval_holder_fast(
     holder: &CompiledHolder,

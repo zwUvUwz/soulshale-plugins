@@ -2,12 +2,12 @@
 //!
 //! Views:
 //! 1. **Main Economy Dashboard** (27 slots): player balance summary, Top Balances shortcut,
-//!    Transaction History shortcut, Quick Admin Manage shortcut (if `econgui.admin`), Close.
+//!  Transaction History shortcut, Quick Admin Manage shortcut (if `econgui.admin`), Close.
 //! 2. **Paginated Top Balances Leaderboard** (54 slots): player heads sorted richest-first.
 //! 3. **Paginated Transaction History** (54 slots): `economy_transactions` entries with `+/-`
-//!    color coding, timestamp, executor, and description.
+//!  color coding, timestamp, executor, and description.
 //! 4. **Manage Player Balance** (54 slots, admin only): preset give/take/set buttons plus a
-//!    custom chat-prompt button for arbitrary amounts.
+//!  custom chat-prompt button for arbitrary amounts.
 
 use std::collections::HashMap;
 use std::path::PathBuf;

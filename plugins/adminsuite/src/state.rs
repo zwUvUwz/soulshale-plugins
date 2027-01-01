@@ -411,7 +411,7 @@ impl AdminState {
         Ok(())
     }
 
-    /// Adds or replaces a warp and saves `Saves/Warps.yml`.
+    /// Adds or inspired by a warp and saves `Saves/Warps.yml`.
     pub fn set_warp(&self, warp: WarpEntry) -> AdminResult<()> {
         let mut guard = self.warps.write();
         guard.insert(warp.name.to_ascii_lowercase(), warp);

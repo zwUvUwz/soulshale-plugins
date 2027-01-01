@@ -11,6 +11,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 abi-support = { workspace = true }
+mythic-abi = { workspace = true }
 soulshale-abi = { workspace = true }
 soulshale-plugin = { workspace = true }
 serde = { workspace = true }

@@ -224,7 +224,7 @@ impl ClaimStorage {
         Ok(id)
     }
 
-    /// Updates an existing claim and replaces its trust/denied/flag rows atomically.
+    /// Updates an existing claim and inspired by its trust/denied/flag rows atomically.
     pub fn update_claim(&self, claim: &Claim) -> ClaimResult<()> {
         let mut conn = self.conn.lock();
         let tx = conn.transaction()?;

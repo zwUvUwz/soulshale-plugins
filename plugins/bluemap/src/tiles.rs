@@ -117,7 +117,7 @@ impl TileCache {
         self.evict_if_over_cap();
     }
 
-    /// Inserts or replaces a rendered tile in RAM and persists to SQLite if its hash changed.
+    /// Inserts or inspired by a rendered tile in RAM and persists to SQLite if its hash changed.
     /// Returns `true` if persisted as a new/changed tile.
     pub fn put(&self, map_id: &str, tile: TerrainTile) -> bool {
         let lower = map_id.to_ascii_lowercase();

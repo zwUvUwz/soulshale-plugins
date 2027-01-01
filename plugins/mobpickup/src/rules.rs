@@ -3,7 +3,7 @@
 //! Supports:
 //! - Plain entity names (`cow`, `minecraft:creeper`, `ender_dragon`)
 //! - Tags: `?all`, `?hostile`, `?baby`, `?tamed`, `?nametagged`, `?nametagged(Foo)`,
-//!   `?silent`, `?mob(creeper, zombie)`
+//!  `?silent`, `?mob(creeper, zombie)`
 //! - Negation: `not ?hostile`
 //! - Conjunction: `?tamed ?nametagged`, `?mob(creeper, zombie) ?nametagged(Friendly!)`
 //! - Whitelist takes precedence over blacklist (matching ClickMobs).
@@ -23,6 +23,84 @@ pub struct MobSnapshot {
     pub is_tamed: bool,
     /// Whether the entity is silent.
     pub is_silent: bool,
+}
+
+/// Explicit allowlist of simple living mobs whose core state can be safely picked up
+/// and released without losing inventories (donkey/mule/llama), trades (villager/wandering_trader),
+/// ownership/equipment, or allowing crafted PDC items to spawn TNT/end_crystal/bosses.
+#[must_use]
+pub fn is_safe_pickup_mob(entity_type: &str) -> bool {
+    let bare = normalize_id(entity_type);
+    matches!(
+        bare.as_str(),
+        "allay"
+            | "armadillo"
+            | "axolotl"
+            | "bat"
+            | "bee"
+            | "blaze"
+            | "bogged"
+            | "breeze"
+            | "camel"
+            | "cat"
+            | "cave_spider"
+            | "chicken"
+            | "cod"
+            | "cow"
+            | "creaking"
+            | "creeper"
+            | "dolphin"
+            | "drowned"
+            | "enderman"
+            | "endermite"
+            | "fox"
+            | "frog"
+            | "ghast"
+            | "glow_squid"
+            | "goat"
+            | "guardian"
+            | "hoglin"
+            | "husk"
+            | "iron_golem"
+            | "magma_cube"
+            | "mooshroom"
+            | "ocelot"
+            | "panda"
+            | "parrot"
+            | "phantom"
+            | "pig"
+            | "piglin"
+            | "piglin_brute"
+            | "pillager"
+            | "polar_bear"
+            | "pufferfish"
+            | "rabbit"
+            | "ravager"
+            | "salmon"
+            | "sheep"
+            | "shulker"
+            | "silverfish"
+            | "skeleton"
+            | "slime"
+            | "sniffer"
+            | "snow_golem"
+            | "spider"
+            | "squid"
+            | "stray"
+            | "strider"
+            | "tadpole"
+            | "tropical_fish"
+            | "turtle"
+            | "vex"
+            | "vindicator"
+            | "witch"
+            | "wither_skeleton"
+            | "wolf"
+            | "zoglin"
+            | "zombie"
+            | "zombie_villager"
+            | "zombified_piglin"
+    )
 }
 
 /// Returns `true` if `entity_type` is classified as a vanilla hostile mob.
@@ -173,6 +251,57 @@ pub fn evaluate_mob_access(cfg: &ClickMobsConfig, mob: &MobSnapshot) -> (bool, b
         .iter()
         .any(|rule| rule_matches_mob(rule, mob));
     (!blacklisted, false)
+}
+
+/// Returns `true` when a MythicMob ID matches any configured `blocked_mythic_prefixes`
+/// (case-insensitive) such as `boss_`, `pet`, `mfpet_`, `mount_`, or `wheelchair`.
+#[must_use]
+pub fn is_mythic_id_blocked(cfg: &ClickMobsConfig, mythic_mob_id: &str) -> bool {
+    let lower = mythic_mob_id.trim().to_ascii_lowercase();
+    if lower.is_empty() {
+        return true;
+    }
+    cfg.blocked_mythic_prefixes.iter().any(|pref| {
+        let p = pref.trim().to_ascii_lowercase();
+        !p.is_empty() && lower.starts_with(&p)
+    })
+}
+
+/// Evaluates whether a wild, ownerless MythicMob is allowed to be picked up.
+///
+/// Checks `allow_wild_mythicmobs`, `blocked_mythic_prefixes`, exact `mythic_mob_id`
+/// whitelist/blacklist, and finally base vanilla `entity_type` blacklist (unless whitelisted).
+#[must_use]
+pub fn evaluate_wild_mythic_access(
+    cfg: &ClickMobsConfig,
+    mythic_mob_id: &str,
+    base_mob: &MobSnapshot,
+) -> (bool, bool) {
+    if !cfg.allow_wild_mythicmobs || is_mythic_id_blocked(cfg, mythic_mob_id) {
+        return (false, false);
+    }
+    let mythic_snap = MobSnapshot {
+        entity_type: mythic_mob_id.to_owned(),
+        custom_name: base_mob.custom_name.clone(),
+        is_baby: base_mob.is_baby,
+        is_tamed: base_mob.is_tamed,
+        is_silent: base_mob.is_silent,
+    };
+    let explicit_wl = cfg
+        .whitelisted_mobs
+        .iter()
+        .any(|r| rule_matches_mob(r, &mythic_snap));
+    if explicit_wl {
+        return (true, true);
+    }
+    let explicit_bl = cfg
+        .blacklisted_mobs
+        .iter()
+        .any(|r| rule_matches_mob(r, &mythic_snap));
+    if explicit_bl {
+        return (false, false);
+    }
+    evaluate_mob_access(cfg, base_mob)
 }
 
 /// Returns `true` if `item_id` (empty string means empty hand) blocks picking up a mob.

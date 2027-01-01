@@ -63,7 +63,7 @@ pub struct MergeAction {
 /// Guarantees:
 /// - Orbs with `value < params.min_xp` or `value <= 0` are left untouched.
 /// - No resulting orb exceeds `params.max_orb_value` (partial overflow leaves the excess orb
-///   unmerged so zero XP is ever lost).
+///  unmerged so zero XP is ever lost).
 /// - Each orb appears at most once across all targets and absorbed lists.
 #[must_use]
 pub fn plan_merges(orbs: &[OrbSnapshot], params: MergeParams) -> Vec<MergeAction> {

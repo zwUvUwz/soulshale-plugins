@@ -416,7 +416,7 @@ fn default_true() -> bool {
 }
 
 fn default_prefix() -> String {
-    "&#CC00FF&lAxShulkers &7» ".to_owned()
+    "&#CC00FF&lShulkerView &7» ".to_owned()
 }
 
 fn default_auto_save() -> u64 {
@@ -460,7 +460,7 @@ fn default_close_cfg() -> SoundMessageConfig {
 fn default_help() -> Vec<String> {
     vec![
         " ".to_owned(),
-        "&#CC00FF&lAxShulkers &7» ".to_owned(),
+        "&#CC00FF&lShulkerView &7» ".to_owned(),
         " &7- &f/axshulkers reload &7| &#CC00FFReload plugin".to_owned(),
         " &7- &f/axshulkers clear &7| &#CC00FFTurns shulker in hand into a normal one".to_owned(),
         " ".to_owned(),

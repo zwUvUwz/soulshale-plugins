@@ -2,9 +2,9 @@
 //!
 //! Features:
 //! - Exact 2-table SQLite WAL parity (`spark_accounts`, `spark_ip_index`) reading sibling
-//!   `../SparkLogin/database.db` (fallback `data_dir()/database.db`) with zero data loss.
+//!  `../SparkLogin/database.db` (fallback `data_dir()/database.db`) with zero data loss.
 //! - Seamless dual password verification for legacy BCrypt (`$2a$/$2b$/$2y$`) and Argon2id
-//!   (`$argon2id$`), hashing new passwords with Argon2id by default (configurable to BCrypt).
+//!  (`$argon2id$`), hashing new passwords with Argon2id by default (configurable to BCrypt).
 //! - Reads `../SparkLogin/config.yml` and `../SparkLogin/lang/*.yml` (fallback `data_dir()`).
 //! - Complete pre-auth freeze guard, reminders, timeout kick, session auto-relogin, IP limits.
 //! - Exports the `authgate.v1` C-ABI service via `abi_support::service::provide`.

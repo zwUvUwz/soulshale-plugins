@@ -313,7 +313,7 @@ pub struct CommandUsageConfig {
 impl Default for CommandUsageConfig {
     fn default() -> Self {
         Self {
-            header: "<color:#9042f5> <bold>FancyGlow</bold> <gray>‣ <white><required> [optional]"
+            header: "<color:#9042f5> <bold>GlowFX</bold> <gray>‣ <white><required> [optional]"
                 .to_owned(),
             message: "<red>Invalid usage of command!".to_owned(),
             prefix: "<red> ".to_owned(),

@@ -71,7 +71,7 @@ unsafe impl ServiceTable for MorphDisguiseServiceV1 {
 
 static GLOBAL_STATE: OnceLock<RwLock<Option<Arc<MorphServiceState>>>> = OnceLock::new();
 
-/// Installs or replaces the runtime state backing [`MORPHDISGUISE_SERVICE_V1`].
+/// Installs or inspired by the runtime state backing [`MORPHDISGUISE_SERVICE_V1`].
 pub fn set_global_state(state: Arc<MorphServiceState>) {
     if let Some(cell) = GLOBAL_STATE.get() {
         *cell.write() = Some(state);

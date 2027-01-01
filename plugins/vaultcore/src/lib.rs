@@ -186,7 +186,7 @@ impl ConcurrentPlugin for VaultCore {
         );
         let loans = Arc::new(LoanManager::new(Arc::clone(&ledger)));
 
-        // Register standard Vault 2.0 Economy contract at HIGHEST priority.
+        // Register standard Vault Economy contract at HIGHEST priority.
         services::register_economy(
             ServicePriority::Highest,
             VaultEconomyProvider::new(Arc::clone(&ledger)),

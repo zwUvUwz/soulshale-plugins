@@ -9,7 +9,7 @@ use soulshale_plugin::Text;
 
 /// Built-in default English messages matching `SparkLogin/lang/en_US.yml` plus command/prompt defaults.
 const DEFAULT_MESSAGES: &[(&str, &str)] = &[
-    ("login.dialog.title", "<gold><bold>SparkLogin - Verification Required</bold></gold>"),
+    ("login.dialog.title", "<gold><bold>AuthGate - Verification Required</bold></gold>"),
     (
         "login.dialog.body",
         "<white>Welcome back, <yellow>{player}</yellow>!\nPlease enter your password to authenticate and join the world.</white>",
@@ -51,7 +51,7 @@ const DEFAULT_MESSAGES: &[(&str, &str)] = &[
         "login.reminder.chat",
         "<gold>Please authenticate using <yellow>/login <password></yellow>.</gold>",
     ),
-    ("register.dialog.title", "<gold><bold>SparkLogin - Account Creation</bold></gold>"),
+    ("register.dialog.title", "<gold><bold>AuthGate - Account Creation</bold></gold>"),
     (
         "register.dialog.body",
         "<white>Welcome <yellow>{player}</yellow>!\nYou do not have an account registered yet.\nPlease secure your profile by creating a password below.</white>",

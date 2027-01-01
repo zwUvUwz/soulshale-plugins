@@ -3,16 +3,16 @@
 //!
 //! Real mcMMO 2.3.x `flatfile/mcmmo.users` line structure (58 colon-separated fields + trailing colon):
 //! ```text
-//! 0:  username
-//! 1:  Mining level
-//! 2:  IGNORED
-//! 3:  IGNORED
-//! 4:  Mining XP
-//! 5:  Woodcutting level
-//! 6:  Woodcutting XP
-//! 7:  Repair level
-//! 8:  Unarmed level
-//! 9:  Herbalism level
+//! 0: username
+//! 1: Mining level
+//! 2: IGNORED
+//! 3: IGNORED
+//! 4: Mining XP
+//! 5: Woodcutting level
+//! 6: Woodcutting XP
+//! 7: Repair level
+//! 8: Unarmed level
+//! 9: Herbalism level
 //! 10: Excavation level
 //! 11: Archery level
 //! 12: Swords level

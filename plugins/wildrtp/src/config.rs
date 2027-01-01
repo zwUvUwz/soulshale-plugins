@@ -2,7 +2,7 @@
 //!
 //! Reads directly from sibling `../BetterRTP/` (falling back to `data_dir()`):
 //! - `config.yml` (Settings, Respect, Cooldown, Delay, Queue, Default, BlacklistedBlocks,
-//!   DisabledWorlds, CustomWorlds, Overrides, WorldType, PermissionGroup)
+//!  DisabledWorlds, CustomWorlds, Overrides, WorldType, PermissionGroup)
 //! - `economy.yml` (Economy, Hunger, CustomWorlds.Prices)
 //! - `effects.yml` (Sounds, Titles, Particles, Invincible, Potions)
 //! - `locations.yml` (Enabled, RequirePermission, UseLocationIfAvailable, UseLocationsInSameWorld, Locations)

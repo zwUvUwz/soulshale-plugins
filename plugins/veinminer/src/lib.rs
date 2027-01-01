@@ -1,17 +1,17 @@
-//! `veinminer` — native Rust Soulshale plugin inspired by `veinminer-paper`.
+//! `veinminer` — native Rust plugin inspired by `veinminer-paper`.
 //!
 //! Features:
 //! - Direct `settings.json`, `groups.json`, and `blocks.json` compatibility with sibling
-//!   `../Veinminer/` (including `#c:ores`, `#minecraft:pickaxes`, overrides, and array/object
-//!   `blocks.json` formats).
+//!  `../Veinminer/` (including `#c:ores`, `#minecraft:pickaxes`, overrides, and array/object
+//!  `blocks.json` formats).
 //! - Stone/deepslate ore equivalence aliases (`coal_ore` <-> `deepslate_coal_ore`, etc.) and
-//!   custom alias groups from `blocks.json`.
+//!  custom alias groups from `blocks.json`.
 //! - Activation strategies (`SNEAK`, `STAND`, `ALWAYS`, `NONE`) and vein patterns
-//!   (`veinminer:expansive` 26-neighbor BFS, `veinminer:tunnel`, `veinminer:staircase_up`,
-//!   `veinminer:staircase_down`).
+//!  (`veinminer:expansive` 26-neighbor BFS, `veinminer:tunnel`, `veinminer:staircase_up`,
+//!  `veinminer:staircase_down`).
 //! - Protection check via `services::may(Action::Break)` per block.
 //! - Hunger exhaustion cost, optional Vault economy cost (`services::Economy`), `repairFriendly`
-//!   durability guard, and optional item collection at the origin block.
+//!  durability guard, and optional item collection at the origin block.
 //! - Full `/veinminer` (`/vm`) command tree and `veinminer.*` permissions.
 
 pub mod commands;

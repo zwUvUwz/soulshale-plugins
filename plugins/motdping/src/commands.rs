@@ -4,7 +4,7 @@ use soulshale_plugin::prelude::*;
 
 use crate::{MotdPing, PLUGIN_ID};
 
-/// Admin permission node matching MiniMOTD 2.2.4.
+/// Admin permission node matching MiniMOTD.
 pub const PERM_ADMIN: &str = "motdping.admin";
 
 /// Registers the `motdping.admin` permission node.

@@ -1,15 +1,15 @@
-//! `anvilcolor` — native Rust Soulshale plugin inspired by `AnvilColors`.
+//! `anvilcolor` — native Rust plugin inspired by `AnvilColors`.
 //!
 //! Features:
 //! - Direct `config.yml` compatibility with sibling `../AnvilColors/config.yml` (all 5 keys:
-//!   `require-permissions`, `italics`, `level-cost`, `cost-per-color`, `debug`).
+//!  `require-permissions`, `italics`, `level-cost`, `cost-per-color`, `debug`).
 //! - Legacy `&` color & formatting codes, hex `&#RRGGBB` / `<#RRGGBB>` / `&x&R&R&G&G&B&B`,
-//!   and MiniMessage tags & `<gradient:...>...</gradient>`.
+//!  and MiniMessage tags & `<gradient:...>...</gradient>`.
 //! - Permission enforcement matching `anvilcolor.color.*`, `anvilcolor.color.<code>`,
-//!   `anvilcolor.color.hex` / `anvilcolor.hex`, `anvilcolor.format.*`,
-//!   `anvilcolor.format.<code>`, and `anvilcolor.admin`.
+//!  `anvilcolor.color.hex` / `anvilcolor.hex`, `anvilcolor.format.*`,
+//!  `anvilcolor.format.<code>`, and `anvilcolor.admin`.
 //! - `AnvilPrepare` event hook that applies formatted `minecraft:custom_name` and optional
-//!   `level-cost` (flat or per-code).
+//!  `level-cost` (flat or per-code).
 //! - Commands: `/anvilcolors` and alias `/anvilcolor` (`reload`, `status`, `version`).
 
 pub mod config;
@@ -158,7 +158,7 @@ fn register_perm_meta() {
 type Cmd = Command<AnvilColor, soulshale_plugin::Concurrent>;
 
 fn register_commands(load: &mut Load<AnvilColor, soulshale_plugin::Concurrent>) -> Result<()> {
-    for root in ["ac", "anvilcolor", "anvilcolors"] {
+    for root in ["ac", "anvilcolor"] {
         load.command(
             Cmd::literal(root)
                 .executes(|plugin, _ctx, inv| cmd_status(plugin, inv))

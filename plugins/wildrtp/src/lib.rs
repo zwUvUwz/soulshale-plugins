@@ -1,16 +1,16 @@
-//! `wildrtp` — native Rust Soulshale plugin inspired by `BetterRTP` (ZERO ProtocolLib).
+//! `wildrtp` — native Rust plugin inspired by `BetterRTP` (ZERO ProtocolLib).
 //!
 //! Features:
 //! - Direct BetterRTP YAML config compatibility (`config.yml`, `economy.yml`, `effects.yml`,
-//!   `locations.yml`, `placeholders.yml`, `signs.yml`, `lang/*.yml`) reading sibling `../BetterRTP/`
-//!   with automatic fallback to `data_dir()`.
+//!  `locations.yml`, `placeholders.yml`, `signs.yml`, `lang/*.yml`) reading sibling `../BetterRTP/`
+//!  with automatic fallback to `data_dir()`.
 //! - Exact BetterRTP SQLite WAL database parity (`data/database.db`): `Players`, `ChunkData`,
-//!   `Queue`, and dynamic per-world cooldown tables (`<world>`).
+//!  `Queue`, and dynamic per-world cooldown tables (`<world>`).
 //! - Shape-aware (`square`/`circle`) safe-location sampler with Overworld surface & Nether ceiling
-//!   roof scans, blacklist matching, biome filtering, WorldBorder clamping, and protection checks.
+//!  roof scans, blacklist matching, biome filtering, WorldBorder clamping, and protection checks.
 //! - Pre-warmed safe-location queue, warmup delay with cancel-on-move/damage, cooldown & lock-after
-//!   enforcement, optional Vault economy integration, sounds, titles, particles, potions, and
-//!   post-RTP invincibility.
+//!  enforcement, optional Vault economy integration, sounds, titles, particles, potions, and
+//!  post-RTP invincibility.
 //! - Shared `#[repr(C)]` C-ABI service `wildrtp.v1` for `wildrtp-addons` and native plugins.
 
 pub mod addons;

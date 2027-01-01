@@ -752,7 +752,7 @@ impl Expansion for WorldExpansion {
 }
 
 // -----------------------------------------------------------------------------
-// 6. statistic  (CRITICAL for DeluxeMenus 46 JS requirements!)
+// 6. statistic (CRITICAL for DeluxeMenus 46 JS requirements!)
 // -----------------------------------------------------------------------------
 struct StatisticExpansion;
 

@@ -2,10 +2,10 @@
 //!
 //! Features:
 //! - HOCON `*.conf` parser compatible with `core.conf`, `plugin.conf`, `webapp.conf`,
-//!   `webserver.conf`, and `maps/*.conf`
+//!  `webserver.conf`, and `maps/*.conf`
 //! - Embedded `axum` + Tokio HTTP/WS server with auto-port (`bind = "auto"` / `"0"`) support
 //! - Zero-CDN embedded interactive HTML5 Canvas map SPA (`web/index.html`) with Dark/Light
-//!   theme, VI/EN toggle, live player pins, marker CRUD panel, world switcher, zoom/pan
+//!  theme, VI/EN toggle, live player pins, marker CRUD panel, world switcher, zoom/pan
 //! - Throttled `PlayerMove` listener writing into `DashMap` with zero-alloc unchanged fast path
 //! - `/bm` and `/bluemap` command suite + `permcore` bilingual metadata
 

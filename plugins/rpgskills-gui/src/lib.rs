@@ -1,11 +1,11 @@
-//! `rpgskills-gui` — native Rust Soulshale plugin inspired by `McmmoGuiV2-patched`.
+//! `rpgskills-gui` — native Rust plugin inspired by `McmmoGuiV2-patched.jar`.
 //!
 //! - Direct YAML compatibility with sibling `../McmmoGuiV2/` (`settings.yml`, `data.yml`,
-//!   `gui/*.yml`, `gui/abilities/*.yml`, `lang/*.yml`).
+//!  `gui/*.yml`, `gui/abilities/*.yml`, `lang/*.yml`).
 //! - Consumes optional `"rpgskills.v1"` C-ABI service exported by `rpgskills`, degrading
-//!   gracefully when absent.
+//!  gracefully when absent.
 //! - Interactive chest GUIs (`abi_support::menu::OpenMenuTracker`): Skill Overview, per-skill
-//!   Abilities, paginated Player Ranking leaderboard, Fishing Treasures, and Language Selector.
+//!  Abilities, paginated Player Ranking leaderboard, Fishing Treasures, and Language Selector.
 
 pub mod commands;
 pub mod config;

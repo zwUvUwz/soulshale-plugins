@@ -79,7 +79,7 @@ unsafe impl ServiceTable for StatBoardServiceV1 {
 
 static GLOBAL_STATS: OnceLock<RwLock<Option<Arc<StatsService>>>> = OnceLock::new();
 
-/// Installs or replaces the [`StatsService`] backing [`STATBOARD_SERVICE_V1`].
+/// Installs or inspired by the [`StatsService`] backing [`STATBOARD_SERVICE_V1`].
 pub fn set_global_stats(stats: Arc<StatsService>) {
     if let Some(cell) = GLOBAL_STATS.get() {
         *cell.write() = Some(stats);

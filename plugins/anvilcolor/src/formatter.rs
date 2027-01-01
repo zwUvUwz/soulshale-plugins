@@ -5,12 +5,12 @@
 //! - Legacy `&` color codes (`&0`–`&f`) and formatting codes (`&k`–`&o`, `&r`)
 //! - Hex colors in `&#RRGGBB`, `<#RRGGBB>`, `<color:#RRGGBB>`, and BungeeCord `&x&R&R&G&G&B&B`
 //! - MiniMessage named color tags (`<red>`, `<gold>`, ...), decoration tags (`<bold>`, `<b>`,
-//!   `<italic>`, `<i>`, `<underlined>`, `<u>`, `<strikethrough>`, `<st>`, `<obfuscated>`, `<obf>`,
-//!   `<reset>`), closing tags (`</...>`), and `<gradient:#RRGGBB:#RRGGBB>text</gradient>`
-//!   (including multi-stop and named-color gradients)
+//!  `<italic>`, `<i>`, `<underlined>`, `<u>`, `<strikethrough>`, `<st>`, `<obfuscated>`, `<obf>`,
+//!  `<reset>`), closing tags (`</...>`), and `<gradient:#RRGGBB:#RRGGBB>text</gradient>`
+//!  (including multi-stop and named-color gradients)
 //! - Permission checks matching AnvilColors (`anvilcolor.color.*`, `anvilcolor.color.<code>`,
-//!   `anvilcolor.color.hex`, `anvilcolor.hex`, `anvilcolor.format.*`, `anvilcolor.format.<code>`,
-//!   `anvilcolor.admin`)
+//!  `anvilcolor.color.hex`, `anvilcolor.hex`, `anvilcolor.format.*`, `anvilcolor.format.<code>`,
+//!  `anvilcolor.admin`)
 //! - Italics policy (`force`, `remove`, `none`) matching `AnvilColors/config.yml`
 
 use soulshale_plugin::{Color, Component, Decoration, TextColor};
@@ -232,7 +232,7 @@ pub fn format_anvil_name(
         }
 
         // 2. MiniMessage tags: `<gradient:...>...</gradient>`, `<#RRGGBB>`, `<color:...>`,
-        //    named colors, decorations, `<reset>`, closing tags.
+        //  named colors, decorations, `<reset>`, closing tags.
         if ch == '<'
             && let Some(close_rel) = chars[i + 1..].iter().position(|&c| c == '>')
         {

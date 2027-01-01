@@ -9,8 +9,8 @@
 //! - `/mmoedit <player> <skill> <lvl>`
 //! - `/party <create|join|leave|invite|kick|info|chat|list>`
 //! - Individual skill commands: `/mining`, `/woodcutting`, `/herbalism`, `/excavation`,
-//!   `/fishing`, `/swords`, `/axes`, `/archery`, `/unarmed`, `/acrobatics`, `/mcrepair`
-//!   (plus `/rpg repair` to avoid colliding with `adminsuite`'s `/repair`), `/alchemy`, `/taming`
+//!  `/fishing`, `/swords`, `/axes`, `/archery`, `/unarmed`, `/acrobatics`, `/mcrepair`
+//!  (plus `/rpg repair` to avoid colliding with `adminsuite`'s `/repair`), `/alchemy`, `/taming`
 
 use abi_support::i18n::I18n;
 use soulshale_plugin::prelude::*;

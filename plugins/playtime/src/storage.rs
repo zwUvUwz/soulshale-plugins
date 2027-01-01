@@ -1,4 +1,4 @@
-//! Exact YAML persistence layer matching `PlayTime v3.4.1`:
+//! Exact YAML persistence layer matching `PlayTime`:
 //! - `data.yml` (root `<uuid>: <seconds>`, plus `names`, `daily`, `daily-date`, `afk`, `joins`, `first-join`)
 //! - `daily-playtime.yml` (`dates: { 'YYYY-MM-DD': { '<uuid>': seconds } }`)
 //! - `streaks-data.yml` (`players: { '<uuid>': { '<reward_id>': { days_played, last_date, last_claimed_date } } }`)

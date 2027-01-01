@@ -55,7 +55,7 @@ pub struct PermCoreServiceV1 {
     /// Writes comma-separated effective group names into `out_buf`.
     pub list_groups:
         unsafe extern "C" fn(player: Uuid, contexts_json: Str, out_buf: *mut StrBuf) -> Status,
-    /// Sets/replaces a node on a user (`target_kind=0`) or group (`target_kind=1`).
+    /// Sets/inspired by a node on a user (`target_kind=0`) or group (`target_kind=1`).
     pub set_node: unsafe extern "C" fn(
         target_kind: u32,
         target_id: Str,

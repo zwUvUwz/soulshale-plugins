@@ -1,5 +1,5 @@
-//! Merged multi-line `minecraft:text_display` nametag module (replaces standalone `nametagdisplay`
-//! / `UnlimitedNameTags 2.0.1` without `packetevents`).
+//! Merged multi-line `minecraft:text_display` nametag module (inspired by standalone `nametagdisplay`
+//! / `UnlimitedNameTags` without `packetevents`).
 //!
 //! Scoreboard team nameplate hiding (`nametag_visibility = Visibility::Never`) is owned solely by
 //! `crate::engine::TabEngine` so there is never a duplicate team or race condition.

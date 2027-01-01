@@ -1,15 +1,15 @@
-//! `morphdisguise` — native Rust Soulshale plugin inspired by `LibsDisguises`
+//! `morphdisguise` — native Rust plugin inspired by `LibsDisguises`
 //! with ZERO `packetevents` dependency.
 //!
 //! Subsystems:
 //! - Direct compatibility reader/writer for sibling `../LibsDisguises/` (fallback `data_dir()`):
-//!   `configs/libsdisguises.yml`, `configs/disguises.yml`, `configs/self_disguise.yml`,
-//!   `configs/sounds.yml`, `configs/commands.yml`, `internal/preferences.json`,
-//!   and `Translations/disguises.yml`.
+//!  `configs/libsdisguises.yml`, `configs/disguises.yml`, `configs/self_disguise.yml`,
+//!  `configs/sounds.yml`, `configs/commands.yml`, `internal/preferences.json`,
+//!  and `Translations/disguises.yml`.
 //! - Thread-safe `DisguiseRegistry` covering `MobDisguise`, `PlayerDisguise`, and `MiscDisguise`
-//!   with full option/flag parsing, preset expansion, expiry timers, and self-disguise toggles.
+//!  with full option/flag parsing, preset expansion, expiry timers, and self-disguise toggles.
 //! - Native Soulshale outbound PLAY packet hook (`soulshale_plugin::network::listen`) rewriting
-//!   `add_entity`, `set_entity_data`, `set_equipment`, and `sound_entity`.
+//!  `add_entity`, `set_entity_data`, `set_equipment`, and `sound_entity`.
 //! - Complete LibsDisguises command suite & `libsdisguises.*` permission nodes.
 //! - Exported `morphdisguise.v1` C-ABI service via `abi_support::service::provide`.
 
@@ -116,7 +116,7 @@ impl MorphDisguise {
     /// Optional runtime bridge to `nametagdisplay.v1` (e.g. `tablistpro`).
     /// - When `use_name_tag_display_service` is `true`, calls `set_hidden(target, hidden)`.
     /// - When `refresh_name_tag_service_on_change` is `true`, calls `refresh_player(target)` so
-    ///   per-viewer nametag visibility updates immediately instead of waiting for the next tick.
+    ///  per-viewer nametag visibility updates immediately instead of waiting for the next tick.
     pub(crate) fn notify_nametag_service(cfg: &MorphConfig, target: Uuid, disguised: bool) {
         if !cfg.runtime.name_tag.use_name_tag_display_service
             && !cfg.runtime.name_tag.refresh_name_tag_service_on_change

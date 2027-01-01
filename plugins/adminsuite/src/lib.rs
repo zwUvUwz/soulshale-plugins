@@ -3,20 +3,20 @@
 //!
 //! Features:
 //! - Direct compatibility with sibling `../CMI/cmi.sqlite.db` (56-column `users` table plus
-//!   `inventories`, `playtime`, `playtimereward`) and YAML/text configs (`config.yml`, `Kits.yml`,
-//!   `Worth.yml`, `Warps.yml`, `Holograms.yml`, `DisabledEnchants.yml`, `Homes.yml`, `Afk.yml`,
-//!   `Chat.yml`, `ChatFilter.yml`, `Ranks.yml`, `Schedules.yml`, `CustomText/rules.txt`,
-//!   `CustomAlias.yml`).
+//!  `inventories`, `playtime`, `playtimereward`) and YAML/text configs (`config.yml`, `Kits.yml`,
+//!  `Worth.yml`, `Warps.yml`, `Holograms.yml`, `DisabledEnchants.yml`, `Homes.yml`, `Afk.yml`,
+//!  `Chat.yml`, `ChatFilter.yml`, `Ranks.yml`, `Schedules.yml`, `CustomText/rules.txt`,
+//!  `CustomAlias.yml`).
 //! - Integrated `AxPlayerWarps` integration (`src/playerwarps/`): direct reading of sibling
-//!   `../AxPlayerWarps/` configs and all 9 Chest GUIs, multi-currency (`Vault`, `PlayerPoints`,
-//!   `Level`, `Experience`, custom placeholders), SQLite WAL `playerwarps.db` unified with Server
-//!   Warps (`is_server_warp`), and auto-import of legacy CMI `Saves/Warps.yml`.
+//!  `../AxPlayerWarps/` configs and all 9 Chest GUIs, multi-currency (`Vault`, `PlayerPoints`,
+//!  `Level`, `Experience`, custom placeholders), SQLite WAL `playerwarps.db` unified with Server
+//!  Warps (`is_server_warp`), and auto-import of legacy CMI `Saves/Warps.yml`.
 //! - Upgraded Homes Chest GUI (`src/gui_homes.rs`) + `home_meta` in `adminsuite_ext.db` (never
-//!   alters `cmi.sqlite.db`), Kits Chest GUI + Kit Preview (`src/gui_kits.rs`), native
-//!   `text_display` Holograms (`src/holograms.rs`), Ranks + Auto-Rankup (`src/ranks.rs`), and
-//!   CMI Schedules (`src/schedules.rs`).
+//!  alters `cmi.sqlite.db`), Kits Chest GUI + Kit Preview (`src/gui_kits.rs`), native
+//!  `text_display` Holograms (`src/holograms.rs`), Ranks + Auto-Rankup (`src/ranks.rs`), and
+//!  CMI Schedules (`src/schedules.rs`).
 //! - Exports BOTH `adminsuite.v1` and `playerwarps.v1` C-ABI services and BOTH `%cmi_*%` and
-//!   `%axplayerwarps_*%` placeholders.
+//!  `%axplayerwarps_*%` placeholders.
 
 pub mod chatcolor;
 pub mod commands;

@@ -156,7 +156,7 @@ fn dispatch(state: &Arc<RuntimeState>, inv: &Invocation<'_>, raw_args: &str) -> 
             format_status(state)
         }
         "version" | "ver" => bundle.messages.with_prefix(&format!(
-            "ChatColor &fv{} &7(Native Rust Soulshale 1:1 ChatColor2 replacement)",
+            "ChatColor &fv{} &7(Native Rust AdminSuite module)",
             env!("CARGO_PKG_VERSION")
         )),
         "help" | "?" => format_usage(&bundle, has_perm(inv, "adminsuite.chatcolor.admin")),

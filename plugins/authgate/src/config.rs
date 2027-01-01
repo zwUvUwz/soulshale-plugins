@@ -97,7 +97,7 @@ impl PluginConfig {
     }
 }
 
-/// Configuration representation matching `SparkLogin/config.yml` with AuthGate extensions.
+/// Configuration structure for `SparkLogin/config.yml` with AuthGate extensions.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct SparkLoginConfig {

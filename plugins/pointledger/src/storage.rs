@@ -4,7 +4,7 @@
 //! - `playerpoints_migrations (migration_version INT NOT NULL)`
 //! - `playerpoints_points (id INTEGER PRIMARY KEY, uuid VARCHAR(36) NOT NULL, points INTEGER NOT NULL, UNIQUE (uuid))`
 //! - `playerpoints_username_cache (uuid VARCHAR(36) NOT NULL, username VARCHAR(30) NOT NULL, UNIQUE (uuid))`
-//!   with `playerpoints_username_cache_username_index` and `playerpoints_username_cache_uuid_index`
+//!  with `playerpoints_username_cache_username_index` and `playerpoints_username_cache_uuid_index`
 //! - `playerpoints_transaction_log (transaction_type VARCHAR(20) NOT NULL, description VARCHAR(100) NOT NULL, source VARCHAR(36) NULL, receiver VARCHAR(36) NOT NULL, amount INT NOT NULL, timestamp TEXT DEFAULT CURRENT_TIMESTAMP)`
 
 use std::collections::BTreeSet;
@@ -800,7 +800,7 @@ impl PointsStorage {
         Ok(out)
     }
 
-    /// Replaces the entire points and username cache contents inside one atomic transaction and
+    /// inspired by the entire points and username cache contents inside one atomic transaction and
     /// verifies the resulting `i128` total-points checksum.
     pub fn replace_all_atomic(
         &self,

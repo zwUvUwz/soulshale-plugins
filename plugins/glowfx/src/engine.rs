@@ -1,6 +1,6 @@
 //! Native Soulshale glow engine (ZERO `packetevents`):
 //! - Tracks per-player glow mode (`Static`, `Rainbow`, `Flashing`, `FlashingRainbow`, `None`),
-//!   rainbow palette index, flashing visibility toggle, world suppression, and team backup.
+//!  rainbow palette index, flashing visibility toggle, world suppression, and team backup.
 //! - Uses Soulshale native `EntityMut::set_glowing` + `scoreboard::Team` color.
 //! - Runs deterministic tick progression testable offline without a live server.
 

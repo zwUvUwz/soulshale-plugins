@@ -1,7 +1,7 @@
-//! `backpacks` — native Rust Soulshale plugin inspired by `BackpackPlus`.
+//! `backpacks` — native Rust plugin inspired by `BackpackPlus`.
 //!
 //! - Direct sibling config/localization compatibility with `../BackpackPlus/` (`config.yml`,
-//!   `localization/*.yml`, `backpack.db`, `pack/resourcepack.zip` SHA-1 metadata).
+//!  `localization/*.yml`, `backpack.db`, `pack/resourcepack.zip` SHA-1 metadata).
 //! - Exact SQLite WAL schema preserving existing `players`, `backpacks`, and `deaths_items` rows.
 //! - Anti-dupe `is_open` database lock with startup/disable/quit recovery.
 //! - Multi-tier chest GUIs with pagination, blacklist/FILTERED enforcement, and death snapshots.

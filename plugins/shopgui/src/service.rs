@@ -42,7 +42,7 @@ unsafe impl ServiceTable for ShopGuiServiceV1 {
 
 static GLOBAL_BUNDLE: OnceLock<RwLock<Option<Arc<ShopBundle>>>> = OnceLock::new();
 
-/// Installs or replaces the global bundle backing `shopgui.v1`.
+/// Installs or inspired by the global bundle backing `shopgui.v1`.
 pub fn set_global_bundle(bundle: Arc<ShopBundle>) {
     if let Some(cell) = GLOBAL_BUNDLE.get() {
         *cell.write() = Some(bundle);

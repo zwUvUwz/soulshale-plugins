@@ -1,4 +1,4 @@
-//! Built-in placeholders, `%animation:<name>%`, `%condition:<name>%`,
+//! Built-in TAB placeholders, `%animation:<name>%`, `%condition:<name>%`,
 //! `placeholder-output-replacements`, and delegation to `soulshale.services`.
 
 use std::collections::HashMap;

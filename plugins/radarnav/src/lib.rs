@@ -1,14 +1,14 @@
-//! `radarnav` — native Rust Soulshale plugin inspired by `RadarNavigator`.
+//! `radarnav` — native Rust plugin inspired by `RadarNavigator.jar`.
 //!
 //! Provides:
 //! - Lossless read/write compatibility with sibling `../RadarNavigator/{config.yml,lang.yml,playerdata.yml}`
-//!   and `userdata/<uuid>.yml`.
+//!  and `userdata/<uuid>.yml`.
 //! - Interactive Chest GUIs (`OpenMenuTracker` + `LockedSlots::top`) matching exact slots and Vietnamese
-//!   `lang.yml` titles/lore.
+//!  `lang.yml` titles/lore.
 //! - 360° compass BossBar / ActionBar HUD with distance color tiers, Y-elevation indicators,
-//!   Nether 8:1 coordinate scaling, and `stealthfilter.v1` vanish respect.
+//!  Nether 8:1 coordinate scaling, and `stealthfilter.v1` vanish respect.
 //! - 1-second energy drain/recharge tick loop, Vault `ECONOMY` fuel shop, ore vein scanner,
-//!   death coordinate tracking, and `%radar_*%` placeholders.
+//!  death coordinate tracking, and `%radar_*%` placeholders.
 
 pub mod commands;
 pub mod compass;

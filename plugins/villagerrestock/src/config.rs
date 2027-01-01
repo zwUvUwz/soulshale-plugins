@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-/// Default JSON schema URL emitted by InstantRestock 2.6.
+/// Default JSON schema URL emitted by InstantRestock.
 pub const DEFAULT_SCHEMA_URL: &str =
     "https://raw.githubusercontent.com/spartacus04/InstantRestock/master/configSchema.json";
 
@@ -30,7 +30,7 @@ pub struct MessagesConfig {
 impl Default for MessagesConfig {
     fn default() -> Self {
         Self {
-            prefix: "&8[&aInstantRestock&8] &r".to_owned(),
+            prefix: "&8[&aVillagerRestock&8] &r".to_owned(),
             reloaded: "&aConfiguration reloaded successfully.".to_owned(),
             reload_failed: "&cFailed to reload configuration: {error}".to_owned(),
             no_permission: "&cYou do not have permission to use this command.".to_owned(),
@@ -39,7 +39,7 @@ impl Default for MessagesConfig {
     }
 }
 
-/// Configuration representation matching `InstantRestock/config.json`.
+/// Configuration structure for `InstantRestock/config.json`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct InstantRestockConfig {

@@ -1373,13 +1373,13 @@ impl MessagesConfig {
 /// Format:
 /// ```yaml
 /// positions:
-///   <uuid>:
-///     <world>:
-///       x: 10.5
-///       y: 64.0
-///       z: -5.5
-///       yaw: 90.0
-///       pitch: 0.0
+///  <uuid>:
+///  <world>:
+///  x: 10.5
+///  y: 64.0
+///  z: -5.5
+///  yaw: 90.0
+///  pitch: 0.0
 /// ```
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]

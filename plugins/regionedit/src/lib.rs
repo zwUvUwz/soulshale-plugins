@@ -1,10 +1,10 @@
-//! `regionedit` — native Rust WorldEdit core plugin inspired by Soulshale.
+//! `regionedit` — native Rust WorldEdit core replacement for Soulshale.
 //!
 //! Features:
 //! - Direct compatibility with sibling `../WorldEdit/config.yml` (fallback `data_dir()`).
 //! - Per-player `EditSession` with cuboid selection, clipboard, and bounded undo/redo history.
 //! - Pattern (`stone`, `50%stone,50%cobblestone`, `#clipboard`, blockstates) and Mask
-//!   (`air`, `!air`, `stone,dirt`, `#solid`, `#existing`, `#liquid`) parsers.
+//!  (`air`, `!air`, `stone,dirt`, `#solid`, `#existing`, `#liquid`) parsers.
 //! - Tick-budgeted chunked world mutations via `Owner::World` so server TPS remains 20.
 //! - Sponge Schematic v2/v3 `.schem` gzipped NBT save/load/list/delete with JSON fallback.
 //! - Selection wand (`wooden_axe`), navigation wand (`compass`), and `/thru /jumpto /up /ascend /descend /ceil`.

@@ -1,12 +1,12 @@
-//! `statboard` — native Rust Soulshale plugin inspired by `PlayerStats`.
+//! `statboard` — native Rust plugin inspired by `PlayerStats.jar`.
 //!
 //! Features:
 //! - Exact 5-table SQLite WAL parity with `../PlayerStats/playerstats.db`:
-//!   `player_totals`, `player_block_stats`, `player_entity_kills`, `player_interactions`,
-//!   `player_item_stats`.
+//!  `player_totals`, `player_block_stats`, `player_entity_kills`, `player_interactions`,
+//!  `player_item_stats`.
 //! - Direct read compatibility with `../PlayerStats/config.yml` (fallback: plugin data dir).
 //! - Commands: `/playerstats` & `/ps` `[player] [detail|gui|top|reload|status]`,
-//!   `/playerstatshelp` & `/pshelp`.
+//!  `/playerstatshelp` & `/pshelp`.
 //! - Interactive 27-slot Chest GUI via `abi_support::menu::OpenMenuTracker`.
 //! - `%playerstats_*%` placeholder namespace at `ServicePriority::Highest`.
 //! - Versioned `statboard.v1` C-ABI service table for cross-plugin reads.

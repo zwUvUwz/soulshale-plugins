@@ -1,4 +1,4 @@
-//! YAML configuration loader and persistence layer supporting:
+//! Direct YAML loader and persistence layer for `TAB` configuration files:
 //! `config.yml`, `groups.yml`, `users.yml`, `animations.yml`, `messages.yml`, `playerdata.yml`.
 //!
 //! Resolves `../TAB/` first (for optional compatibility with existing Paper/Spigot `TAB`
@@ -1077,7 +1077,7 @@ pub fn parse_animations_yaml(root: &Value) -> HashMap<String, AnimationDef> {
     out
 }
 
-/// Parsed `messages.yml` with exact TAB defaults.
+/// Parsed `messages.yml` with 6.3.0 defaults.
 #[derive(Clone, Debug)]
 pub struct MessagesConfig {
     pub no_permission: String,
@@ -1225,7 +1225,7 @@ impl MessagesConfig {
     }
 }
 
-/// Persisted per-player toggle state stored in `playerdata.yml` (exact TAB format).
+/// Persisted per-player toggle state stored in `playerdata.yml` (format).
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct PlayerDataFile {

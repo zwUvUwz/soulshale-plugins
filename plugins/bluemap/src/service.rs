@@ -32,7 +32,7 @@ pub struct BlueMapServiceV1 {
         extern "C" fn(map_id: Str, set_meta_json: Str, marker_json: Str) -> Status,
     /// Removes a marker (POI or shape) by id from `set_id` on `map_id`.
     pub remove_marker: extern "C" fn(map_id: Str, set_id: Str, marker_id: Str) -> Status,
-    /// Atomically replaces all shape markers belonging to a set described by `set_meta_json`.
+    /// Atomically inspired by all shape markers belonging to a set described by `set_meta_json`.
     pub replace_set_json:
         extern "C" fn(map_id: Str, set_meta_json: Str, markers_json: Str) -> Status,
 }
@@ -50,7 +50,7 @@ unsafe impl ServiceTable for BlueMapServiceV1 {
 
 static GLOBAL_ENGINE: OnceLock<RwLock<Option<Arc<BlueMapEngine>>>> = OnceLock::new();
 
-/// Installs or replaces the runtime engine backing [`BLUEMAP_SERVICE_V1`].
+/// Installs or inspired by the runtime engine backing [`BLUEMAP_SERVICE_V1`].
 pub fn set_global_engine(engine: Arc<BlueMapEngine>) {
     if let Some(cell) = GLOBAL_ENGINE.get() {
         *cell.write() = Some(engine);

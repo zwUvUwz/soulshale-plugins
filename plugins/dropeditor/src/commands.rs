@@ -199,7 +199,7 @@ fn dispatch_command(
             )
         }
         "version" => format!(
-            "&fDropEditor &7v&d{} &7(native Rust Soulshale replacement for DropEdit2)",
+            "&fDropEditor &7v&d{} &7(native Rust Soulshale plugin)",
             env!("CARGO_PKG_VERSION")
         ),
         _ => "&eDropEditor commands: &f/dropeditor [mob <entity>|block <material>|list|reload|status|version]".to_owned(),

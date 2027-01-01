@@ -1,4 +1,4 @@
-//! Commands (`/mw`, `/myworlds`, `/world`, `/tpp`) with full `MyWorldsStandalone` parity.
+//! Commands (`/mw`, `/worldmgr`, `/world`, `/tpp`) with Integrated `MyWorldsStandalone` parity.
 
 use std::fs;
 use std::sync::Arc;

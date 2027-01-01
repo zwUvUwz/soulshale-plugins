@@ -513,7 +513,7 @@ impl VeinminerConfig {
             if resolved.iter().any(|x| Self::normalize_id(x) == nid) {
                 return true;
             }
-            // Built-in fallbacks so unit tests and tag-less environments still match 1:1.
+            // Built-in fallbacks so unit tests and tag-less environments still match.
             match (registry, tag_name) {
                 ("minecraft:block", "c:ores") => DEFAULT_ORES_TAG.contains(&nid.as_str()),
                 ("minecraft:block", "minecraft:logs") => DEFAULT_LOGS.contains(&nid.as_str()),

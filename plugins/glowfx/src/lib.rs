@@ -1,15 +1,15 @@
-//! `glowfx` — production native Rust Soulshale plugin inspired by `FancyGlow`
+//! `glowfx` — production native Rust Soulshale replacement for `FancyGlow-2.10.3`
 //! with ZERO `packetevents` dependency.
 //!
 //! Features:
 //! - Direct compatibility reader for sibling `../FancyGlow/config.yml` (fallback `data_dir()`).
 //! - SQLite WAL persistence (`glowfx.db`) restoring active player glow across relogs.
 //! - Native Soulshale 1.3 glow engine using `scoreboard::Team` colors + `EntityMut::set_glowing`
-//!   supporting all 16 Minecraft team colors, `rainbow`, `flashing`, and optional `flashing_rainbow`.
+//!  supporting all 16 Minecraft team colors, `rainbow`, `flashing`, and optional `flashing_rainbow`.
 //! - Disabled-world enforcement on join, world change, and command/GUI activation.
 //! - Interactive 45-slot Glow Selector Chest GUI built with `abi_support::menu::OpenMenuTracker`.
 //! - Full `/glow` (`/fancyglow`, `/fg`, `/eglow`) command suite & `glowfx.*` permission matrix,
-//!   including shorthand `/glow <color>` compatibility with DeluxeMenus `GLOWSHOP` menus.
+//!  including shorthand `/glow <color>` compatibility with DeluxeMenus `GLOWSHOP` menus.
 //! - `%fancyglow_*%` placeholder expansion registered via `soulshale_plugin::services`.
 //! - Exported `glowfx.v1` C-ABI service via `abi_support::service::provide`.
 

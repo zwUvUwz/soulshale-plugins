@@ -92,7 +92,7 @@ impl HologramManager {
         self.defs.read().get(&name.to_ascii_lowercase()).cloned()
     }
 
-    /// Creates or replaces a hologram, saves YAML, and spawns its tracked `text_display`.
+    /// Creates or inspired by a hologram, saves YAML, and spawns its tracked `text_display`.
     pub fn create(self: &std::sync::Arc<Self>, def: HologramDef) -> AdminResult<()> {
         let key = def.name.to_ascii_lowercase();
         self.despawn_one(&key);
@@ -146,7 +146,7 @@ impl HologramManager {
         Ok(Some(len))
     }
 
-    /// Replaces a 1-based line index on an existing hologram.
+    /// inspired by a 1-based line index on an existing hologram.
     pub fn set_line(&self, name: &str, one_based_idx: usize, text: String) -> AdminResult<bool> {
         if one_based_idx == 0 {
             return Ok(false);

@@ -194,8 +194,8 @@ impl DiffBuilder {
 /// Format:
 /// - `u32` LE palette len, then each entry: `u16` LE utf8 len + utf8 bytes
 /// - `u32` LE section count, then each section:
-///   - `i32` LE cx, `i32` LE cz, `i32` LE sy, `u32` LE change count (1..=4096)
-///   - `change_count` tuples of `(u16 local_idx, u16 old_id, u16 new_id)` LE
+///  - `i32` LE cx, `i32` LE cz, `i32` LE sy, `u32` LE change count (1..=4096)
+///  - `change_count` tuples of `(u16 local_idx, u16 old_id, u16 new_id)` LE
 pub fn encode_diff_payload(payload: &SectionDiffPayload) -> Vec<u8> {
     let mut raw_bytes = Vec::with_capacity(64 + payload.sections.len() * 32);
     raw_bytes.extend_from_slice(&(payload.palette.len() as u32).to_le_bytes());

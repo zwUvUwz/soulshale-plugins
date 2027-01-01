@@ -1,4 +1,4 @@
-//! Player count calculation matching MiniMOTD 2.2.4 semantics.
+//! Player count calculation matching MiniMOTD semantics.
 
 use crate::config::{FakePlayersMode, PlayerCountSettings};
 
@@ -17,12 +17,12 @@ pub struct ComputedPlayerCount {
 
 /// Computes displayed `online`, `max`, hover hiding, and player count hiding.
 ///
-/// Order of operations matches MiniMOTD 2.2.4 (`PlayerCountModifier`):
+/// Order of operations matches MiniMOTD (`PlayerCountModifier`):
 /// 1. Apply `fake-players` to `online` (if `fake-players-enabled`).
 /// 2. Compute `max`:
-///    - If `just-x-more-enabled`: `max = online + x_value`.
-///    - Else if `max-players-enabled`: `max = max_players`.
-///    - Else: keep server's `raw_max`.
+///  - If `just-x-more-enabled`: `max = online + x_value`.
+///  - Else if `max-players-enabled`: `max = max_players`.
+///  - Else: keep server's `raw_max`.
 /// 3. If `!allow-exceeding-maximum`, cap `online` at `max`.
 /// 4. Set `hide_players` and `disable_hover`.
 #[must_use]

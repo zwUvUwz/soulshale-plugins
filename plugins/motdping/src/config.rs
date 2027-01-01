@@ -1,4 +1,4 @@
-//! MiniMOTD 2.2.4 HOCON configuration loader (`main.conf`, `plugin_settings.conf`,
+//! MiniMOTD HOCON configuration loader (`main.conf`, `plugin_settings.conf`,
 //! `extra-configs/*.conf`, and `icons/`).
 
 use std::collections::HashMap;
@@ -11,7 +11,7 @@ use crate::hocon::{self, HoconObject, HoconValue};
 use crate::icons::{CompiledIcon, IconCache};
 use crate::render::CompiledMotd;
 
-/// Default `main.conf` matching MiniMOTD 2.2.4 byte-for-byte in schema.
+/// Default `main.conf` matching MiniMOTD byte-for-byte in schema.
 pub const DEFAULT_MAIN_CONF: &str = r#"# MiniMOTD Main Configuration
 
 # The list of MOTDs to display
@@ -20,7 +20,7 @@ pub const DEFAULT_MAIN_CONF: &str = r#"# MiniMOTD Main Configuration
 #  - Putting more than one will cause one to be randomly chosen each refresh
 motds=[
     {
-        line1="<rainbow>MiniMOTD Default"
+        line1="<rainbow>MotdPing Default"
         line2="MiniMessage <gradient:blue:red>Gradients"
         # Set the icon to use with this MOTD
         #   Either use 'random' to randomly choose an icon, or use the name
@@ -68,7 +68,7 @@ player-count-settings {
 }
 "#;
 
-/// Default `plugin_settings.conf` matching MiniMOTD 2.2.4.
+/// Default `plugin_settings.conf` matching MiniMOTD.
 pub const DEFAULT_PLUGIN_SETTINGS_CONF: &str = r#"# MiniMOTD Plugin Configuration
 
 update-checker=false
@@ -234,7 +234,7 @@ impl Default for MainConfig {
         Self {
             motds: vec![
                 MotdEntry {
-                    line1: "<rainbow>MiniMOTD Default".to_owned(),
+                    line1: "<rainbow>MotdPing Default".to_owned(),
                     line2: "MiniMessage <gradient:blue:red>Gradients".to_owned(),
                     icon: Some("random".to_owned()),
                 },
@@ -597,7 +597,7 @@ impl MotdState {
             return &self.main;
         }
 
-        // Exact matches take priority over wildcard patterns (MiniMOTD 2.2.4 semantics).
+        // Exact matches take priority over wildcard patterns (MiniMOTD semantics).
         for (pattern, cfg_name) in vh {
             if !pattern.contains('*') && pattern.eq_ignore_ascii_case(hostname) {
                 return self.lookup_named_config(cfg_name);

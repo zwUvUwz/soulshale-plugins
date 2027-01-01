@@ -1,6 +1,6 @@
 //! Exact BetterRTP SQLite WAL database storage (`data/database.db`).
 //!
-//! Preserves 100% table and column compatibility with BetterRTP 3.6.13:
+//! Preserves 100% table and column compatibility with BetterRTP:
 //! - `Players (uuid varchar(32) PRIMARY KEY, count long, last_rtp_date long)`
 //! - `ChunkData (id integer PRIMARY KEY AUTOINCREMENT, world varchar(32), x long, z long, biome string, max_y integer)`
 //! - `Queue (id integer PRIMARY KEY AUTOINCREMENT, x long, z long, world varchar(32), generated long)`

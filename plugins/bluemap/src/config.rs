@@ -3,14 +3,14 @@
 //! Compatible with real BlueMap configuration files:
 //! - `core.conf` (`data`, `render-thread-count`, `accept-download`, `metrics`)
 //! - `plugin.conf` (`live-player-markers`, `hidden-game-modes`, `hide-vanished`,
-//!   `hide-invisible`, `hide-sneaking`, `hide-different-world`, `player-render-limit`,
-//!   `full-update-interval`)
+//!  `hide-invisible`, `hide-sneaking`, `hide-different-world`, `player-render-limit`,
+//!  `full-update-interval`)
 //! - `webapp.conf` (`enabled`, `webroot`, `default-to-flat-view`, `min-zoom-distance`,
-//!   `max-zoom-distance`, `title`)
+//!  `max-zoom-distance`, `title`)
 //! - `webserver.conf` (`enabled`, `webroot`, `port`, `ip` / `bind`)
 //! - `maps/*.conf` (`world`, `dimension`, `name`, `sorting`, `start-pos`, `sky-color`,
-//!   `void-color`, `sky-light`, `ambient-light`, `remove-caves-below-y`, `enable-flat-view`,
-//!   `enable-perspective-view`, `enable-free-flight-view`, `enable-hires`, `storage`)
+//!  `void-color`, `sky-light`, `ambient-light`, `remove-caves-below-y`, `enable-flat-view`,
+//!  `enable-perspective-view`, `enable-free-flight-view`, `enable-hires`, `storage`)
 
 use std::collections::BTreeMap;
 use std::fs;

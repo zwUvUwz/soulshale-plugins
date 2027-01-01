@@ -82,11 +82,11 @@ pub struct PlannedBlockMutation {
 /// Computes the exact target block state string for a historical `co_block` entry.
 ///
 /// - Rollback (`is_restore = false`):
-///   - `BLOCK_PLACE (1)` -> `minecraft:air`
-///   - `BLOCK_BREAK (0)` -> historical `material[properties]`
+///  - `BLOCK_PLACE (1)` -> `minecraft:air`
+///  - `BLOCK_BREAK (0)` -> historical `material[properties]`
 /// - Restore (`is_restore = true`):
-///   - `BLOCK_PLACE (1)` -> historical `material[properties]`
-///   - `BLOCK_BREAK (0)` -> `minecraft:air`
+///  - `BLOCK_PLACE (1)` -> historical `material[properties]`
+///  - `BLOCK_BREAK (0)` -> `minecraft:air`
 pub fn compute_target_state(entry: &RollbackBlockEntry, mode: RollbackMode) -> String {
     match (mode, entry.action) {
         (RollbackMode::Rollback, ACTION_BLOCK_PLACE)

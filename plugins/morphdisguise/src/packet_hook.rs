@@ -2,14 +2,14 @@
 //!
 //! Hooks clientbound PLAY packets via `soulshale_plugin::network::listen`:
 //! - `minecraft:add_entity`: rewrites entity type, optional synthetic UUID, and spawn data
-//!   for viewers who cannot see through disguises.
+//!  for viewers who cannot see through disguises.
 //! - `minecraft:set_entity_data`: merges disguise base flags (burning, sneaking, sprinting,
-//!   invisible, glowing), silent, no_gravity, and optional custom nameplate metadata.
+//!  invisible, glowing), silent, no_gravity, and optional custom nameplate metadata.
 //! - `minecraft:set_equipment`: applies configured `main_hand`, `off_hand`, and `armor` overrides
-//!   when present on the disguise (or hides armor/held items for self-disguise view per
-//!   `configs/self_disguise.yml`).
+//!  when present on the disguise (or hides armor/held items for self-disguise view per
+//!  `configs/self_disguise.yml`).
 //! - `minecraft:sound_entity` / `minecraft:sound`: translates entity sounds according to
-//!   `configs/sounds.yml` and disguise type (respecting `HearSelfDisguise`).
+//!  `configs/sounds.yml` and disguise type (respecting `HearSelfDisguise`).
 
 use std::sync::Arc;
 

@@ -1,4 +1,4 @@
-//! All 25 built-in native Rust expansions providing parity with every
+//! All 25 built-in native Rust expansions providing config compatibility with every
 //! `Expansion-*.jar` installed on production.
 
 pub mod bridges;

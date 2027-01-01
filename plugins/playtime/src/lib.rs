@@ -1,13 +1,13 @@
-//! `playtime` — native Rust Soulshale replacement for `PlayTime v3.4.1`.
+//! `playtime` — native Rust plugin inspired by `PlayTime`.
 //!
 //! - Exact YAML compatibility with `../PlayTime/`: `config.yml`, `messages.yml`, `data.yml`,
-//!   `daily-playtime.yml`, `streaks-data.yml`, `achieved-rewards.yml`, `exclusions.yml`, and
-//!   `rewards/{constant,daily,session,streaks,unique}.yml`.
+//!  `daily-playtime.yml`, `streaks-data.yml`, `achieved-rewards.yml`, `exclusions.yml`, and
+//!  `rewards/{constant,daily,session,streaks,unique}.yml`.
 //! - Interactive Chest GUIs (`abi_support::menu::OpenMenuTracker`) for `/pt top` (`topday`,
-//!   `topmonth`) and `/pt rewards` (claimable/achieved rewards across all 5 categories).
+//!  `topmonth`) and `/pt rewards` (claimable/achieved rewards across all 5 categories).
 //! - Registers `%playtime_*%` placeholders at `ServicePriority::Highest`.
 //! - Handles `/playtime` command collision with `adminsuite` gracefully while always registering
-//!   `/pt`, `/playertime`, `/onlinetime`, `/timeplayed`, and `/ot`.
+//!  `/pt`, `/playertime`, `/onlinetime`, `/timeplayed`, and `/ot`.
 
 pub mod commands;
 pub mod config;

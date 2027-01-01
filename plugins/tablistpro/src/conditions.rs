@@ -4,7 +4,7 @@
 //! - Compound `AND` (`;`) and `OR` (`|`)
 //! - Permission checks: `permission:<node>` and `!permission:<node>`
 //! - Comparisons after placeholder expansion: `!=`, `>=`, `<=`, `>`, `<`, `=`, `|-` (starts with),
-//!   `-|` (ends with), `<-` (contains), `!<-` (does not contain)
+//!  `-|` (ends with), `<-` (contains), `!<-` (does not contain)
 //! - Negation prefix `!` on any sub-condition
 
 /// Context callbacks required to evaluate a TAB condition expression.

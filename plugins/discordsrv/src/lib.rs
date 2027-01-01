@@ -2,12 +2,12 @@
 //!
 //! Features:
 //! - YAML parity loading `../DiscordSRV/{config.yml, linking.yml, messages.yml, alerts.yml}`
-//!   (fallback `plugins/discordsrv/`). Real `BotToken` is always masked in logs/status.
+//!  (fallback `plugins/discordsrv/`). Real `BotToken` is always masked in logs/status.
 //! - SQLite WAL account linking (`discordsrv_links.db`) + read-only `accounts.aof` import.
 //! - Real async Discord REST (`reqwest` rustls) + Gateway WebSocket v10 (`tokio-tungstenite`)
-//!   with graceful offline mode when token is unset or a placeholder.
+//!  with graceful offline mode when token is unset or a placeholder.
 //! - Relays `PlayerJoin`, `PlayerLeave`, `PlayerDeath`, `PlayerAdvancementDone`, `PlayerChat`,
-//!   plus server start/stop lifecycle notices.
+//!  plus server start/stop lifecycle notices.
 //! - Registers `/dsrv`, `/discordsrv`, `/discord`, `/link`, `/unlink` with `permcore` metadata.
 
 pub mod commands;

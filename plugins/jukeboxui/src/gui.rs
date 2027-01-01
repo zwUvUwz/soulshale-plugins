@@ -2,42 +2,42 @@
 //!
 //! Layout (9x6 = 54 slots):
 //! - Rows 0..=4 (slots 0..=44): paginated song library (45 songs per page).
-//!   - Left-click: play song
-//!   - Right-click (or Shift-click): toggle favorite
+//!  - Left-click: play song
+//!  - Right-click (or Shift-click): toggle favorite
 //! - Row 5 (control bar, slots 45..=53):
-//!   - 45: Previous page
-//!   - 46: Volume -10%
-//!   - 47: Previous song
-//!   - 48: Play / Pause / Now Playing indicator
-//!   - 49: Stop music
-//!   - 50: Next song
-//!   - 51: Volume +10%
-//!   - 52: Favorites filter / Shuffle / Repeat cycle (or dedicated buttons)
-//!   - 53: Next page
+//!  - 45: Previous page
+//!  - 46: Volume -10%
+//!  - 47: Previous song
+//!  - 48: Play / Pause / Now Playing indicator
+//!  - 49: Stop music
+//!  - 50: Next song
+//!  - 51: Volume +10%
+//!  - 52: Favorites filter / Shuffle / Repeat cycle (or dedicated buttons)
+//!  - 53: Next page
 //!
 //! Wait: we also expose dedicated Shuffle, Repeat, and Favorites toggles via a clean 2nd row
 //! options bar or inside the 9x6 bottom row:
 //! - 36..=44: Settings strip? Better: keep 36 song slots (rows 0..=3) so row 4 has toggles and
-//!   row 5 has transport controls + pagination!
+//!  row 5 has transport controls + pagination!
 //!
 //! Final crisp 9x6 layout:
 //! - Slots 0..=35 (4 rows, 36 songs/page): Song discs (glowing if currently playing, ★ if favorite)
 //! - Row 4 (slots 36..=44): Options & Modes strip
-//!   - 36: Previous Page
-//!   - 38: Shuffle toggle
-//!   - 39: Repeat / Loop toggle
-//!   - 40: Favorites filter toggle (All Songs / Favorites)
-//!   - 41: Auto-play on join toggle
-//!   - 42: Random song
-//!   - 44: Next Page
+//!  - 36: Previous Page
+//!  - 38: Shuffle toggle
+//!  - 39: Repeat / Loop toggle
+//!  - 40: Favorites filter toggle (All Songs / Favorites)
+//!  - 41: Auto-play on join toggle
+//!  - 42: Random song
+//!  - 44: Next Page
 //! - Row 5 (slots 45..=53): Transport & Volume bar
-//!   - 45: Volume -10%
-//!   - 47: Previous track
-//!   - 48: Now Playing / Play-Pause toggle
-//!   - 49: Stop
-//!   - 50: Next track
-//!   - 51: Volume +10%
-//!   - 53: Close
+//!  - 45: Volume -10%
+//!  - 47: Previous track
+//!  - 48: Now Playing / Play-Pause toggle
+//!  - 49: Stop
+//!  - 50: Next track
+//!  - 51: Volume +10%
+//!  - 53: Close
 
 use std::collections::HashMap;
 use std::sync::Arc;

@@ -16,10 +16,10 @@ use super::config::{
 ///
 /// Evaluation rules matching `UnlimitedNameTags`:
 /// 1. Iterate `settings.name_tags` in configured order (already sorted by explicit priority when
-///    present, preserving YAML declaration order otherwise).
+///  present, preserving YAML declaration order otherwise).
 /// 2. Pick the first profile whose `permission` is `None`/empty OR `has_perm(perm)` returns `true`.
 /// 3. If none match, fall back to the profile with `id == "default"` (case-insensitive), or the
-///    last profile if no `"default"` exists.
+///  last profile if no `"default"` exists.
 #[must_use]
 pub fn select_nametag_profile(
     settings: &NameTagSettings,
@@ -50,8 +50,8 @@ pub fn select_nametag_profile(
 /// - `distance <= near_distance` -> `base_interval`
 /// - `distance >= max_distance` -> `max(base_interval, max_interval)`
 /// - Between `near_distance` and `max_distance`:
-///   `t = (distance - near_distance) / (max_distance - near_distance)`
-///   `interval = round(base + (max - base) * t^curve)`
+///  `t = (distance - near_distance) / (max_distance - near_distance)`
+///  `interval = round(base + (max - base) * t^curve)`
 #[must_use]
 pub fn compute_refresh_interval(
     nearest_viewer_distance: Option<f64>,

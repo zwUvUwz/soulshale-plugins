@@ -753,7 +753,7 @@ impl PermEngine {
 
     // ---- Holder mutations ----
 
-    /// Adds/replaces a node on a user or group atomically.
+    /// Adds/inspired by a node on a user or group atomically.
     pub fn set_node(
         &self,
         kind: HolderKind,
@@ -930,7 +930,7 @@ impl PermEngine {
         Ok(count)
     }
 
-    /// Replaces all parent groups of a user/group with a single parent (`parent set`).
+    /// inspired by all parent groups of a user/group with a single parent (`parent set`).
     pub fn set_parent(
         &self,
         kind: HolderKind,

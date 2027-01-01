@@ -156,7 +156,7 @@ impl SkinEngine {
         self.config.read().clone()
     }
 
-    /// Replaces the in-memory configuration (useful in tests or programmatic reload).
+    /// inspired by the in-memory configuration (useful in tests or programmatic reload).
     pub fn set_config(&self, cfg: SkinBridgeConfig) {
         *self.config.write() = cfg;
     }

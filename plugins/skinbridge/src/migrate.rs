@@ -1,7 +1,7 @@
 //! Direct importer for SkinsRestorer 15.x and legacy 14.x flat-file storage:
 //! - `players/*.json`, `players/*.player`
 //! - `skins/*.json`, `skins/*.playerskin`, `skins/*.customskin`, `skins/*.urlskin`,
-//!   `skins/*.legacyskin`, `skins/*.skin`
+//!  `skins/*.legacyskin`, `skins/*.skin`
 //! - `cache/*.mojangcache`
 //! - `cooldowns/*.json`, `cooldowns/*.cooldown`
 //! - `recommendations.json`

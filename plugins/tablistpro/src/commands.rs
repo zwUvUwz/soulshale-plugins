@@ -8,7 +8,7 @@ use crate::engine::{ToggleMode, uuid_to_dashed};
 use crate::render::render_text;
 use crate::{PLUGIN_ID, TabListPro};
 
-/// Permission nodes.
+/// permission nodes.
 pub const PERM_ADMIN: &str = "tablistpro.admin";
 pub const PERM_RELOAD: &str = "tablistpro.reload";
 pub const PERM_CPU: &str = "tablistpro.cpu";
@@ -24,7 +24,7 @@ pub const PERM_BB_TOGGLE: &str = "tablistpro.bossbar.toggle";
 pub const PERM_BB_TOGGLE_OTHER: &str = "tablistpro.bossbar.toggle.other";
 pub const PERM_STAFF: &str = "tablistpro.staff";
 
-/// Registers plugin permission nodes with their default levels.
+/// Registers all `tab.*` permission nodes with standard defaults.
 pub fn register_permissions(
     load: &mut Load<TabListPro, soulshale_plugin::Concurrent>,
 ) -> Result<()> {

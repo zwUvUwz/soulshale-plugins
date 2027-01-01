@@ -219,7 +219,7 @@ impl PortalRegistry {
             .map_err(|e| format!("failed writing portals.txt: {e}"))
     }
 
-    /// Inserts or replaces a portal definition.
+    /// Inserts or inspired by a portal definition.
     pub fn insert(&mut self, entry: PortalEntry) {
         self.portals.insert(entry.name.to_ascii_lowercase(), entry);
     }

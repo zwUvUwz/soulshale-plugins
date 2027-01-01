@@ -4,13 +4,13 @@
 //! Features:
 //! - Script discovery in `data_dir()/scripts/*.rhai` (files prefixed with `-` are disabled).
 //! - Compiled `rhai::AST` caching with strict sandboxing (`max_operations = 250_000`,
-//!   `max_expr_depths = (64, 32)`, `max_call_levels = 32`) and per-script error isolation.
+//!  `max_expr_depths = (64, 32)`, `max_call_levels = 32`) and per-script error isolation.
 //! - Persistent key-value storage in SQLite WAL (`data_dir()/variables.db`).
 //! - Event hooks (`join`, `quit`, `chat`, `block_break`, `block_place`, `interact`,
-//!   `interact_entity`, `damage`, `death`, `respawn`, `move`, `sneak`, `command`, `tick`),
-//!   dynamic command interception via `register_command`, and periodic `every_ticks` timers.
+//!  `interact_entity`, `damage`, `death`, `respawn`, `move`, `sneak`, `command`, `tick`),
+//!  dynamic command interception via `register_command`, and periodic `every_ticks` timers.
 //! - Admin commands: `/scriptcore` (`/sc`, `/rs`) with `list`, `reload`, `enable`, `disable`,
-//!   `info`, `vars`, `varset`, `vardel`, `status`, `version`.
+//!  `info`, `vars`, `varset`, `vardel`, `status`, `version`.
 
 pub mod cache;
 pub mod commands;

@@ -3,7 +3,7 @@
 //! Lookup order:
 //! 1. `<plugins_dir>/PlaceholderAPI/config.yml` (sibling folder to `data_dir()`)
 //! 2. `<data_dir>/config.yml` (`plugins/placeholderhub/config.yml`)
-//! 3. Built-in defaults matching `PlaceholderAPI 2.12.3`.
+//! 3. Built-in defaults matching `PlaceholderAPI`.
 
 use std::collections::HashMap;
 use std::fs;

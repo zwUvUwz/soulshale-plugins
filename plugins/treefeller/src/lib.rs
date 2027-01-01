@@ -1,19 +1,19 @@
-//! `treefeller` — native Rust Soulshale plugin inspired by `TreeFeller`.
+//! `treefeller` — native Rust plugin inspired by `TreeFeller`.
 //!
 //! Features:
 //! - Direct read-only compatibility with sibling `../TreeFeller/config.yml` (fallback `data_dir`).
 //! - BFS tree detection distinguishing natural trees (`persistent=false` leaves) from player houses
-//!   (horizontal pillar length, vertical-to-horizontal log ratio, max trunks, banned blocks).
+//!  (horizontal pillar length, vertical-to-horizontal log ratio, max trunks, banned blocks).
 //! - Protection enforcement via `services::may(Action::Break, ...)`.
 //! - Tool durability deduction honoring `damage-mult`, `prevent-breakage`, `respect-unbreakable`,
-//!   and vanilla Unbreaking enchantment math.
+//!  and vanilla Unbreaking enchantment math.
 //! - Optional sapling replanting on valid ground blocks.
 //! - Per-player toggle (`/treefeller on|off|toggle`) and interactive Chest GUI (`/treefeller config`)
-//!   powered by `OpenMenuTracker`.
+//!  powered by `OpenMenuTracker`.
 //! - Commands: `/treefeller` (`/tf`: `on`, `off`, `toggle`, `reload`, `config`, `status`,
-//!   `version`, `help`).
+//!  `version`, `help`).
 //! - Permissions: `treefeller.feller`, `treefeller.toggle`, `treefeller.reload`, `treefeller.config`,
-//!   `treefeller.admin`.
+//!  `treefeller.admin`.
 
 pub mod config;
 pub mod detector;

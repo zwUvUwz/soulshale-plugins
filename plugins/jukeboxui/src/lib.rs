@@ -1,7 +1,7 @@
-//! `jukeboxui` — native Rust Soulshale plugin inspired by `jukebox`.
+//! `jukeboxui` — native Rust plugin inspired by `jukebox`.
 //!
 //! - Direct YAML compatibility with sibling `../JukeBox/` (`config.yml`, `datas.yml`, `en.yml`)
-//!   and recursive scanning of `songs/**/*.nbs`.
+//!  and recursive scanning of `songs/**/*.nbs`.
 //! - Consumes optional C-ABI service `"noteblocklib.v1"` with graceful degradation when absent.
 //! - Interactive 9x6 Music Player Chest GUI powered by `abi_support::menu::OpenMenuTracker`.
 

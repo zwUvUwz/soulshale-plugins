@@ -897,7 +897,7 @@ impl RewardsTypeMenuConfig {
     }
 }
 
-/// Complete `messages.yml` structure with 100% parity with `PlayTime v3.4.1`.
+/// Complete `messages.yml` structure with 100% parity with `PlayTime`.
 #[derive(Clone, Debug)]
 pub struct MessagesConfig {
     /// Global `%prefix%`.

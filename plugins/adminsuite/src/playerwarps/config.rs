@@ -170,7 +170,7 @@ impl PluginConfigBundle {
         out
     }
 
-    /// Replaces standard warp placeholders inside `template` for a given [`WarpView`].
+    /// inspired by standard warp placeholders inside `template` for a given [`WarpView`].
     #[must_use]
     pub fn apply_warp_placeholders(
         &self,
@@ -356,7 +356,7 @@ pub struct MainConfig {
 impl Default for MainConfig {
     fn default() -> Self {
         Self {
-            prefix: "<gradient:#33EEBB:#3388BB><b>AxPlayerWarps</b></gradient> &7» ".to_owned(),
+            prefix: "<gradient:#33EEBB:#3388BB><b>PlayerWarps</b></gradient> &7» ".to_owned(),
             main_command_aliases: vec![
                 "pw".to_owned(),
                 "playerwarps".to_owned(),
@@ -1500,7 +1500,7 @@ impl Default for LangConfig {
         Self {
             help: vec![
                 " ".to_owned(),
-                "<gradient:#33EEBB:#3388BB><b>AxPlayerWarps</b></gradient> <#33CCBB>Help".to_owned(),
+                "<gradient:#33EEBB:#3388BB><b>PlayerWarps</b></gradient> <#33CCBB>Help".to_owned(),
                 " <#33CCBB>➤ <white>/pw [open] [category] <#DDDDDD>| <#BBFFDD>Open warp menu".to_owned(),
                 " <#33CCBB>➤ <white>/pw create <name> <#DDDDDD>| <#BBFFDD>Create warp".to_owned(),
                 " <#33CCBB>➤ <white>/pw delete <warp> <#DDDDDD>| <#BBFFDD>Delete warp".to_owned(),
@@ -1513,7 +1513,7 @@ impl Default for LangConfig {
             ],
             admin_help: vec![
                 " ".to_owned(),
-                "<gradient:#33EEBB:#3388BB><b>AxPlayerWarps</b></gradient> <#33CCBB>Admin Help".to_owned(),
+                "<gradient:#33EEBB:#3388BB><b>PlayerWarps</b></gradient> <#33CCBB>Admin Help".to_owned(),
                 " <#33CCBB>➤ <white>/pw admin reload <#DDDDDD>| <#BBFFDD>Reload plugin".to_owned(),
                 " <#33CCBB>➤ <white>/pw admin delete <warp> <#DDDDDD>| <#BBFFDD>Delete warp".to_owned(),
                 " <#33CCBB>➤ <white>/pw admin setowner <warp> <player> <#DDDDDD>| <#BBFFDD>Set owner".to_owned(),

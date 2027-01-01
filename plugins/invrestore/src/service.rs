@@ -58,7 +58,7 @@ unsafe impl ServiceTable for InvRestoreServiceV1 {
 
 static GLOBAL_STATE: OnceLock<RwLock<Option<Arc<InvRestoreServiceState>>>> = OnceLock::new();
 
-/// Installs or replaces the global service state backing [`INVRESTORE_SERVICE_V1`].
+/// Installs or inspired by the global service state backing [`INVRESTORE_SERVICE_V1`].
 pub fn set_global_state(state: Arc<InvRestoreServiceState>) {
     if let Some(cell) = GLOBAL_STATE.get() {
         *cell.write() = Some(state);

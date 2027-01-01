@@ -228,7 +228,7 @@ impl Default for MainConfig {
         let mut disallowed_gamemodes = HashSet::new();
         disallowed_gamemodes.insert("spectator".to_owned());
         Self {
-            prefix: "<gradient:#00FFDD:#55FFFF><b>AxTrade</b></gradient> &7» ".to_owned(),
+            prefix: "<gradient:#00FFDD:#55FFFF><b>SafeTrade</b></gradient> &7» ".to_owned(),
             language: "en_US".to_owned(),
             command_aliases: vec![
                 "trade".to_owned(),

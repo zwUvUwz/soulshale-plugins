@@ -1,4 +1,4 @@
-//! Full LibsDisguises command suite and permissions.
+//! MorphDisguise command suite and permissions.
 //!
 //! Commands & aliases:
 //! - `/disguise` (`/d`, `/dis`)
@@ -9,7 +9,7 @@
 //! - `/disguiseviewself` (`/dvs`)
 //! - `/disguiselist` (`/dlist`)
 //! - `/disguisehelp` (`/dhelp`)
-//! - `/libsdisguises` (`/ld`: `reload`, `status`, `version`, `list`, `prefs`)
+//! - `/morphdisguise` (`/md`: `reload`, `status`, `version`, `list`, `prefs`)
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -104,7 +104,7 @@ pub fn can_use_disguise_perm(
 
 type Cmd = Command<MorphDisguise, soulshale_plugin::Concurrent>;
 
-/// Registers all LibsDisguises permission nodes.
+/// Registers all MorphDisguise permission nodes.
 pub fn register_permissions(
     load: &mut Load<MorphDisguise, soulshale_plugin::Concurrent>,
 ) -> Result<()> {
@@ -527,7 +527,7 @@ fn build_list_tree(alias: &str) -> Cmd {
 fn build_help_tree(alias: &str) -> Cmd {
     Cmd::literal(alias).executes(|_plugin, _ctx, inv| {
         inv.reply(&Text::mini(
-            "<gold><bold>MorphDisguise</bold></gold> <gray>(Native Rust 1:1 LibsDisguises, zero packetevents)</gray>\n\
+            "<gold><bold>MorphDisguise</bold></gold> <gray>(Native Rust disguise engine, zero packetevents)</gray>\n\
              <yellow>/disguise <type|preset> [flags]</yellow> <gray>(/d, /dis, /disg)</gray>\n\
              <yellow>/undisguise [player]</yellow> <gray>(/u, /und, /undis, /undisg)</gray>\n\
              <yellow>/disguiseplayer <player> <type> [flags]</yellow> <gray>(/dplayer, /displayer)</gray>\n\
@@ -568,7 +568,7 @@ fn build_admin_tree(alias: &str) -> Cmd {
         )
         .then(Cmd::literal("version").executes(|_plugin, _ctx, inv| {
             inv.reply(&Text::mini(&format!(
-                "<gold>MorphDisguise</gold> <white>v{}</white> <gray>(LibsDisguises 1:1 native Rust, ZERO packetevents)</gray>",
+                "<gold>MorphDisguise</gold> <white>v{}</white> <gray>(Native Rust disguise engine, zero packetevents)</gray>",
                 env!("CARGO_PKG_VERSION")
             )))?;
             Ok(1)

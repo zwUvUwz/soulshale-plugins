@@ -1,20 +1,20 @@
-//! `tablistpro` — production native Rust plugin inspired by `TAB`.
+//! `tablistpro` — native Rust plugin inspired by `TAB`.
 //!
 //! Features:
 //! - Direct YAML loader for `../TAB/{config.yml, groups.yml, users.yml, animations.yml,
-//!   messages.yml, playerdata.yml}` (fallback `data_dir()`)
+//!  messages.yml, playerdata.yml}` (fallback `data_dir()`)
 //! - Multi-design `header-footer` with `display-condition` evaluation
 //! - Per-group (`groups.yml` + `_DEFAULT_`) & per-user (`users.yml`) `tabprefix`, `tabsuffix`,
-//!   `customtabname`, `tagprefix`, `tagsuffix`, `customtagname`, plus scoreboard team sorting
-//!   (`GROUPS:<list>`, `GROUP_PERMISSIONS:<list>`, `PLACEHOLDER_A_TO_Z`, `PLACEHOLDER_Z_TO_A`,
-//!   `PLACEHOLDER_HIGH_TO_LOW`, `PLACEHOLDER_LOW_TO_HIGH`, `ALPHABETICAL`)
+//!  `customtabname`, `tagprefix`, `tagsuffix`, `customtagname`, plus scoreboard team sorting
+//!  (`GROUPS:<list>`, `GROUP_PERMISSIONS:<list>`, `PLACEHOLDER_A_TO_Z`, `PLACEHOLDER_Z_TO_A`,
+//!  `PLACEHOLDER_HIGH_TO_LOW`, `PLACEHOLDER_LOW_TO_HIGH`, `ALPHABETICAL`)
 //! - Toggleable per-player sidebar scoreboards with `||` 1.20.3+ fixed right-hand columns and
-//!   `playerdata.yml` persistence
+//!  `playerdata.yml` persistence
 //! - Configurable multi-bossbar engine with dynamic color/style/progress/text & toggle command
 //! - Tick-driven `%animation:<name>%` frame engine (`animations.yml`)
 //! - Built-in TAB placeholders + `soulshale.services` placeholder & `Groups` delegation +
-//!   `corelib-api` hex/gradient color rendering (`<#rrggbb>...<#/rrggbb>`, `<#rrggbb>...</#rrggbb>`,
-//!   `&#rrggbb`, `#rrggbb`, `&`, `§`)
+//!  `corelib-api` hex/gradient color rendering (`<#rrggbb>...<#/rrggbb>`, `<#rrggbb>...</#rrggbb>`,
+//!  `&#rrggbb`, `#rrggbb`, `&`, `§`)
 //! - Per-player diff cache for near-zero CPU/bandwidth at 50+ players
 //! - Full `/tab` command suite + `/sb` (`/scoreboard`) toggle aliases + exact `tab.*` permissions
 

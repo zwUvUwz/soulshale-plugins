@@ -4,10 +4,10 @@
 //! All invariants are enforced inside a single mutex-guarded state transition so concurrent
 //! clicks, disconnects, reloads, and timeouts can NEVER duplicate or lose items/currencies:
 //! 1. Modifying any offered item or currency **immediately** cancels both players' ready flags
-//!    and resets the anti-scam countdown.
+//!  and resets the anti-scam countdown.
 //! 2. Completion requires BOTH players ready AND the full countdown elapsed.
 //! 3. Completion validates online status, inventory space, and currency balances BEFORE mutating
-//!    balances, and atomically rolls back any partial withdrawal on failure.
+//!  balances, and atomically rolls back any partial withdrawal on failure.
 //! 4. Closing, quitting, aborting, or disabling cleanly returns all offered items to their owners.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -222,7 +222,7 @@ impl TradeSession {
         self.countdown_started_ms = None;
     }
 
-    /// Inserts or replaces an item in `player`'s offer slot and resets ready/countdown.
+    /// Inserts or inspired by an item in `player`'s offer slot and resets ready/countdown.
     pub fn set_offer_item(
         &mut self,
         player: Uuid,
@@ -762,7 +762,7 @@ impl TradeEngine {
     /// - Both players' inventories have enough space for incoming items.
     /// - Both players have sufficient balances for all offered currencies.
     /// - Every withdrawal is recorded; if ANY withdrawal or deposit fails, all completed
-    ///   withdrawals are immediately refunded and all items are returned to their owners.
+    ///  withdrawals are immediately refunded and all items are returned to their owners.
     pub fn commit_session(
         &self,
         session_id: u64,

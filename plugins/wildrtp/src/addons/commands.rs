@@ -1,13 +1,13 @@
 //! Commands and permissions for `wildrtp-addons`:
 //! - `/rtpa` (`/betterrtpaddons`, `/rtpaddons`):
-//!   - `list`
-//!   - `info`
-//!   - `reload`
-//!   - `portals <list|create|remove|loc1|loc2>`
-//!   - `logger [player] [limit]`
-//!   - `flashback`
-//!   - `magicstick [player]` (and `magicstick give [player]`)
-//!   - `version`
+//!  - `list`
+//!  - `info`
+//!  - `reload`
+//!  - `portals <list|create|remove|loc1|loc2>`
+//!  - `logger [player] [limit]`
+//!  - `flashback`
+//!  - `magicstick [player]` (and `magicstick give [player]`)
+//!  - `version`
 
 use std::sync::Arc;
 
@@ -25,7 +25,7 @@ use crate::addons::{
 
 /// Permission node for portal management commands.
 pub const PERM_PORTALS: &str = "wildrtp.addons.portals";
-/// Legacy BetterRTPAddons 1.8.10 singular permission alias for portals.
+/// Legacy BetterRTPAddons singular permission alias for portals.
 pub const PERM_PORTALS_LEGACY: &str = "wildrtp.addon.portals";
 /// Permission node for `/rtpa flashback`.
 pub const PERM_FLASHBACK: &str = "wildrtp.addons.flashback";

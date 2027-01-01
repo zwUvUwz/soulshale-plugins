@@ -85,7 +85,7 @@ impl MeshStore {
         self.max_db_mb.store(max_db_mb, Ordering::Relaxed);
     }
 
-    /// Inserts or replaces one chunk `.b3m` slice inside its `8×8` region row, skipping write
+    /// Inserts or inspired by one chunk `.b3m` slice inside its `8×8` region row, skipping write
     /// when the chunk's FNV-1a content hash matches what is already stored.
     /// Returns `true` when written.
     pub fn put_chunk_if_changed(

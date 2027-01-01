@@ -2,7 +2,7 @@
 //! - `settings.yml`
 //! - `data.yml` (per-player language preference persistence)
 //! - `gui/*.yml` (`SkillOverview`, `PlayerRanking`, `FishingTreasure`, `LanguageSelector`,
-//!   `PartyCreationDialog`)
+//!  `PartyCreationDialog`)
 //! - `gui/abilities/*.yml` (all 19 skill ability menus)
 //! - `lang/*.yml` (`en-us`, `vn-vi`, `zh-tw`, `ru-ru`, plus any custom locales)
 

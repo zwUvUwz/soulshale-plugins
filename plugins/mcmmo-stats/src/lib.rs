@@ -2,13 +2,13 @@
 //!
 //! Features:
 //! - Direct YAML compatibility with optional sibling `../McMmoStats/` (`config.yml`, `gui.yml`,
-//!   `hybrid.yml`, `messages.yml`, `stats.yml`, `lang/vi-vn.yml`, `lang/en-us.yml`).
+//!  `hybrid.yml`, `messages.yml`, `stats.yml`, `lang/vi-vn.yml`, `lang/en-us.yml`).
 //! - SQLite WAL schema storing `mcmmostats_players`, `mcmmostats_stats`, and
-//!   `mcmmostats_milestones` rows.
+//!  `mcmmostats_milestones` rows.
 //! - Optional C-ABI consumer for `rpgskills.v1` with graceful degradation when unavailable.
 //! - Exports `mcmmostats.v1` C-ABI service and `%mcmmostats_*%` placeholders.
 //! - Interactive 54-slot Stats Allocation & 27-slot Reset Confirmation Chest GUIs via
-//!   `abi_support::menu::OpenMenuTracker`.
+//!  `abi_support::menu::OpenMenuTracker`.
 
 pub mod commands;
 pub mod config;

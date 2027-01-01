@@ -5,7 +5,7 @@
 //! - Direct reading/writing of `data/meta_data.json` (handles `null` cleanly)
 //! - Direct reading/writing of `data/blockTracker.json.gz` (anti-exploit placed-block tracker)
 //! - Per-entity & per-block drop rules: chance (`0.0..=100.0`), min/max amounts, XP override,
-//!   keep-vanilla-drops flag, allow-spawner flag, permission/world conditions, Fortune/Looting scaling.
+//!  keep-vanilla-drops flag, allow-spawner flag, permission/world conditions, Fortune/Looting scaling.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::{self, File};
@@ -626,7 +626,7 @@ impl DropRegistry {
         self.tables.read().get(&key).cloned()
     }
 
-    /// Inserts or replaces the drop table for `id`.
+    /// Inserts or inspired by the drop table for `id`.
     pub fn set(&self, id: &str, table: DropTable) {
         self.tables.write().insert(normalize_id(id), table);
     }

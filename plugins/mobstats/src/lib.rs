@@ -1,11 +1,11 @@
-//! `mobstats` — native Rust Soulshale plugin inspired by `custom-mob-attributes`.
+//! `mobstats` — native Rust plugin inspired by `custom-mob-attributes`.
 //!
 //! Features:
 //! - Direct read compatibility with sibling `../custom-mob-attributes/{config.yml,lang.yml}`.
 //! - `ENTITY_SPAWN` attribute modifier application honoring `adultsAlsoAffectBabies`,
-//!   `all_mobs`, `all_baby_mobs`, per-mob adult/baby overrides, and optional world/biome/reason
-//!   filters.
-//! - Commands: `/cma` and `/custommobattributes` (`reload`, `status`, `list`, `info <mob>`, `version`).
+//!  `all_mobs`, `all_baby_mobs`, per-mob adult/baby overrides, and optional world/biome/reason
+//!  filters.
+//! - Commands: `/cma` and `/mobstats` (`reload`, `status`, `list`, `info <mob>`, `version`).
 //! - Permissions: `mobstats.admin`, `mobstats.reload`.
 
 pub mod config;

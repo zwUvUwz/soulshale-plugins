@@ -1,6 +1,6 @@
 //! Direct HOCON-compatible parser for MiniMOTD `.conf` files.
 //!
-//! Supports the subset of HOCON used by Sponge Configurate / MiniMOTD 2.2.4:
+//! Supports the subset of HOCON used by Sponge Configurate / MiniMOTD:
 //! - `#` and `//` line comments
 //! - Objects `{ ... }`, root implicit objects, and `key { ... }` syntax without `=`
 //! - Arrays `[ ... ]` with optional and trailing commas

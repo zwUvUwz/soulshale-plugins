@@ -1,16 +1,16 @@
-//! `rpgskills` — native Rust Soulshale plugin inspired by `mcMMO`.
+//! `rpgskills` — native Rust plugin inspired by `mcMMO.jar`.
 //!
 //! Features:
 //! - Direct compatibility with sibling `../mcMMO/` (`config.yml`, `experience.yml`, `advanced.yml`,
-//!   `skillranks.yml`, `party.yml`, `treasures.yml`, `fishing_treasures.yml`, `world_blacklist.txt`,
-//!   `flatfile/mcmmo.users`, `flatfile/parties.yml`).
+//!  `skillranks.yml`, `party.yml`, `treasures.yml`, `fishing_treasures.yml`, `world_blacklist.txt`,
+//!  `flatfile/mcmmo.users`, `flatfile/parties.yml`).
 //! - All 18 primary mcMMO skills (+ `Spears` alias), configurable LINEAR/EXPONENTIAL XP curves,
-//!   level-up chat/title/milestone broadcasts, power level calculation, bonus double drops,
-//!   super abilities, and party CRUD + XP sharing + `/party chat`.
+//!  level-up chat/title/milestone broadcasts, power level calculation, bonus double drops,
+//!  super abilities, and party CRUD + XP sharing + `/party chat`.
 //! - Complete command suite (`/mcmmo`, `/mcstats`, `/mctop`, `/mcrank`, `/mcability`, `/addxp`,
-//!   `/addlevels`, `/mmoedit`, `/party`, and 13 individual skill commands).
+//!  `/addlevels`, `/mmoedit`, `/party`, and 13 individual skill commands).
 //! - `%mcmmo_*%` placeholders & `rpgskills.v1` C-ABI service matching `rpgskills-gui` and
-//!   `mcmmo-stats`.
+//!  `mcmmo-stats`.
 
 pub mod commands;
 pub mod config;

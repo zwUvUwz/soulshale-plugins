@@ -54,7 +54,7 @@ unsafe impl ServiceTable for AuthGateServiceV1 {
 
 static GLOBAL_STATE: OnceLock<RwLock<Option<Arc<AuthServiceState>>>> = OnceLock::new();
 
-/// Installs or replaces the state backing [`AUTHGATE_SERVICE_V1`].
+/// Installs or inspired by the state backing [`AUTHGATE_SERVICE_V1`].
 pub fn set_global_state(state: Arc<AuthServiceState>) {
     if let Some(cell) = GLOBAL_STATE.get() {
         *cell.write() = Some(state);

@@ -1,5 +1,5 @@
 //! `claimcore` — unified native Rust land-claim plugin for Soulshale synthesizing
-//! GriefDefender 3.2, GriefPrevention 16.18, GP3D v20, GPFlags 5.14, GPEasyGUI 1.6,
+//! GriefDefender, GriefPrevention, GP3D v20, GPFlags, GPEasyGUI 1.6,
 //! GPShop 2.2, GPTeleport, GPTitles, ClaimLog, TransferClaimBlocks, GPTransferAllClaims,
 //! qGP-Contexts, and qGPTrust.
 

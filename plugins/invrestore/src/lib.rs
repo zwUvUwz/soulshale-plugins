@@ -1,10 +1,10 @@
-//! `invrestore` — native Rust replacement for `AxInventoryRestore 3.20.0`.
+//! `invrestore` — native Rust plugin inspired by `AxInventoryRestore`.
 //!
 //! Features:
 //! - Direct YAML config compatibility with sibling `../AxInventoryRestore/` (`config.yml`,
-//!   `messages.yml`, `discord.yml`).
+//!  `messages.yml`, `discord.yml`).
 //! - SQLite WAL snapshot storage (`invrestore.db`) with automatic retention pruning, per-player
-//!   save limits, and portable JSON/YAML export/import for H2 migration.
+//!  save limits, and portable JSON/YAML export/import for H2 migration.
 //! - Automatic snapshots on `DEATH`, `JOIN`, `QUIT`, `WORLD_CHANGE`, plus manual `/axir save`.
 //! - Three interactive chest GUIs (`OpenMenuTracker`): Categories, Backup List, and Preview/Restore.
 //! - Exports `invrestore.v1` C-ABI service via `abi_support::service::provide`.

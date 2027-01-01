@@ -375,7 +375,7 @@ impl BlueMapEngine {
         self.config.read().clone()
     }
 
-    /// Atomically replaces the active configuration and loads markers for any newly added maps.
+    /// Atomically inspired by the active configuration and loads markers for any newly added maps.
     pub fn reload_config(&self) -> BlueMapConfig {
         let fresh = BlueMapConfig::load_from_dir(&self.data_dir);
         self.tile_cache.set_max_ram_tiles(fresh.storage.max_ram_tiles);
@@ -763,7 +763,7 @@ impl BlueMapEngine {
         Ok(marker)
     }
 
-    /// Atomically replaces all markers inside a shape set on `map_id`.
+    /// Atomically inspired by all markers inside a shape set on `map_id`.
     pub fn replace_shape_set(
         &self,
         map_id: &str,

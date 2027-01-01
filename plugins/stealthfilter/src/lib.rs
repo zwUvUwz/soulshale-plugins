@@ -5,8 +5,8 @@
 //! - Direct YAML reader/writer for `../StealthGuard/config.yml` & `data.yml` (fallback `data_dir()`).
 //! - Lock-free `DashMap` asymmetric visibility matrix (`hide`, `all-hidden`, `blind`, `bypass`).
 //! - Native Soulshale player hiding (`PlayerView::hide_entity` / `list_player`) + native network
-//!   packet filters (`soulshale_plugin::network::listen`) suppressing sounds, particles, entity
-//!   updates, and tablist entries emitted by hidden players ONLY for viewers who cannot see them.
+//!  packet filters (`soulshale_plugin::network::listen`) suppressing sounds, particles, entity
+//!  updates, and tablist entries emitted by hidden players ONLY for viewers who cannot see them.
 //! - Trap-safety & grief mitigation engine (`ITrapSafetyManager`) + hidden-player trigger guards.
 //! - Full StealthGuard command & alias suite + 54-slot Chest GUI via `abi_support::OpenMenuTracker`.
 //! - Exported `stealthfilter.v1` C-ABI service via `abi_support::service::provide`.
@@ -390,7 +390,7 @@ fn register_lifecycle_and_safety_events(
         })?;
 
     // 8. PlayerInteract: record spatial action + prevent hidden players from tripping physical traps
-    //    (pressure plates, tripwires, farmland) when `suppress-hidden-triggers` is enabled.
+    //  (pressure plates, tripwires, farmland) when `suppress-hidden-triggers` is enabled.
     load.on::<event::PlayerInteract>()
         .priority(Priority::HIGH)
         .ignore_cancelled()

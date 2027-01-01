@@ -18,7 +18,7 @@ use crate::model::{
     now_epoch_secs,
 };
 
-/// Exact LuckPerms 6-table DDL for SQLite.
+/// 6-table DDL for SQLite.
 pub const SCHEMA_SQL: &str = r#"
 CREATE TABLE IF NOT EXISTS luckperms_user_permissions (
     id         INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
@@ -170,7 +170,7 @@ impl Storage {
         load_snapshot_from_conn(&conn)
     }
 
-    /// Replaces the entire database contents atomically with `snapshot` inside one transaction.
+    /// inspired by the entire database contents atomically with `snapshot` inside one transaction.
     pub fn replace_snapshot(&mut self, snapshot: &SnapshotData) -> Result<(), String> {
         let tx = self
             .conn

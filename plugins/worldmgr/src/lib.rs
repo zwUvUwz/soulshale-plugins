@@ -2,7 +2,7 @@
 //!
 //! Directly reads and persists `../MyWorldsStandalone/` (`config.yml`, `worlds.yml`,
 //! `portals.txt`, `gui.yml`, `messages.yml`, `last_positions.yml`), provides full `/mw`
-//! (`/myworlds`, `/world`, `/tpp`) commands + interactive chest GUIs + per-world gameplay rules
+//! (`/worldmgr`, `/world`, `/tpp`) commands + interactive chest GUIs + per-world gameplay rules
 //! + portal sign/trigger routing, and exports the `worldmgr.v1` C-ABI service.
 
 pub mod commands;

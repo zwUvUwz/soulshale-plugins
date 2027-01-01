@@ -57,7 +57,7 @@ unsafe impl ServiceTable for PointLedgerServiceV1 {
 /// Global storage reference backing the stateless `extern "C"` service callbacks.
 static GLOBAL_STORAGE: OnceLock<RwLock<Option<Arc<PointsStorage>>>> = OnceLock::new();
 
-/// Installs or replaces the storage instance backing [`POINTLEDGER_SERVICE_V1`].
+/// Installs or inspired by the storage instance backing [`POINTLEDGER_SERVICE_V1`].
 pub fn set_global_storage(storage: Arc<PointsStorage>) {
     if let Some(cell) = GLOBAL_STORAGE.get() {
         *cell.write() = Some(storage);

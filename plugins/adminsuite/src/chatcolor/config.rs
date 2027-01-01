@@ -1,4 +1,4 @@
-//! Configuration loader & serializer with parity for `ChatColor2` YAML files:
+//! Configuration loader & serializer with config compatibility for `ChatColor2` YAML files:
 //! - `config.yml`
 //! - `custom-colors.yml`
 //! - `groups.yml`
@@ -129,7 +129,7 @@ impl LoadedBundle {
     }
 }
 
-/// Top-level `config.yml` schema matching ChatColor2 1.16.1.
+/// Top-level `config.yml` schema matching ChatColor2.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct MainConfig {
@@ -287,7 +287,7 @@ impl Default for DefaultColorConfig {
     }
 }
 
-/// Top-level `gui.yml` schema matching ChatColor2 1.16.1.
+/// Top-level `gui.yml` schema matching ChatColor2.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct GuiConfig {
@@ -471,7 +471,7 @@ where
     })
 }
 
-/// Full `messages.yml` schema matching ChatColor2 1.16.1 key-for-key.
+/// Full `messages.yml` schema matching ChatColor2 key-for-key.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct MessagesConfig {

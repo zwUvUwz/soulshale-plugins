@@ -2,8 +2,8 @@
 //! - **Main Shop Menu** (all enabled visible sections with configured icons & slots)
 //! - **Paginated Section Shop Menu** (buy/sell prices, stock/limit lore, left/right click to buy/sell)
 //! - **Buy / Sell Quantity Screen** (+1/+16/+32, -1/-16/-32, Confirm, Max/All) with atomic
-//!   `ECONOMY` / `pointledger.v1` / `EXP` / `LEVELS` charge & payout, inventory space check,
-//!   dynamic stock & sell-limit SQLite updates, and optional `transaction-log.txt` append.
+//!  `ECONOMY` / `pointledger.v1` / `EXP` / `LEVELS` charge & payout, inventory space check,
+//!  dynamic stock & sell-limit SQLite updates, and optional `transaction-log.txt` append.
 //! - **SellGUI** (drop items in; sells all sellable items on close and returns unsold items).
 
 use std::collections::HashMap;

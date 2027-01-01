@@ -1,7 +1,7 @@
 //! Configuration, rule matching, and language bundle loader for `mobstats`.
 //!
 //! Parses sibling `../custom-mob-attributes/{config.yml,lang.yml}` (or own data directory)
-//! with full schema compatibility while also supporting optional extended attributes
+//! with Integrated schema compatibility while also supporting optional extended attributes
 //! (`armor`, `knockback_resistance`, `attack_damage`, `movement_speed`, `health`, `scale`)
 //! and optional `worlds`, `biomes`, `reasons` filters on rules.
 
@@ -596,7 +596,7 @@ impl Default for LangBundle {
             "\n<<scale_color>>↕ Scale Multiplier:<reset> <gray>{0,number,0.0#####}".to_owned(),
         );
         Self {
-            prefix: "<dark_gray>[<gradient:#be77f8:#8420d6>Custom Mob Attributes<dark_gray>]<reset> "
+            prefix: "<dark_gray>[<gradient:#be77f8:#8420d6>MobStats<dark_gray>]<reset> "
                 .to_owned(),
             messages,
             health_color: "#fa3939".to_owned(),

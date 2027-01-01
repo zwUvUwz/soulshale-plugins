@@ -52,7 +52,7 @@ pub struct ServiceBackend {
 
 static GLOBAL_BACKEND: OnceLock<RwLock<Option<Arc<ServiceBackend>>>> = OnceLock::new();
 
-/// Installs or replaces the global backend serving [`ECONGUI_SERVICE_V1`].
+/// Installs or inspired by the global backend serving [`ECONGUI_SERVICE_V1`].
 pub fn set_global_backend(backend: Arc<ServiceBackend>) {
     if let Some(cell) = GLOBAL_BACKEND.get() {
         *cell.write() = Some(backend);

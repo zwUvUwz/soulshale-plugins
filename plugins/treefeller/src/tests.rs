@@ -2,7 +2,7 @@
 //! - Read-only parsing of the real lab `TreeFeller/config.yml` (1.30.2).
 //! - Tool/tree overrides, world whitelist/blacklist, message formatting, sibling path resolution.
 //! - Natural-tree BFS detection vs player-built log houses (`persistent=true` leaves, horizontal
-//!   pillars, vertical-to-horizontal log ratio, cut height, banned blocks, max trunks, leave-stump).
+//!  pillars, vertical-to-horizontal log ratio, cut height, banned blocks, max trunks, leave-stump).
 //! - Durability/Unbreaking math, SNBT enchantment parsing, sapling mapping, and runtime state/GUI.
 
 use std::collections::{HashMap, HashSet};

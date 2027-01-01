@@ -2,7 +2,7 @@
 //! - `/stb`, `/statboard`, `/stats` `[player] [detail|gui|top|reload|status]`
 //! - `/statboardhelp`
 //! - Permissions: `statboard.view.self` (default: true), `statboard.view.other` (default: op),
-//!   `statboard.admin` (default: op).
+//!  `statboard.admin` (default: op).
 
 use std::sync::Arc;
 
@@ -23,7 +23,7 @@ pub const PERM_VIEW_OTHER: &str = "statboard.view.other";
 /// Permission for admin subcommands (`reload`, `status`) (default: OP).
 pub const PERM_ADMIN: &str = "statboard.admin";
 
-const ROOT_COMMANDS: &[&str] = &["stb", "statboard", "stats", "playerstats", "ps"];
+const ROOT_COMMANDS: &[&str] = &["stb", "statboard", "stats", "ps"];
 const HELP_COMMANDS: &[&str] = &["statboardhelp", "playerstatshelp", "pshelp"];
 const TOP_METRICS: &[&str] = &[
     "playtime",

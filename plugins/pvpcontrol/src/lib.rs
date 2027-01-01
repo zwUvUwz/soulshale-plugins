@@ -1,14 +1,14 @@
-//! `pvpcontrol` — native Rust Soulshale plugin inspired by `PvPManager`.
+//! `pvpcontrol` — native Rust plugin inspired by `PvPManager`.
 //!
 //! Features:
 //! - Direct compatibility with sibling `../PvPManager/` (`config.yml`, `messages.properties`,
-//!   `plugin-hooks.yml`, `database.db` SQLite WAL with exact `pmr_users`, `pmr_version`, `pmr_worlds` schema).
+//!  `plugin-hooks.yml`, `database.db` SQLite WAL with exact `pmr_users`, `pmr_version`, `pmr_worlds` schema).
 //! - Combat tagging with actionbar countdown, command blocking, fly/elytra/gamemode cancellation,
-//!   block-place/break blocking, and anti-combat-log punishment + `combatlogs.log` logging.
+//!  block-place/break blocking, and anti-combat-log punishment + `combatlogs.log` logging.
 //! - Per-player `/pvp` toggle with cooldown & per-world `pmr_worlds` (`pvp`/`forcepvp`) rules.
 //! - Persistent newbie protection (`newbie`, `newbie_timeleft`) & `/newbie disable`.
 //! - Kills/deaths/killstreak tracking, KDR calculation, anti-kill-abuse detection, and optional
-//!   Vault economy reward/penalty via `soulshale_plugin::services::Economy`.
+//!  Vault economy reward/penalty via `soulshale_plugin::services::Economy`.
 //! - Full `/pvp`, `/pvpinfo`, `/pvpstatus`, `/newbie`, `/pvptag`, `/pvpoverride`, `/pvplist`, `/pm` suite.
 //! - `%pvpmanager_*%` placeholders & `pvpcontrol.v1` C-ABI service.
 

@@ -335,7 +335,7 @@ unsafe impl ServiceTable for McMmoStatsServiceV1 {
 
 static GLOBAL_ENGINE: OnceLock<RwLock<Option<Arc<StatsEngine>>>> = OnceLock::new();
 
-/// Installs or replaces the runtime engine backing [`MCMMOSTATS_SERVICE_V1`].
+/// Installs or inspired by the runtime engine backing [`MCMMOSTATS_SERVICE_V1`].
 pub fn set_global_engine(engine: Arc<StatsEngine>) {
     if let Some(cell) = GLOBAL_ENGINE.get() {
         *cell.write() = Some(engine);

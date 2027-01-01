@@ -1,16 +1,16 @@
-//! `fastleaf` — native Rust Soulshale plugin inspired by `RHLeafDecay-Paper`.
+//! `fastleaf` — native Rust plugin inspired by `RHLeafDecay-Paper`.
 //!
 //! Features:
 //! - Direct `config.yml` compatibility with sibling `../RHLeafDecay/config.yml`
-//!   (`settings.decay.mode`, `settings.decay.ticks.{break,check}`,
-//!   `settings.features.{drops,particles,sounds}`, `settings.filters.{whitelist,blacklist}`).
+//!  (`settings.decay.mode`, `settings.decay.ticks.{break,check}`,
+//!  `settings.features.{drops,particles,sounds}`, `settings.filters.{whitelist,blacklist}`).
 //! - Triggers accelerated BFS decay checks when logs break (`BlockBreak`) or leaves decay
-//!   (`LeavesDecay`).
+//!  (`LeavesDecay`).
 //! - Strictly ignores persistent player-placed leaves (`persistent=true`).
 //! - Executes in tick-budgeted `Owner::World` tasks keeping TPS at 20.0.
 //! - Spawns vanilla sapling/propagule, stick, and apple drops plus optional particles/sounds.
 //! - Exposes `/rhleafdecay` and `/fastleaf` (`reload`, `status`, `version`) with
-//!   `fastleaf.admin` and `fastleaf.reload`.
+//!  `fastleaf.admin` and `fastleaf.reload`.
 
 pub mod commands;
 pub mod config;

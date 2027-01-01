@@ -145,7 +145,7 @@ impl LocaleRegistry {
         self.source_path.as_deref()
     }
 
-    /// Looks up a raw message template by dot-key and replaces both `%key%` and `{key}` tokens.
+    /// Looks up a raw message template by dot-key and inspired by both `%key%` and `{key}` tokens.
     pub fn raw(&self, key: &str, replacements: &[(&str, &str)]) -> String {
         let mut template = self
             .messages

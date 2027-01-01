@@ -204,7 +204,7 @@ impl ColorsConfig {
     }
 }
 
-/// Full Configuration representation matching `CMILib/config.yml`.
+/// Full Configuration structure for `CMILib/config.yml`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct CmiLibConfig {

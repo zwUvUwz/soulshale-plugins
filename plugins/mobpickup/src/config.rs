@@ -12,10 +12,13 @@ use serde::{Deserialize, Serialize};
 pub const DEFAULT_EN_US_JSON: &str = r#"{
   "version": 4,
   "credit": ["Clickism"],
-  "update": "ClickMobs: §a§lNew version available: §f{version}",
+  "update": "MobPickup: §a§lNew version available: §f{version}",
   "no_permission": "You don't have permission to do this.",
   "pick_up": "You picked up a {mob}",
   "blacklisted_mob": "You can't pick up this mob",
+  "pet_protected": "You can't pick up a pet or owned mob. Use /pets to recall it.",
+  "mythic_disabled": "Picking up custom MythicMobs is disabled.",
+  "not_owner": "You don't own this mob.",
   "write_error": "Failed to write mob data.",
   "read_error": "Failed to read mob data.",
   "baby_mob": "Baby {mob}",
@@ -49,6 +52,21 @@ pub struct ClickMobsConfig {
     /// Require player to be sneaking (shift) when picking up a mob.
     #[serde(default = "default_true")]
     pub require_shift: bool,
+    /// Allow capturing wild, ownerless MythicMobs (full state preserved; pets/owned mobs always blocked).
+    #[serde(default = "default_true", alias = "allow-wild-mythicmobs")]
+    pub allow_wild_mythicmobs: bool,
+    /// Block players from picking up vanilla tamed mobs owned by someone else (always preserves `Owner`).
+    #[serde(default = "default_true", alias = "protect-tamed-from-others")]
+    pub protect_tamed_from_others: bool,
+    /// Optional soft-owner tag on nametagged/released mobs (blocks strangers outside claims).
+    #[serde(default, alias = "protect-nametagged-owner")]
+    pub protect_nametagged_owner: bool,
+    /// Case-insensitive MythicMob ID prefixes blocked from capture (bosses, dungeon mobs, pet templates).
+    #[serde(
+        default = "default_blocked_mythic_prefixes",
+        alias = "blocked-mythic-prefixes"
+    )]
+    pub blocked_mythic_prefixes: Vec<String>,
     /// Mob whitelist rules (takes precedence over blacklist).
     #[serde(default = "default_whitelist")]
     pub whitelisted_mobs: Vec<String>,
@@ -111,6 +129,18 @@ fn default_blacklist() -> Vec<String> {
 fn default_blacklisted_items() -> Vec<String> {
     vec!["lead".to_owned(), "saddle".to_owned()]
 }
+fn default_blocked_mythic_prefixes() -> Vec<String> {
+    vec![
+        "boss_".to_owned(),
+        "boss".to_owned(),
+        "phoban".to_owned(),
+        "pet".to_owned(),
+        "mfpet_".to_owned(),
+        "mount_".to_owned(),
+        "wheelchair".to_owned(),
+        "npc_".to_owned(),
+    ]
+}
 fn default_pickup_sound() -> String {
     "minecraft:entity.item.pickup".to_owned()
 }
@@ -133,6 +163,10 @@ impl Default for ClickMobsConfig {
             per_mob_permissions: false,
             enable_dispensers: true,
             require_shift: true,
+            allow_wild_mythicmobs: true,
+            protect_tamed_from_others: true,
+            protect_nametagged_owner: false,
+            blocked_mythic_prefixes: default_blocked_mythic_prefixes(),
             whitelisted_mobs: default_whitelist(),
             blacklisted_mobs: default_blacklist(),
             blacklisted_worlds: Vec::new(),
@@ -198,6 +232,18 @@ impl LangBundle {
     pub fn from_json(json: &str) -> Result<Self, serde_json::Error> {
         let raw: serde_json::Value = serde_json::from_str(json)?;
         let mut messages = HashMap::new();
+        // Seed embedded `en_US` defaults so older external `lang/*.json` files never emit raw keys
+        // for newly added messages (`not_owner`, `pet_protected`, `mythic_disabled`).
+        if json != DEFAULT_EN_US_JSON
+            && let Ok(serde_json::Value::Object(def_obj)) =
+                serde_json::from_str::<serde_json::Value>(DEFAULT_EN_US_JSON)
+        {
+            for (dk, dv) in def_obj {
+                if let Some(ds) = dv.as_str() {
+                    messages.insert(dk, ds.to_owned());
+                }
+            }
+        }
         let mut mob_lore = Vec::new();
         let mut version = 4u32;
 

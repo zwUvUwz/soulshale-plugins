@@ -1,11 +1,11 @@
-//! `blastheal` — native Rust Soulshale plugin inspired by `CreeperGuard`.
+//! `blastheal` — native Rust plugin inspired by `CreeperGuard`.
 //!
 //! Features:
 //! - Direct `config.yml` compatibility with sibling `../CreeperGuard/config.yml`
-//!   (`creeperguard-enabled`, `metrics`) plus optional per-source and regeneration settings.
+//!  (`creeperguard-enabled`, `metrics`) plus optional per-source and regeneration settings.
 //! - Intercepts `EntityExplode` events for configurable sources (creeper, TNT, wither, ghast).
 //! - Schedules bottom-up (ascending Y) block regeneration via `Owner::World` tasks with optional
-//!   restore sound and particle effects.
+//!  restore sound and particle effects.
 //! - Flushes all pending blocks cleanly on plugin disable so no blast holes remain.
 //! - Exposes `/creeperguard <reload|status|version>` and `blastheal.admin` / `blastheal.reload`.
 

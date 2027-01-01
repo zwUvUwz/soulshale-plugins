@@ -2,10 +2,10 @@
 //!
 //! Features:
 //! - Exact 18-table SQLite WAL schema parity reading and writing sibling
-//!   `../CoreProtect/database.db` (fallback `data_dir()/database.db`) with zero data loss.
+//!  `../CoreProtect/database.db` (fallback `data_dir()/database.db`) with zero data loss.
 //! - High-throughput bounded-channel async batch consumer flushing transactions off the game tick.
 //! - Complete CoreProtect query grammar (`u:`, `t:`, `r:`, `a:`, `i:`, `e:`, `#preview`, `#verbose`,
-//!   `#silent`, `#count`), inspector mode, tick-budgeted rollback/restore/undo/preview, and purge.
+//!  `#silent`, `#count`), inspector mode, tick-budgeted rollback/restore/undo/preview, and purge.
 //! - Exports the `blockaudit.v1` C-ABI service via `abi_support::service::provide`.
 
 pub mod commands;
