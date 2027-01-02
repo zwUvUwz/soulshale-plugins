@@ -179,7 +179,7 @@ impl Default for StorageConfig {
             tile_ttl_days: 0,
             skip_empty_chunks: true,
             prune_interval_secs: 1800,
-            initial_render_radius: 6,
+            initial_render_radius: 4,
         }
     }
 }
@@ -364,12 +364,6 @@ impl BlueMapConfig {
         if data_dir.join("webserver.conf").is_file() || data_dir.join("core.conf").is_file() {
             return data_dir.to_path_buf();
         }
-        if let Some(parent) = data_dir.parent() {
-            let sibling = parent.join("BlueMap");
-            if sibling.join("webserver.conf").is_file() || sibling.join("core.conf").is_file() {
-                return sibling;
-            }
-        }
         data_dir.to_path_buf()
     }
 
@@ -488,7 +482,7 @@ max-db-tiles-per-map: 50000
 tile-ttl-days: 0
 skip-empty-chunks: true
 prune-interval-secs: 1800
-initial-render-radius: 6
+initial-render-radius: 4
 ";
         fs::create_dir_all(dir.join("storages"))?;
         fs::write(dir.join("storages").join("sql.conf"), storage)?;

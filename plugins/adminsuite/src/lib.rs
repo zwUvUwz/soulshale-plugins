@@ -55,6 +55,7 @@ pub struct AdminSuite {
     pub state: Arc<AdminState>,
     afk_task: Mutex<Option<scheduler::TaskId>>,
     schedule_task: Mutex<Option<scheduler::TaskId>>,
+    tps_task: Mutex<Option<scheduler::TaskId>>,
 }
 
 impl ConcurrentPlugin for AdminSuite {
@@ -82,6 +83,7 @@ impl ConcurrentPlugin for AdminSuite {
             state,
             afk_task: Mutex::new(None),
             schedule_task: Mutex::new(None),
+            tps_task: Mutex::new(None),
         })
     }
 
@@ -93,6 +95,9 @@ impl ConcurrentPlugin for AdminSuite {
         }
         if let Ok(task_id) = self.state.schedules.start_scheduler() {
             *self.schedule_task.lock() = Some(task_id);
+        }
+        if let Ok(task_id) = commands::suite::start_tps_sampler() {
+            *self.tps_task.lock() = Some(task_id);
         }
         self.state.holograms.spawn_all_tracked();
 
@@ -127,6 +132,9 @@ impl ConcurrentPlugin for AdminSuite {
             let _ = task_id.cancel();
         }
         if let Some(task_id) = self.schedule_task.lock().take() {
+            let _ = task_id.cancel();
+        }
+        if let Some(task_id) = self.tps_task.lock().take() {
             let _ = task_id.cancel();
         }
         self.state.holograms.despawn_all();

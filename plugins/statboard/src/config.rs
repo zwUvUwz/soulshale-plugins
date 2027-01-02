@@ -122,12 +122,6 @@ pub struct PluginSettings {
 impl PluginSettings {
     /// Resolves the sibling `../PlayerStats` folder if it exists, otherwise `data_dir`.
     pub fn resolve_stats_dir(data_dir: &Path) -> PathBuf {
-        if let Some(parent) = data_dir.parent() {
-            let legacy = parent.join("PlayerStats");
-            if legacy.is_dir() {
-                return legacy;
-            }
-        }
         data_dir.to_path_buf()
     }
 

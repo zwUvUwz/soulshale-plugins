@@ -15,6 +15,7 @@
 
 pub mod commands;
 pub mod config;
+pub mod custom;
 pub mod disguise;
 pub mod packet_hook;
 pub mod service;
@@ -63,6 +64,11 @@ impl MorphDisguise {
     /// Returns a printable display path for the active storage directory.
     pub fn storage_dir_display(&self) -> String {
         self.storage_dir.read().display().to_string()
+    }
+
+    /// Returns this plugin's own data directory path.
+    pub fn data_dir(&self) -> &std::path::Path {
+        &self.data_dir
     }
 
     /// Hot-reloads all LibsDisguises-compatible config files from disk.
@@ -217,7 +223,78 @@ impl MorphDisguise {
         }
     }
 
-    /// Applies a disguise with dynamic block-state resolution, tab-entry lifecycle, and viewer respawn.
+    /// Synchronizes any ModelEngine 3D rig attached to `target` with its active disguise spec.
+    /// When `defer_apply_after_resync` is `true`, detaches any old rig immediately and attaches
+    /// the new rig after `resync_entity_for_viewers_static` (`show_entity` at tick 2) so
+    /// `hide_entity`/`show_entity` never detaches the rig's `set_passengers` on viewers.
+    pub(crate) fn sync_custom_model_rig_static(
+        registry: &Arc<DisguiseRegistry>,
+        cfg: &MorphConfig,
+        target: Uuid,
+        desired_model: Option<&str>,
+    ) {
+        Self::sync_custom_model_rig_with_delay(registry, cfg, target, desired_model, 0);
+    }
+
+    pub(crate) fn sync_custom_model_rig_with_delay(
+        registry: &Arc<DisguiseRegistry>,
+        cfg: &MorphConfig,
+        target: Uuid,
+        desired_model: Option<&str>,
+        apply_delay_ticks: u64,
+    ) {
+        if let Some(prev) = registry.take_attached_model(target) {
+            if desired_model == Some(prev.as_str()) {
+                registry.set_attached_model(target, prev);
+                return;
+            }
+            if !custom::remove_meg_model(target) {
+                soulshale_plugin::debug!(
+                    "{PLUGIN_ID}: remove_meg_model({prev}) returned false for {target:?}"
+                );
+            }
+        }
+        let Some(model_spec) = desired_model else {
+            return;
+        };
+        if apply_delay_ticks == 0 {
+            if custom::apply_meg_model(target, model_spec, &cfg.runtime.custom_models) {
+                registry.set_attached_model(target, model_spec.to_owned());
+            } else {
+                soulshale_plugin::warn!(
+                    "{PLUGIN_ID}: apply_meg_model({model_spec}) failed for {target:?}"
+                );
+            }
+            return;
+        }
+        let reg_delayed = Arc::clone(registry);
+        let custom_cfg = cfg.runtime.custom_models.clone();
+        let wanted = model_spec.to_owned();
+        let sched = scheduler::run_on(Owner::Background, apply_delay_ticks, move |_| {
+            let still_wanted = reg_delayed
+                .get_disguise(target)
+                .and_then(|s| s.custom_model)
+                .is_some_and(|m| m == wanted);
+            if !still_wanted {
+                return Ok(());
+            }
+            if custom::apply_meg_model(target, &wanted, &custom_cfg) {
+                reg_delayed.set_attached_model(target, wanted);
+            } else {
+                soulshale_plugin::warn!(
+                    "{PLUGIN_ID}: deferred apply_meg_model failed for {target:?}"
+                );
+            }
+            Ok(())
+        });
+        if sched.is_err()
+            && custom::apply_meg_model(target, model_spec, &cfg.runtime.custom_models)
+        {
+            registry.set_attached_model(target, model_spec.to_owned());
+        }
+    }
+
+    /// Applies a disguise with dynamic block-state resolution, custom 3D rig sync, tab-entry lifecycle, and viewer respawn.
     pub(crate) fn apply_disguise_live(
         &self,
         target: Uuid,
@@ -233,17 +310,26 @@ impl MorphDisguise {
         {
             spec.options.block_state_id = Some(state_id);
         }
+        let custom_model = spec.custom_model.clone();
         let old = self.registry.set_disguise(target, entity_id, spec.clone());
         Self::cleanup_tab_entry(old.as_ref());
         Self::ensure_player_disguise_tab_entry(&cfg, &spec);
         Self::notify_nametag_service(&cfg, target, true);
         self.resync_entity_for_viewers(target);
+        Self::sync_custom_model_rig_with_delay(
+            &self.registry,
+            &cfg,
+            target,
+            custom_model.as_deref(),
+            4,
+        );
     }
 
-    /// Removes a disguise with tab-entry cleanup and immediate viewer respawn.
+    /// Removes a disguise with custom 3D rig detach, tab-entry cleanup, and immediate viewer respawn.
     pub(crate) fn remove_disguise_live(&self, target: Uuid) -> Option<DisguiseSpec> {
         let cfg = self.config();
         let removed = self.registry.remove_disguise(target);
+        Self::sync_custom_model_rig_static(&self.registry, &cfg, target, None);
         if removed.is_some() {
             Self::cleanup_tab_entry(removed.as_ref());
             Self::notify_nametag_service(&cfg, target, false);
@@ -285,9 +371,20 @@ impl ConcurrentPlugin for MorphDisguise {
             config: Arc::clone(&config_arc),
             on_mutate: Some(Arc::new(move |target| {
                 let cfg_snap = Arc::clone(&cfg_cb.read());
-                let disguised = reg_cb.is_disguised(target);
+                let active_spec = reg_cb.get_disguise(target);
+                let disguised = active_spec.is_some();
+                let desired_model = active_spec
+                    .as_ref()
+                    .and_then(|s| s.custom_model.as_deref());
                 Self::notify_nametag_service(&cfg_snap, target, disguised);
                 Self::resync_entity_for_viewers_static(&reg_cb, &cfg_snap, target);
+                Self::sync_custom_model_rig_with_delay(
+                    &reg_cb,
+                    &cfg_snap,
+                    target,
+                    desired_model,
+                    4,
+                );
             })),
         }));
         service::provide()?;
@@ -308,6 +405,8 @@ impl ConcurrentPlugin for MorphDisguise {
     fn enable(&self, _ctx: &Ctx<'_>) -> Result<()> {
         abi_support::perms::register_perm_meta("morphdisguise.disguise.*", "Ngụy trang thành mọi loại mob/thực thể", "Disguise as any mob or entity type", "/d", 2);
         abi_support::perms::register_perm_meta("morphdisguise.disguise.player", "Ngụy trang thành người chơi khác", "Disguise as another player", "/d", 2);
+        abi_support::perms::register_perm_meta("morphdisguise.disguise.model.*", "Ngụy trang thành mô hình 3D ModelEngine", "Disguise as a 3D ModelEngine blueprint", "/d meg:<id>", 2);
+        abi_support::perms::register_perm_meta("morphdisguise.disguise.mythic.*", "Ngụy trang thành quái tùy chỉnh MythicMobs", "Disguise as a custom MythicMobs mob", "/d mythic:<id>", 2);
         abi_support::perms::register_perm_meta("morphdisguise.undisguise", "Hủy trạng thái ngụy trang", "Remove active disguise", "/u", 2);
         abi_support::perms::register_perm_meta("morphdisguise.seethrough", "Nhìn xuyên qua ngụy trang của người khác", "See through other players disguises", "/d", 2);
         abi_support::perms::register_perm_meta("morphdisguise.viewself", "Tự nhìn thấy hình dạng ngụy trang của bản thân", "View your own disguise", "/d", 1);
@@ -325,6 +424,7 @@ impl ConcurrentPlugin for MorphDisguise {
             if !expired.is_empty() {
                 let cfg_snap = Arc::clone(&cfg_sweep.read());
                 for expired_uuid in expired {
+                    Self::sync_custom_model_rig_static(&reg, &cfg_snap, expired_uuid, None);
                     Self::notify_nametag_service(&cfg_snap, expired_uuid, false);
                     Self::resync_entity_for_viewers_static(&reg, &cfg_snap, expired_uuid);
                 }
@@ -356,6 +456,9 @@ impl ConcurrentPlugin for MorphDisguise {
             self.persist_preferences();
         }
         self.registry.set_enabled(false);
+        for target in self.registry.take_all_attached_models() {
+            let _ = custom::remove_meg_model(target);
+        }
         self.registry.clear_all();
         let _ = service::withdraw();
         service::clear_global_state();
@@ -387,6 +490,8 @@ fn register_lifecycle_events(
             let uuid = e.player();
             plugin.pending_entities.remove(uuid);
             let removed = plugin.registry.unregister_player(uuid);
+            let cfg = plugin.config();
+            MorphDisguise::sync_custom_model_rig_static(&plugin.registry, &cfg, uuid, None);
             MorphDisguise::cleanup_tab_entry(removed.as_ref());
             Ok(())
         })?;
@@ -399,11 +504,14 @@ fn register_lifecycle_events(
             Ok(())
         })?;
 
-    // 3b. EntityDeath: clear disguise & entity_id mapping for dead non-player entities.
+    // 3b. EntityDeath: clear disguise, custom 3D rig & entity_id mapping for dead non-player entities.
     load.on::<event::EntityDeath>()
         .priority(Priority::MONITOR)
         .handle(|plugin, _ctx, e| {
-            plugin.registry.remove_entity(e.entity());
+            let ent = e.entity();
+            let cfg = plugin.config();
+            MorphDisguise::sync_custom_model_rig_static(&plugin.registry, &cfg, ent, None);
+            plugin.registry.remove_entity(ent);
             Ok(())
         })?;
 
@@ -503,7 +611,8 @@ mod tests {
             .parent()
             .expect("plugins dir")
             .join("morphdisguise");
-        let loaded = load_from_disk(&sibling_data_dir);
+        assert_eq!(crate::config::resolve_storage_dir(&sibling_data_dir), sibling_data_dir);
+        let loaded = load_from_disk(&dir);
         assert!(
             loaded.warnings.is_empty(),
             "unexpected config warnings: {:?}",

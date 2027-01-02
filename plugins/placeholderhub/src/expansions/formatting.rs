@@ -382,6 +382,15 @@ pub fn eval_math(params: &str, cfg: &HubConfig) -> Option<String> {
             } else {
                 (default_precision, default_rounding, false, params)
             }
+        } else if let Some((opts, body)) = params.split_once('_')
+            && !body.trim().is_empty()
+            && let Some(prec) = opts
+                .parse::<usize>()
+                .ok()
+                .filter(|_| opts.bytes().all(|b| b.is_ascii_digit()))
+        {
+            // PlaceholderAPI Math underscore syntax: `%math_0_{player_health}/{player_max_health}*100%`
+            (prec.min(8), default_rounding, false, body)
         } else {
             (default_precision, default_rounding, false, params)
         };

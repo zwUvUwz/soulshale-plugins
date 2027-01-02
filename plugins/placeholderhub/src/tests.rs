@@ -252,6 +252,8 @@ fn formatting_and_math_expansions_cover_edge_cases() {
     assert_eq!(p("%math_comma_2:12345.678%"), "12,345.68");
     assert_eq!(p("%math_1/0%"), "0");
     assert_eq!(p("%math_0:{player_level}+{statistic_deaths}%"), "22");
+    assert_eq!(p("%math_0_20.00/20.00*100%"), "100");
+    assert_eq!(p("%math_0_{player_health}/{player_max_health}*100%"), "93");
 
     // animations (tick = 40 -> index 2 for interval 20)
     assert_eq!(p("%animations_20_A,B,C%"), "C");

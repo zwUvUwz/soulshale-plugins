@@ -1,5 +1,5 @@
 id = "rpgskills-gui"
-name = "RpgSkillsGui"
+name = "RpgSkillsGUI"
 version = "0.1.0"
 description = "Native Rust chest GUI frontend for `rpgskills` with leaderboards, ability menus, and multi-language support."
 api = "1.3"

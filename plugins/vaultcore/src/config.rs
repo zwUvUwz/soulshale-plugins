@@ -689,16 +689,7 @@ pub fn load_config_and_messages(
 
 /// Discovers the sibling `plugins/Vault` directory relative to `plugins/vaultcore`.
 pub fn discover_vault_dir(data_dir: &Path) -> Option<PathBuf> {
-    let parent = data_dir.parent()?;
-    let candidate = parent.join("Vault");
-    if candidate.is_dir() {
-        return Some(candidate);
-    }
-    let cwd_candidate = PathBuf::from("plugins").join("Vault");
-    if cwd_candidate.is_dir() {
-        return Some(cwd_candidate);
-    }
-    None
+    data_dir.is_dir().then(|| data_dir.to_path_buf())
 }
 
 /// Strips legacy `&` and `§` formatting codes (including `&#rrggbb`).

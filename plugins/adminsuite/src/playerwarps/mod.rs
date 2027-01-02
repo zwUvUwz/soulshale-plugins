@@ -119,17 +119,7 @@ impl PluginState {
 }
 
 fn resolve_db_path(data_dir: &std::path::Path) -> PathBuf {
-    let local = data_dir.join("playerwarps.db");
-    if local.is_file() {
-        return local;
-    }
-    if let Some(parent) = data_dir.parent() {
-        let sibling = parent.join("playerwarps").join("playerwarps.db");
-        if sibling.is_file() {
-            return sibling;
-        }
-    }
-    local
+    data_dir.join("playerwarps.db")
 }
 
 /// Extracts a world's folder name from its [`WorldHandle`].

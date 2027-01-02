@@ -158,12 +158,6 @@ impl fmt::Debug for PvpStore {
 /// Resolves the database path: sibling `../PvPManager/database.db` if present, else `data_dir/database.db`.
 #[must_use]
 pub fn resolve_db_path(data_dir: &Path) -> PathBuf {
-    if let Some(parent) = data_dir.parent() {
-        let sibling = parent.join("PvPManager").join("database.db");
-        if sibling.is_file() {
-            return sibling;
-        }
-    }
     data_dir.join("database.db")
 }
 

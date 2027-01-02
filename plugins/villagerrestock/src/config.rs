@@ -120,12 +120,6 @@ pub struct LoadedConfig {
 /// `instantrestock_2.6.jar`), falling back to `<data_dir>/config.json`.
 #[must_use]
 pub fn resolve_config_path(data_dir: &Path) -> PathBuf {
-    if let Some(parent) = data_dir.parent() {
-        let sibling = parent.join("InstantRestock").join("config.json");
-        if sibling.is_file() {
-            return sibling;
-        }
-    }
     data_dir.join("config.json")
 }
 

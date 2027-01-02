@@ -162,9 +162,17 @@ unsafe extern "C" fn ffi_set_disguise(target: Uuid, spec_str: Str) -> Status {
             max_scale: cfg.commands.max_scale,
         };
         let presets = state.registry.presets();
-        let Ok(spec) =
+        let parsed = crate::custom::try_parse_custom_disguise(
+            raw,
+            &cfg.runtime.custom_models,
+            bounds,
+            cfg.main.random_uuids,
+            target,
+        )
+        .unwrap_or_else(|| {
             parse_disguise_spec(raw, &presets, bounds, cfg.main.random_uuids, target)
-        else {
+        });
+        let Ok(spec) = parsed else {
             return status::INVALID_ARGUMENT;
         };
         state.registry.set_disguise(target, None, spec);

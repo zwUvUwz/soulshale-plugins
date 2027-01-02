@@ -81,7 +81,7 @@ impl PendingEntityQueue {
     }
 }
 
-/// Pure permission check for a disguise node (honoring wildcard and admin permissions).
+/// Pure permission check for a disguise node (honoring wildcard, custom sources, and admin permissions).
 pub fn can_use_disguise_perm(
     has_perm: impl Fn(&str) -> bool,
     short_name: &str,
@@ -102,6 +102,26 @@ pub fn can_use_disguise_perm(
     has_perm(&cat_wild)
 }
 
+/// Checks permission for a parsed [`DisguiseSpec`] including `model.*` / `mythic.*` nodes.
+pub fn can_use_spec_perm(has_perm: impl Fn(&str) -> bool, spec: &DisguiseSpec) -> bool {
+    if has_perm(PERM_ADMIN)
+        || has_perm("morphdisguise.*")
+        || has_perm("morphdisguise.*.*.*")
+        || has_perm(PERM_DISGUISE_ALL)
+    {
+        return true;
+    }
+    if has_perm(&spec.permission_node()) {
+        return true;
+    }
+    if let Some(src) = &spec.custom_source
+        && has_perm(&format!("morphdisguise.disguise.{src}.*"))
+    {
+        return true;
+    }
+    has_perm(&format!("morphdisguise.disguise.{}.*", spec.category.as_str()))
+}
+
 type Cmd = Command<MorphDisguise, soulshale_plugin::Concurrent>;
 
 /// Registers all MorphDisguise permission nodes.
@@ -115,6 +135,8 @@ pub fn register_permissions(
     load.permission(PERM_ADMIN, PermissionDefault::Op)?;
     load.permission(PERM_RELOAD, PermissionDefault::Op)?;
     load.permission("morphdisguise.disguise.player", PermissionDefault::Op)?;
+    load.permission("morphdisguise.disguise.model.*", PermissionDefault::Op)?;
+    load.permission("morphdisguise.disguise.mythic.*", PermissionDefault::Op)?;
     Ok(())
 }
 
@@ -166,19 +188,36 @@ fn sender_has_perm(inv: &Invocation<'_>, perm: &str) -> bool {
     }
 }
 
-fn sender_can_disguise(inv: &Invocation<'_>, short_name: &str, category_str: &str) -> bool {
+fn sender_can_disguise_spec(inv: &Invocation<'_>, spec: &DisguiseSpec) -> bool {
     match inv.sender() {
         Sender::Console | Sender::CommandBlock(_, _) => true,
         Sender::Player(uuid) => {
             let p = Player::new(uuid);
-            can_use_disguise_perm(
-                |node| p.has_permission(node).unwrap_or(false),
-                short_name,
-                category_str,
-            )
+            can_use_spec_perm(|node| p.has_permission(node).unwrap_or(false), spec)
         }
         _ => false,
     }
+}
+
+fn parse_any_disguise_spec(
+    plugin: &MorphDisguise,
+    inv: &Invocation<'_>,
+    raw: &str,
+    fallback_uuid: Uuid,
+) -> std::result::Result<DisguiseSpec, crate::disguise::ParseError> {
+    let cfg = plugin.config();
+    let presets = plugin.registry.presets();
+    let bounds = parse_bounds(plugin, inv);
+    if let Some(res) = crate::custom::try_parse_custom_disguise(
+        raw,
+        &cfg.runtime.custom_models,
+        bounds,
+        cfg.main.random_uuids,
+        fallback_uuid,
+    ) {
+        return res;
+    }
+    parse_disguise_spec(raw, &presets, bounds, cfg.main.random_uuids, fallback_uuid)
 }
 
 fn parse_bounds(plugin: &MorphDisguise, inv: &Invocation<'_>) -> ParseBounds {
@@ -207,6 +246,28 @@ fn build_disguise_tree(alias: &str) -> Cmd {
                     list.extend(MISC_TYPES.iter().take(15).map(|s| (*s).to_owned()));
                     list.push("player".to_owned());
                     list.extend(plugin.registry.preset_names());
+                    let cfg = plugin.config();
+                    if cfg.runtime.custom_models.enabled {
+                        if cfg.runtime.custom_models.allow_mythic_mobs {
+                            for id in crate::custom::list_mythic_mob_ids(false)
+                                .into_iter()
+                                .take(40)
+                            {
+                                list.push(format!("mythic:{id}"));
+                            }
+                        }
+                        if cfg.runtime.custom_models.allow_model_engine {
+                            for bp in crate::custom::list_blueprint_ids(
+                                plugin.data_dir(),
+                                &cfg.runtime.custom_models,
+                            )
+                            .into_iter()
+                            .take(40)
+                            {
+                                list.push(format!("meg:{bp}"));
+                            }
+                        }
+                    }
                     Ok(list)
                 })
                 .executes(|plugin, ctx, inv| {
@@ -217,22 +278,14 @@ fn build_disguise_tree(alias: &str) -> Cmd {
                         return Ok(0);
                     };
                     let raw = inv.string("args").unwrap_or_default();
-                    let cfg = plugin.config();
-                    let presets = plugin.registry.presets();
-                    let spec = match parse_disguise_spec(
-                        raw,
-                        &presets,
-                        parse_bounds(plugin, inv),
-                        cfg.main.random_uuids,
-                        player_uuid,
-                    ) {
+                    let spec = match parse_any_disguise_spec(plugin, inv, raw, player_uuid) {
                         Ok(s) => s,
                         Err(err) => {
                             inv.reply(&Text::mini(&format!("<red>{err}</red>")))?;
                             return Ok(0);
                         }
                     };
-                    if !sender_can_disguise(inv, &spec.short_name, spec.category.as_str()) {
+                    if !sender_can_disguise_spec(inv, &spec) {
                         inv.reply(&Text::mini(&format!(
                             "<red>You lack permission: <white>{}</white></red>",
                             spec.permission_node()
@@ -332,15 +385,7 @@ fn build_disguiseplayer_tree(alias: &str) -> Cmd {
                             )))?;
                             return Ok(0);
                         };
-                        let cfg = plugin.config();
-                        let presets = plugin.registry.presets();
-                        let spec = match parse_disguise_spec(
-                            raw,
-                            &presets,
-                            parse_bounds(plugin, inv),
-                            cfg.main.random_uuids,
-                            target_uuid,
-                        ) {
+                        let spec = match parse_any_disguise_spec(plugin, inv, raw, target_uuid) {
                             Ok(s) => s,
                             Err(err) => {
                                 inv.reply(&Text::mini(&format!("<red>{err}</red>")))?;
@@ -417,22 +462,14 @@ fn build_disguiseentity_tree(alias: &str) -> Cmd {
                     return Ok(0);
                 };
                 let raw = inv.string("args").unwrap_or_default();
-                let cfg = plugin.config();
-                let presets = plugin.registry.presets();
-                let spec = match parse_disguise_spec(
-                    raw,
-                    &presets,
-                    parse_bounds(plugin, inv),
-                    cfg.main.random_uuids,
-                    player_uuid,
-                ) {
+                let spec = match parse_any_disguise_spec(plugin, inv, raw, player_uuid) {
                     Ok(s) => s,
                     Err(err) => {
                         inv.reply(&Text::mini(&format!("<red>{err}</red>")))?;
                         return Ok(0);
                     }
                 };
-                let secs = u64::from(cfg.commands.disguise_entity_expire.max(1));
+                let secs = u64::from(plugin.config().commands.disguise_entity_expire.max(1));
                 let label = spec.display_label();
                 plugin.pending_entities.set(
                     player_uuid,
@@ -625,11 +662,13 @@ fn reply_status(plugin: &MorphDisguise, inv: &Invocation<'_>) -> Result<i32> {
     } else {
         bd_str.join(", ")
     };
+    let (meg_ok, mm_ok) = crate::custom::service_status();
     let msg = format!(
         "<gold><bold>MorphDisguise v{}</bold></gold> <gray>(source: <white>{src}</white>)</gray>\n\
          <gray>Active disguises:</gray> <green>{}</green> <gray>({bd})</gray>\n\
          <gray>Presets:</gray> <white>{}</white> <gray>| Translations:</gray> <white>{}</white> <gray>| Sound groups:</gray> <white>{}</white>\n\
-         <gray>Packet hooks:</gray> <green>{}</green> <gray>| Self-disguise default:</gray> <white>{}</white> <gray>| Service:</gray> <aqua>{}</aqua>",
+         <gray>Packet hooks:</gray> <green>{}</green> <gray>| Self-disguise default:</gray> <white>{}</white> <gray>| Service:</gray> <aqua>{}</aqua>\n\
+         <gray>Custom 3D:</gray> modelengine.v1=<white>{meg_ok}</white>, mythicmobs.defs.v1=<white>{mm_ok}</white> (enabled=<white>{}</white>)",
         env!("CARGO_PKG_VERSION"),
         plugin.registry.active_count(),
         cfg.presets.len(),
@@ -638,6 +677,7 @@ fn reply_status(plugin: &MorphDisguise, inv: &Invocation<'_>) -> Result<i32> {
         plugin.hooked_packets,
         cfg.self_disguise.view_self_disguises_default,
         crate::service::SERVICE_MORPHDISGUISE_V1,
+        cfg.runtime.custom_models.enabled,
     );
     inv.reply(&Text::mini(&msg))?;
     Ok(1)

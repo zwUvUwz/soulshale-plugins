@@ -43,6 +43,10 @@ pub const PLUGIN_ID: &str = "bluemap";
 
 /// Minimum interval between `PlayerMove` updates propagated to the engine (milliseconds).
 const MOVE_THROTTLE_MS: i64 = 250;
+/// Minimum interval between live chunk-render triggers per player while exploring (milliseconds).
+const LIVE_RENDER_COOLDOWN_MS: i64 = 4_000;
+/// Radius around the player for live movement renders (`1` = 9 chunks; prevents TPS spikes).
+const LIVE_RENDER_RADIUS: i32 = 1;
 
 /// Concurrent plugin state for `bluemap`.
 #[derive(Debug)]
@@ -51,6 +55,7 @@ pub struct BlueMapPlugin {
     pub i18n: Arc<I18n>,
     webserver: Mutex<Option<WebServerHandle>>,
     move_gate: DashMap<u128, (i64, i32, i32)>,
+    render_gate: DashMap<u128, (i64, i32, i32)>,
     world_name_cache: DashMap<(u32, u32), String>,
     boot: Instant,
 }
@@ -73,6 +78,7 @@ impl ConcurrentPlugin for BlueMapPlugin {
             i18n,
             webserver: Mutex::new(None),
             move_gate: DashMap::new(),
+            render_gate: DashMap::new(),
             world_name_cache: DashMap::new(),
             boot: Instant::now(),
         })
@@ -239,6 +245,7 @@ fn register_listeners(load: &mut Load<BlueMapPlugin, soulshale_plugin::Concurren
     load.on::<event::PlayerLeave>().handle(|plugin, _ctx, ev| {
         let key = ev.player().to_u128();
         plugin.move_gate.remove(&key);
+        plugin.render_gate.remove(&key);
         plugin.engine.remove_player(key);
         Ok(())
     })?;
@@ -285,15 +292,27 @@ fn register_listeners(load: &mut Load<BlueMapPlugin, soulshale_plugin::Concurren
             MOVE_THROTTLE_MS,
         );
         if chunk_changed {
-            let map_id = plugin.engine.config().map_id_for_world(&world);
-            crate::tiles::schedule_region_snapshot(
-                Arc::clone(&plugin.engine),
-                to.world,
-                map_id,
-                to_cx,
-                to_cz,
-                2,
-            );
+            let rx = to_cx >> 1;
+            let rz = to_cz >> 1;
+            let should_render = match plugin.render_gate.get(&key) {
+                Some(prev) => {
+                    (prev.1 != rx || prev.2 != rz)
+                        && now_ms.saturating_sub(prev.0) >= LIVE_RENDER_COOLDOWN_MS
+                }
+                None => true,
+            };
+            if should_render {
+                plugin.render_gate.insert(key, (now_ms, rx, rz));
+                let map_id = plugin.engine.config().map_id_for_world(&world);
+                crate::tiles::schedule_region_snapshot(
+                    Arc::clone(&plugin.engine),
+                    to.world,
+                    map_id,
+                    to_cx,
+                    to_cz,
+                    LIVE_RENDER_RADIUS,
+                );
+            }
         }
         Ok(())
     })?;

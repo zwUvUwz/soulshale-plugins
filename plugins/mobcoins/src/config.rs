@@ -483,12 +483,6 @@ impl CoinsConfig {
 
     /// Resolves config path (sibling `../Coins/config.yml`, then `<data_dir>/config.yml`).
     pub fn resolve_config_path(plugin_data_dir: &Path) -> Option<PathBuf> {
-        if let Some(parent) = plugin_data_dir.parent() {
-            let sibling = parent.join("Coins").join("config.yml");
-            if sibling.is_file() {
-                return Some(sibling);
-            }
-        }
         let own = plugin_data_dir.join("config.yml");
         if own.is_file() {
             return Some(own);
@@ -498,12 +492,6 @@ impl CoinsConfig {
 
     /// Resolves locale directory (sibling `../Coins/locale`, then `<data_dir>/locale`).
     pub fn resolve_locale_dir(plugin_data_dir: &Path) -> Option<PathBuf> {
-        if let Some(parent) = plugin_data_dir.parent() {
-            let sibling = parent.join("Coins").join("locale");
-            if sibling.is_dir() {
-                return Some(sibling);
-            }
-        }
         let own = plugin_data_dir.join("locale");
         if own.is_dir() {
             return Some(own);

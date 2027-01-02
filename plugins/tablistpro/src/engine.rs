@@ -1416,6 +1416,16 @@ impl TabEngine {
     fn collect_snapshots(&self, players: &[Player], state: &TabState) -> Vec<PlayerSnapshot> {
         let stats = server::stats().ok();
         let tps = stats.as_ref().map_or(20.0, |s| s.tps);
+        let tps_1s = soulshale_plugin::raw::server::tick_window(20, 95.0)
+            .map_or(tps, |w| w.tps);
+        let tps_5s = soulshale_plugin::raw::server::tick_window(100, 95.0)
+            .map_or(tps, |w| w.tps);
+        let tps_1m = soulshale_plugin::raw::server::tick_window(1200, 95.0)
+            .map_or(tps, |w| w.tps);
+        let tps_5m = soulshale_plugin::raw::server::tick_window(6000, 95.0)
+            .map_or(tps, |w| w.tps);
+        let tps_15m = soulshale_plugin::raw::server::tick_window(18000, 95.0)
+            .map_or(tps, |w| w.tps);
         let mspt = stats.as_ref().map_or(0.0, |s| s.mspt);
         let max_players = stats.as_ref().map_or(100, |s| s.max_players);
         let (mem_used, mem_max, mem_free) = system_memory_mb();
@@ -1492,6 +1502,11 @@ impl TabEngine {
                 world_online: 0,
                 staff_online: 0,
                 tps,
+                tps_1s,
+                tps_5s,
+                tps_1m,
+                tps_5m,
+                tps_15m,
                 mspt,
                 memory_used_mb: mem_used,
                 memory_max_mb: mem_max,

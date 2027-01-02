@@ -27,7 +27,8 @@ impl From<UuidKey> for Uuid {
     }
 }
 
-/// High-level disguise category matching LibsDisguises (`MobDisguise`, `PlayerDisguise`, `MiscDisguise`).
+/// High-level disguise category matching LibsDisguises (`MobDisguise`, `PlayerDisguise`, `MiscDisguise`)
+/// plus optional 3D custom mob rigs (`Custom`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum DisguiseCategory {
     /// Living non-player mob entity.
@@ -36,6 +37,8 @@ pub enum DisguiseCategory {
     Player,
     /// Non-living / misc entity (falling block, item, armor stand, boat, minecart, etc.).
     Misc,
+    /// Custom 3D ModelEngine / MythicMobs disguise riding the invisible host entity.
+    Custom,
 }
 
 impl DisguiseCategory {
@@ -45,6 +48,7 @@ impl DisguiseCategory {
             Self::Mob => "mob",
             Self::Player => "player",
             Self::Misc => "misc",
+            Self::Custom => "custom",
         }
     }
 }
@@ -141,6 +145,10 @@ pub struct DisguiseSpec {
     pub player_name: Option<String>,
     /// Optional synthetic UUID assigned to the disguise (for `RandomUUIDs` / `UniquePlayerUUID`).
     pub disguise_uuid: Uuid,
+    /// Optional ModelEngine blueprint spec (e.g. `"lr_owlbear@0.8"`) for `Custom` disguises.
+    pub custom_model: Option<String>,
+    /// Optional source tag (`"model"` or `"mythic"`) for permission/label routing.
+    pub custom_source: Option<String>,
     /// Visual & metadata options.
     pub options: DisguiseOptions,
     /// Instant when this disguise was applied (used for expiry checks).
@@ -153,17 +161,22 @@ impl PartialEq for DisguiseSpec {
             && self.entity_type == other.entity_type
             && self.player_name == other.player_name
             && self.disguise_uuid.to_u128() == other.disguise_uuid.to_u128()
+            && self.custom_model == other.custom_model
+            && self.custom_source == other.custom_source
             && self.options == other.options
     }
 }
 
 impl DisguiseSpec {
-    /// Returns a compact human-readable label (e.g. `zombie`, `player:Notch`, `falling_block`).
+    /// Returns a compact human-readable label (e.g. `zombie`, `player:Notch`, `model:fox`, `mythic:dracula`).
     pub fn display_label(&self) -> String {
         if self.category == DisguiseCategory::Player
             && let Some(name) = &self.player_name
         {
             return format!("player:{name}");
+        }
+        if let Some(src) = &self.custom_source {
+            return format!("{src}:{}", self.short_name);
         }
         self.short_name.clone()
     }
@@ -175,8 +188,11 @@ impl DisguiseSpec {
             .is_some_and(|dur| now.saturating_duration_since(self.applied_at) >= dur)
     }
 
-    /// Returns a permission suffix matching LibsDisguises (`zombie`, `player`, `falling_block`).
+    /// Returns a permission suffix matching LibsDisguises (`zombie`, `player`, `model.<id>`, `mythic.<id>`).
     pub fn permission_node(&self) -> String {
+        if let Some(src) = &self.custom_source {
+            return format!("morphdisguise.disguise.{src}.{}", self.short_name);
+        }
         format!("morphdisguise.disguise.{}", self.short_name)
     }
 }
@@ -536,6 +552,34 @@ pub fn parse_disguise_tokens(
         idx += 1;
     }
 
+    apply_disguise_flags(&tokens[idx..], bounds, &mut options)?;
+
+    let disguise_uuid = if random_uuid {
+        Uuid::from_u128(uuid::Uuid::new_v4().as_u128())
+    } else {
+        fallback_uuid
+    };
+
+    Ok(DisguiseSpec {
+        category,
+        entity_type: format!("minecraft:{short_name}"),
+        short_name,
+        player_name,
+        disguise_uuid,
+        custom_model: None,
+        custom_source: None,
+        options,
+        applied_at: Instant::now(),
+    })
+}
+
+/// Parses trailing LibsDisguises option flags into an existing [`DisguiseOptions`] struct.
+pub fn apply_disguise_flags(
+    tokens: &[String],
+    bounds: ParseBounds,
+    options: &mut DisguiseOptions,
+) -> Result<(), ParseError> {
+    let mut idx = 0usize;
     while idx < tokens.len() {
         let tok = &tokens[idx];
         let low = tok.to_ascii_lowercase();
@@ -675,22 +719,7 @@ pub fn parse_disguise_tokens(
             }
         }
     }
-
-    let disguise_uuid = if random_uuid {
-        Uuid::from_u128(uuid::Uuid::new_v4().as_u128())
-    } else {
-        fallback_uuid
-    };
-
-    Ok(DisguiseSpec {
-        category,
-        entity_type: format!("minecraft:{short_name}"),
-        short_name,
-        player_name,
-        disguise_uuid,
-        options,
-        applied_at: Instant::now(),
-    })
+    Ok(())
 }
 
 fn looks_like_option_flag(tok: &str) -> bool {
@@ -782,6 +811,8 @@ pub struct DisguiseRegistry {
     entity_types: DashMap<i32, String>,
     /// Bounded `team_name -> member names` cache observed on outbound `set_player_team` packets.
     team_members: DashMap<String, HashSet<String>>,
+    /// Tracks entities currently wearing a ModelEngine rig attached by `morphdisguise`.
+    attached_models: DashMap<UuidKey, String>,
 }
 
 impl Default for DisguiseRegistry {
@@ -808,7 +839,28 @@ impl DisguiseRegistry {
             preset_names: RwLock::new(BTreeMap::new()),
             entity_types: DashMap::new(),
             team_members: DashMap::new(),
+            attached_models: DashMap::new(),
         }
+    }
+
+    /// Records that `morphdisguise` attached a ModelEngine rig to `target`.
+    pub fn set_attached_model(&self, target: Uuid, model_spec: String) -> Option<String> {
+        self.attached_models.insert(UuidKey::from(target), model_spec)
+    }
+
+    /// Clears and returns the tracked ModelEngine rig for `target`, if any.
+    pub fn take_attached_model(&self, target: Uuid) -> Option<String> {
+        self.attached_models
+            .remove(&UuidKey::from(target))
+            .map(|(_, v)| v)
+    }
+
+    /// Drains all tracked ModelEngine rig UUIDs (used on plugin disable).
+    pub fn take_all_attached_models(&self) -> Vec<Uuid> {
+        let keys: Vec<UuidKey> = self.attached_models.iter().map(|e| *e.key()).collect();
+        keys.into_iter()
+            .filter_map(|k| self.attached_models.remove(&k).map(|_| Uuid::from(k)))
+            .collect()
     }
 
     /// Global active toggle for packet rewriting.

@@ -608,12 +608,6 @@ impl VeinminerConfig {
 
 /// Resolves the config directory, preferring sibling `../Veinminer` if it contains `settings.json`.
 pub fn resolve_config_dir(data_dir: &Path) -> PathBuf {
-    if let Some(parent) = data_dir.parent() {
-        let sibling = parent.join("Veinminer");
-        if sibling.join("settings.json").exists() {
-            return sibling;
-        }
-    }
     data_dir.to_path_buf()
 }
 

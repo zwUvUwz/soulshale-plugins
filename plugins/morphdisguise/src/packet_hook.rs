@@ -89,6 +89,10 @@ pub fn rewrite_add_entity(
     if !should_apply_disguise_to_viewer(registry, cfg, viewer, target) {
         return PacketAction::Allow;
     }
+    // Custom 3D ModelEngine rigs attach bone displays to the real host entity UUID/type.
+    if spec.category == DisguiseCategory::Custom {
+        return PacketAction::Allow;
+    }
     let mut out = packet.clone();
     out.insert("entity_type", spec.entity_type.as_str());
     if spec.short_name == "falling_block"
@@ -418,7 +422,7 @@ pub fn rewrite_entity_data(
     // Strip player-only metadata indices that collide with Mob or Misc slots
     // (limits loaded dynamically from `config.yml`).
     let max_inherited_index: Option<i64> = match spec.category {
-        DisguiseCategory::Player => None,
+        DisguiseCategory::Player | DisguiseCategory::Custom => None,
         DisguiseCategory::Mob => Some(cfg.runtime.metadata.max_inherited_mob_index),
         DisguiseCategory::Misc => Some(cfg.runtime.metadata.max_inherited_misc_index),
     };
@@ -518,23 +522,33 @@ pub fn rewrite_entity_data(
     PacketAction::Rewrite(out)
 }
 
-/// Pure rewrite helper for `minecraft:set_equipment` packets (self-disguise hiding).
+/// Pure rewrite helper for `minecraft:set_equipment` packets (self-disguise hiding + custom 3D models).
 pub fn rewrite_equipment(
     registry: &DisguiseRegistry,
     cfg: &MorphConfig,
     viewer: Uuid,
     target: Uuid,
-    _spec: &DisguiseSpec,
+    spec: &DisguiseSpec,
     packet: &Compound,
 ) -> PacketAction {
     if !should_apply_disguise_to_viewer(registry, cfg, viewer, target) {
         return PacketAction::Allow;
     }
     let is_self = viewer.to_u128() == target.to_u128();
-    if !is_self {
-        return PacketAction::Allow;
-    }
-    if !cfg.self_disguise.remove_armor && !cfg.self_disguise.remove_held_item {
+    let (strip_armor, strip_held) = if spec.category == DisguiseCategory::Custom {
+        (
+            cfg.runtime.custom_models.hide_armor_for_custom_models,
+            cfg.runtime.custom_models.hide_held_for_custom_models,
+        )
+    } else if is_self {
+        (
+            cfg.self_disguise.remove_armor,
+            cfg.self_disguise.remove_held_item,
+        )
+    } else {
+        (false, false)
+    };
+    if !strip_armor && !strip_held {
         return PacketAction::Allow;
     }
     let Some(slots) = packet.get("slots").and_then(Nbt::as_list) else {
@@ -548,8 +562,8 @@ pub fn rewrite_equipment(
             .and_then(|c| c.get("slot"))
             .and_then(Nbt::as_str);
         let strip = match slot_name {
-            Some("feet" | "legs" | "chest" | "head" | "body") => cfg.self_disguise.remove_armor,
-            Some("main_hand" | "off_hand") => cfg.self_disguise.remove_held_item,
+            Some("feet" | "legs" | "chest" | "head" | "body") => strip_armor,
+            Some("main_hand" | "off_hand") => strip_held,
             _ => false,
         };
         if strip {

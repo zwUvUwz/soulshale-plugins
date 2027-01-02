@@ -35,12 +35,6 @@ impl TabState {
     /// Resolves the effective config directory: prefers `<data_dir>/../TAB` when it exists
     /// and contains `config.yml` (or any TAB yaml), otherwise falls back to `data_dir`.
     pub fn resolve_config_dir(data_dir: &Path) -> PathBuf {
-        if let Some(parent) = data_dir.parent() {
-            let legacy_tab = parent.join("TAB");
-            if legacy_tab.join("config.yml").is_file() || legacy_tab.is_dir() {
-                return legacy_tab;
-            }
-        }
         data_dir.to_path_buf()
     }
 

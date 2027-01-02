@@ -486,12 +486,6 @@ impl Default for TreeFellerConfig {
 /// Resolves the config directory, preferring sibling `../TreeFeller` when it has `config.yml`.
 #[must_use]
 pub fn resolve_config_dir(data_dir: &Path) -> PathBuf {
-    if let Some(parent) = data_dir.parent() {
-        let sibling = parent.join("TreeFeller");
-        if sibling.join("config.yml").is_file() {
-            return sibling;
-        }
-    }
     data_dir.to_path_buf()
 }
 

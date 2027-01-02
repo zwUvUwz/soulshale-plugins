@@ -376,14 +376,6 @@ pub struct LoadedStorage {
 /// Resolves the storage directory: prefers `../StealthGuard` next to `data_dir` when it exists
 /// (seamless optional migration), falling back to `data_dir`.
 pub fn resolve_storage_dir(data_dir: &Path) -> PathBuf {
-    if let Some(parent) = data_dir.parent() {
-        let legacy = parent.join(LEGACY_DIR_NAME);
-        if legacy.is_dir()
-            && (legacy.join("config.yml").is_file() || legacy.join("data.yml").is_file())
-        {
-            return legacy;
-        }
-    }
     data_dir.to_path_buf()
 }
 

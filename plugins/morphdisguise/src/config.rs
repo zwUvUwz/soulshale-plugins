@@ -326,6 +326,63 @@ pub struct RuntimeConfig {
     pub metadata: MetadataConfig,
     /// Overhead nametag suppression behavior (vanilla teams, passengers, nametagdisplay.v1).
     pub name_tag: NameTagConfig,
+    /// Optional 3D custom mob integration (`modelengine.v1` + `mythicmobs.defs.v1`).
+    pub custom_models: CustomModelsConfig,
+}
+
+/// Configuration for ModelEngine & MythicMobs 3D custom disguises (`CustomModels:` in `config.yml`).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct CustomModelsConfig {
+    /// Master switch enabling `meg:` / `mythic:` custom disguises.
+    pub enabled: bool,
+    /// Allow direct ModelEngine blueprint disguises (`meg:<blueprint>`).
+    pub allow_model_engine: bool,
+    /// Allow MythicMobs disguises (`mythic:<mob_id>`, 3D model or vanilla fallback).
+    pub allow_mythic_mobs: bool,
+    /// Accepted command prefixes for ModelEngine blueprints.
+    pub model_engine_prefixes: Vec<String>,
+    /// Accepted command prefixes for MythicMobs definitions.
+    pub mythic_mobs_prefixes: Vec<String>,
+    /// Path to ModelEngine blueprints folder for tab-completion (relative to `data_dir` or absolute).
+    pub blueprints_dir: String,
+    /// Keep the host player entity invisible to viewers while wearing a 3D model.
+    pub keep_host_invisible: bool,
+    /// Strip armor slots for non-seethrough viewers when wearing a 3D custom model.
+    pub hide_armor_for_custom_models: bool,
+    /// Strip held items for non-seethrough viewers when wearing a 3D custom model.
+    pub hide_held_for_custom_models: bool,
+    /// Auto-play `IdleState` when attaching a 3D model.
+    pub apply_idle_state: bool,
+    /// Default idle animation state name.
+    pub idle_state: String,
+    /// Default scale when omitted (`@scale`).
+    pub default_scale: f64,
+    /// Minimum allowed custom model scale.
+    pub min_custom_scale: f64,
+    /// Maximum allowed custom model scale.
+    pub max_custom_scale: f64,
+}
+
+impl Default for CustomModelsConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            allow_model_engine: true,
+            allow_mythic_mobs: true,
+            model_engine_prefixes: vec!["meg".to_owned(), "model".to_owned(), "modelengine".to_owned()],
+            mythic_mobs_prefixes: vec!["mythic".to_owned(), "mm".to_owned(), "mythicmob".to_owned()],
+            blueprints_dir: "../modelengine/blueprints".to_owned(),
+            keep_host_invisible: true,
+            hide_armor_for_custom_models: true,
+            hide_held_for_custom_models: true,
+            apply_idle_state: true,
+            idle_state: "idle".to_owned(),
+            default_scale: 1.0,
+            min_custom_scale: 0.1,
+            max_custom_scale: 4.0,
+        }
+    }
 }
 
 /// Configurable entity metadata indices and baby-capable entity types.
@@ -513,12 +570,6 @@ pub struct LoadedConfig {
 
 /// Resolves storage directory: prefers sibling `../LibsDisguises` if it exists, otherwise `data_dir`.
 pub fn resolve_storage_dir(data_dir: &Path) -> PathBuf {
-    if let Some(parent) = data_dir.parent() {
-        let sibling = parent.join("LibsDisguises");
-        if sibling.is_dir() {
-            return sibling;
-        }
-    }
     data_dir.to_path_buf()
 }
 

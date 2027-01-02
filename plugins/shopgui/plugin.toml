@@ -1,5 +1,5 @@
 id = "shopgui"
-name = "ShopGui"
+name = "ShopGUI"
 version = "0.1.0"
 description = "Native Rust shop GUI with dynamic pricing, stock/sell limits, quick-sell, and SQLite WAL persistence."
 api = "1.3"

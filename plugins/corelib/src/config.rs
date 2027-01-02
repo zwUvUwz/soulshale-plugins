@@ -58,12 +58,6 @@ impl CorelibPluginConfig {
         if !trimmed.is_empty() {
             return PathBuf::from(trimmed);
         }
-        if let Some(plugins_dir) = data_dir.parent() {
-            let sibling = plugins_dir.join("CMILib");
-            if sibling.is_dir() {
-                return sibling;
-            }
-        }
         data_dir.to_path_buf()
     }
 }

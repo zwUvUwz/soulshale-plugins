@@ -54,12 +54,6 @@ impl PluginConfig {
             }
             return data_dir.join(p);
         }
-        if let Some(parent) = data_dir.parent() {
-            let sibling = parent.join("BetterRTP");
-            if sibling.is_dir() {
-                return sibling;
-            }
-        }
         data_dir.to_path_buf()
     }
 

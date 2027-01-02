@@ -88,12 +88,6 @@ impl MenuRegistry {
     /// Resolves the DeluxeMenus config directory sibling to `data_dir`, falling back to `data_dir`.
     #[must_use]
     pub fn resolve_config_dir(data_dir: &Path) -> PathBuf {
-        if let Some(plugins_dir) = data_dir.parent() {
-            let sibling = plugins_dir.join("DeluxeMenus");
-            if sibling.join("config.yml").is_file() {
-                return sibling;
-            }
-        }
         data_dir.to_path_buf()
     }
 

@@ -461,15 +461,6 @@ impl MotdState {
     /// otherwise falls back to `data_dir`.
     #[must_use]
     pub fn resolve_config_dir(data_dir: &Path) -> PathBuf {
-        if let Some(plugins_dir) = data_dir.parent() {
-            let sibling = plugins_dir.join("MiniMOTD");
-            if sibling.join("main.conf").is_file()
-                || sibling.join("plugin_settings.conf").is_file()
-                || sibling.join("icons").is_dir()
-            {
-                return sibling;
-            }
-        }
         data_dir.to_path_buf()
     }
 

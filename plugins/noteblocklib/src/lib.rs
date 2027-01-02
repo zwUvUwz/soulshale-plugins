@@ -52,7 +52,6 @@ impl ConcurrentPlugin for NoteBlockLib {
         }
         service::register_allowed_root(songs_dir.clone());
         if let Some(parent) = data_dir.parent() {
-            service::register_allowed_root(parent.join("JukeBox").join("songs"));
             service::register_allowed_root(parent.join("jukeboxui").join("songs"));
         }
         let i18n = Arc::new(I18n::load(&data_dir, "vi", &[("en", EN_YML), ("vi", VI_YML)]));

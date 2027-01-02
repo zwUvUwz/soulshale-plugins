@@ -322,12 +322,6 @@ pub struct LoadedConfig {
 /// Resolves the ClickMobs configuration directory: prefers sibling `../ClickMobs` when present.
 #[must_use]
 pub fn resolve_config_dir(data_dir: &Path) -> PathBuf {
-    if let Some(parent) = data_dir.parent() {
-        let sibling = parent.join("ClickMobs");
-        if sibling.is_dir() {
-            return sibling;
-        }
-    }
     data_dir.to_path_buf()
 }
 

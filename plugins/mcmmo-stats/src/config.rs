@@ -491,12 +491,6 @@ impl LoadedBundle {
     /// Resolves the sibling `../McMmoStats` directory if it exists, otherwise `data_dir`.
     #[must_use]
     pub fn resolve_config_dir(data_dir: &Path) -> PathBuf {
-        if let Some(parent) = data_dir.parent() {
-            let sibling = parent.join("McMmoStats");
-            if sibling.is_dir() {
-                return sibling;
-            }
-        }
         data_dir.to_path_buf()
     }
 

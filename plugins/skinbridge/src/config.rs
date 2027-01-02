@@ -550,10 +550,7 @@ impl SkinBridgeConfig {
 
 /// Resolves the sibling `../SkinsRestorer` directory relative to `plugins/skinbridge`.
 pub fn sibling_skinsrestorer_dir(data_dir: &Path) -> PathBuf {
-    data_dir
-        .parent()
-        .unwrap_or_else(|| Path::new("plugins"))
-        .join("SkinsRestorer")
+    data_dir.to_path_buf()
 }
 
 fn apply_default_skins(dst: &mut DefaultSkinsConfig, src: RawDefaultSkins) {

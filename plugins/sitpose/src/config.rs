@@ -520,24 +520,12 @@ pub struct LoadedConfig {
 /// Resolves sibling `../GSit` if its `config.yml` exists, otherwise returns `data_dir`.
 #[must_use]
 pub fn resolve_config_dir(data_dir: &Path) -> PathBuf {
-    if let Some(parent) = data_dir.parent() {
-        let sibling = parent.join("GSit");
-        if sibling.join("config.yml").is_file() {
-            return sibling;
-        }
-    }
     data_dir.to_path_buf()
 }
 
 /// Resolves sibling `../GSit/data/data.db` if `../GSit` exists, otherwise `data_dir/data.db`.
 #[must_use]
 pub fn resolve_db_path(data_dir: &Path) -> PathBuf {
-    if let Some(parent) = data_dir.parent() {
-        let sibling = parent.join("GSit").join("data").join("data.db");
-        if sibling.is_file() {
-            return sibling;
-        }
-    }
     data_dir.join("data.db")
 }
 

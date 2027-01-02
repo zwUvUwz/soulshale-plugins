@@ -1667,11 +1667,5 @@ pub fn strip_legacy_codes(input: &str) -> String {
 /// Resolves the active configuration directory: prefers sibling `../RadarNavigator` when present.
 #[must_use]
 pub fn resolve_config_dir(data_dir: &Path) -> PathBuf {
-    if let Some(parent) = data_dir.parent() {
-        let sibling = parent.join(SIBLING_DIR_NAME);
-        if sibling.is_dir() {
-            return sibling;
-        }
-    }
     data_dir.to_path_buf()
 }

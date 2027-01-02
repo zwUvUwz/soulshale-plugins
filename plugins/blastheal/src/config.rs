@@ -101,12 +101,6 @@ struct RawConfig {
 
 /// Resolves the config directory, preferring sibling `../CreeperGuard` when present.
 pub fn resolve_config_dir(data_dir: &Path) -> PathBuf {
-    if let Some(parent) = data_dir.parent() {
-        let legacy = parent.join("CreeperGuard");
-        if legacy.join("config.yml").is_file() {
-            return legacy;
-        }
-    }
     data_dir.to_path_buf()
 }
 

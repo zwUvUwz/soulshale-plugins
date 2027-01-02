@@ -225,12 +225,6 @@ struct RawFilters {
 
 /// Resolves the config directory, preferring sibling `../RHLeafDecay` when present.
 pub fn resolve_config_dir(data_dir: &Path) -> PathBuf {
-    if let Some(parent) = data_dir.parent() {
-        let legacy = parent.join("RHLeafDecay");
-        if legacy.join("config.yml").is_file() {
-            return legacy;
-        }
-    }
     data_dir.to_path_buf()
 }
 

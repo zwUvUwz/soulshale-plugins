@@ -48,11 +48,9 @@ impl PluginConfig {
         if !trimmed.is_empty() {
             return PathBuf::from(trimmed);
         }
-        if let Some(parent) = data_dir.parent() {
-            let sibling = parent.join("BetterRTPAddons");
-            if sibling.is_dir() {
-                return sibling;
-            }
+        let sub = data_dir.join("addons");
+        if sub.is_dir() {
+            return sub;
         }
         data_dir.to_path_buf()
     }

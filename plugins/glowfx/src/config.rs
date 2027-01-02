@@ -336,12 +336,6 @@ pub struct LoadedConfig {
 /// falling back to `data_dir`.
 #[must_use]
 pub fn resolve_config_dir(data_dir: &Path) -> PathBuf {
-    if let Some(parent) = data_dir.parent() {
-        let sibling = parent.join("FancyGlow");
-        if sibling.join("config.yml").is_file() || sibling.is_dir() {
-            return sibling;
-        }
-    }
     data_dir.to_path_buf()
 }
 

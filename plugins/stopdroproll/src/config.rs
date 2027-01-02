@@ -171,12 +171,6 @@ pub struct LoadedConfig {
 /// Resolves `config.yml` preferring sibling `../DoomsStopDropNRoll/config.yml`, then `data_dir`.
 #[must_use]
 pub fn resolve_config_dir(data_dir: &Path) -> PathBuf {
-    if let Some(parent) = data_dir.parent() {
-        let legacy = parent.join(LEGACY_DIR_NAME);
-        if legacy.join("config.yml").is_file() {
-            return legacy;
-        }
-    }
     data_dir.to_path_buf()
 }
 

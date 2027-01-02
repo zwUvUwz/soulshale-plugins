@@ -473,12 +473,6 @@ impl DiscordSrvConfig {
     /// Resolves the config directory (`../DiscordSRV` if it exists with `config.yml`,
     /// otherwise `data_dir`).
     pub fn resolve_config_dir(data_dir: &Path) -> PathBuf {
-        if let Some(parent) = data_dir.parent() {
-            let legacy = parent.join("DiscordSRV");
-            if legacy.join("config.yml").is_file() {
-                return legacy;
-            }
-        }
         data_dir.to_path_buf()
     }
 

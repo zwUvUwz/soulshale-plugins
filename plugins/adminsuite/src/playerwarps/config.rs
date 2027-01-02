@@ -43,11 +43,9 @@ impl PluginConfigBundle {
     /// `config.yml` exists there, otherwise falls back to `data_dir`.
     #[must_use]
     pub fn resolve_config_dir(data_dir: &Path) -> PathBuf {
-        if let Some(parent) = data_dir.parent() {
-            let sibling = parent.join("AxPlayerWarps");
-            if sibling.join("config.yml").is_file() {
-                return sibling;
-            }
+        let sub = data_dir.join("playerwarps");
+        if sub.is_dir() {
+            return sub;
         }
         data_dir.to_path_buf()
     }

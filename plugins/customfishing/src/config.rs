@@ -216,12 +216,6 @@ impl FishConfigBundle {
     /// Resolves `../CustomFishing/` if present, otherwise `data_dir`.
     #[must_use]
     pub fn resolve_root(data_dir: &Path) -> PathBuf {
-        if let Some(parent) = data_dir.parent() {
-            let sibling = parent.join("CustomFishing");
-            if sibling.is_dir() {
-                return sibling;
-            }
-        }
         data_dir.to_path_buf()
     }
 

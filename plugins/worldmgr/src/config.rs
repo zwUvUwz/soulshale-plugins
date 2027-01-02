@@ -14,18 +14,6 @@ use soulshale_plugin::abi::game_mode;
 /// falling back to `data_dir` when no sibling folder exists.
 #[must_use]
 pub fn resolve_config_dir(data_dir: &Path) -> PathBuf {
-    if let Some(plugins_dir) = data_dir.parent() {
-        for folder in ["MyWorldsStandalone", "My_Worlds"] {
-            let sibling = plugins_dir.join(folder);
-            if sibling.is_dir()
-                && (sibling.join("config.yml").is_file()
-                    || sibling.join("worlds.yml").is_file()
-                    || sibling.join("gui.yml").is_file())
-            {
-                return sibling;
-            }
-        }
-    }
     data_dir.to_path_buf()
 }
 

@@ -603,15 +603,11 @@ impl NameTagSettings {
     #[must_use]
     pub fn load_from_disk(data_dir: &Path) -> Self {
         let named_local = data_dir.join("nametags.yml");
-        let unt_candidate = data_dir
-            .parent()
-            .map(|p| p.join("UnlimitedNameTags").join("settings.yml"));
         let local_candidate = data_dir.join("settings.yml");
 
         let chosen = named_local
             .is_file()
             .then_some(named_local)
-            .or_else(|| unt_candidate.filter(|p| p.is_file()))
             .or_else(|| local_candidate.is_file().then_some(local_candidate));
 
         let Some(path) = chosen else {

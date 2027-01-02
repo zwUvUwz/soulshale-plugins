@@ -463,12 +463,6 @@ impl CmiConfigBundle {
     /// otherwise falls back to `data_dir`.
     #[must_use]
     pub fn resolve_source_dir(data_dir: &Path) -> PathBuf {
-        if let Some(parent) = data_dir.parent() {
-            let sibling = parent.join("CMI");
-            if sibling.is_dir() && sibling.join("cmi.sqlite.db").is_file() {
-                return sibling;
-            }
-        }
         data_dir.to_path_buf()
     }
 

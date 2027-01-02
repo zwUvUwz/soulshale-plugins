@@ -33,12 +33,6 @@ impl ConfigBundle {
         if data_dir.join("config.yml").is_file() {
             return data_dir.to_path_buf();
         }
-        if let Some(parent) = data_dir.parent() {
-            let sibling = parent.join("AxTrade");
-            if sibling.is_dir() && sibling.join("config.yml").is_file() {
-                return sibling;
-            }
-        }
         data_dir.to_path_buf()
     }
 

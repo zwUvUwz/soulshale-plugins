@@ -37,11 +37,9 @@ impl LoadedBundle {
     /// so existing lab/production configs & player YAML files are preserved.
     #[must_use]
     pub fn resolve_config_dir(data_dir: &Path) -> PathBuf {
-        if let Some(parent) = data_dir.parent() {
-            let sibling = parent.join("ChatColor2");
-            if sibling.join("config.yml").is_file() {
-                return sibling;
-            }
+        let sub = data_dir.join("chatcolor");
+        if sub.is_dir() {
+            return sub;
         }
         data_dir.to_path_buf()
     }

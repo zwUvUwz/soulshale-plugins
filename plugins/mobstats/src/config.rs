@@ -740,12 +740,6 @@ pub struct LoadedBundle {
 /// Resolve the config directory, preferring sibling `../custom-mob-attributes` when present.
 #[must_use]
 pub fn resolve_config_dir(data_dir: &Path) -> PathBuf {
-    if let Some(parent) = data_dir.parent() {
-        let sibling = parent.join(LEGACY_DIR_NAME);
-        if sibling.join("config.yml").is_file() || sibling.join("lang.yml").is_file() {
-            return sibling;
-        }
-    }
     data_dir.to_path_buf()
 }
 

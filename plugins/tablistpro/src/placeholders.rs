@@ -30,6 +30,11 @@ pub struct PlayerSnapshot {
     pub world_online: usize,
     pub staff_online: usize,
     pub tps: f64,
+    pub tps_1s: f64,
+    pub tps_5s: f64,
+    pub tps_1m: f64,
+    pub tps_5m: f64,
+    pub tps_15m: f64,
     pub mspt: f64,
     pub memory_used_mb: u64,
     pub memory_max_mb: u64,
@@ -59,6 +64,11 @@ impl Default for PlayerSnapshot {
             world_online: 0,
             staff_online: 0,
             tps: 20.0,
+            tps_1s: 20.0,
+            tps_5s: 20.0,
+            tps_1m: 20.0,
+            tps_5m: 20.0,
+            tps_15m: 20.0,
             mspt: 0.0,
             memory_used_mb: 0,
             memory_max_mb: 0,
@@ -206,6 +216,17 @@ impl<'a> ResolveEnv<'a> {
             "staffonline" => Some(p.staff_online.to_string()),
             "ping" | "player_ping" => Some(p.ping.to_string()),
             "tps" | "server_tps" | "server_tps_1" => Some(format!("{:.1}", p.tps.min(20.0))),
+            "tps_1s" | "server_tps_1s" => Some(format!("{:.1}", p.tps_1s.min(20.0))),
+            "tps_5s" | "server_tps_5s" => Some(format!("{:.1}", p.tps_5s.min(20.0))),
+            "tps_1m" | "server_tps_1m" => Some(format!("{:.1}", p.tps_1m.min(20.0))),
+            "tps_5m" | "server_tps_5m" => Some(format!("{:.1}", p.tps_5m.min(20.0))),
+            "tps_15m" | "server_tps_15m" => Some(format!("{:.1}", p.tps_15m.min(20.0))),
+            "server_tps_colored" | "server_tps_1_colored" => Some(format_colored_tps(p.tps)),
+            "server_tps_1s_colored" => Some(format_colored_tps(p.tps_1s)),
+            "server_tps_5s_colored" => Some(format_colored_tps(p.tps_5s)),
+            "server_tps_1m_colored" => Some(format_colored_tps(p.tps_1m)),
+            "server_tps_5m_colored" => Some(format_colored_tps(p.tps_5m)),
+            "server_tps_15m_colored" => Some(format_colored_tps(p.tps_15m)),
             "mspt" => Some(format!("{:.1}", p.mspt)),
             "memory-used" | "server_ram_used" | "server_ram_total" => {
                 Some(p.memory_used_mb.to_string())
@@ -512,4 +533,16 @@ pub fn system_memory_mb() -> (u64, u64, u64) {
     let free_mb = avail_kb / 1024;
     let used_mb = total_mb.saturating_sub(free_mb);
     (used_mb, total_mb, free_mb)
+}
+
+fn format_colored_tps(val: f64) -> String {
+    let clamped = val.clamp(0.0, 20.0);
+    let color = if clamped >= 18.0 {
+        "&a"
+    } else if clamped >= 15.0 {
+        "&e"
+    } else {
+        "&c"
+    };
+    format!("{color}{clamped:.1}")
 }

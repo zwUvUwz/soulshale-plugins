@@ -102,12 +102,6 @@ pub struct LoadedConfig {
 /// Resolves the effective config directory: prefers sibling `../AnvilColors/` if it contains
 /// `config.yml`, otherwise falls back to the plugin's own `data_dir`.
 pub fn resolve_config_dir(data_dir: &Path) -> PathBuf {
-    if let Some(parent) = data_dir.parent() {
-        let sibling = parent.join("AnvilColors");
-        if sibling.join("config.yml").is_file() {
-            return sibling;
-        }
-    }
     data_dir.to_path_buf()
 }
 
